@@ -393,3 +393,11 @@ Store provider tokens encrypted with managed keys, accessible only to backend au
 Run resumable background jobs per connection. Serialize writes per connection and checkpoint Gmail history only after the corresponding candidates are durable. A user-selected backfill window has its own batch and progress. Establish a history watermark before backfill and replay subsequent changes so alerts arriving during the scan are captured. On an expired Gmail history cursor or provider HTTP 404, rebuild from a bounded rescan and report any coverage gap. Retry transient failures with backoff, jitter, and provider retry hints. Cancelled batches preserve durable results and never advance a cursor past unprocessed changes. Surface last success, progress, failure, and reauthorization state on both clients. [Gmail synchronization](https://developers.google.com/workspace/gmail/api/guides/sync)
 
 Android SMS remains subject to permission declarations and eligibility review. Fallbacks must satisfy the policies governing each input method. [Google Play SMS permissions](https://support.google.com/googleplay/android-developer/answer/10208820)
+
+### 9.4 Phase 01 implementation boundary
+
+The ingestion module runs inside the FastAPI process. Its authenticated manual endpoint accepts a stable delivery ID and structured facts. Internal Android SMS and Gmail adapters accept already-extracted facts and confidence. A new provider can implement the same typed adapter protocol and feed the normalizer without a new service. Validation enforces positive exact amounts, currency codes, UTC instants, bounded identifiers, and confidence in the range 0–1.
+
+The pending store records the first delivery and its optional import batch in the caller's database transaction. Exact delivery retries reuse the same pending candidate. Reusing a delivery ID with changed facts raises a conflict. The reconciliation predicate compares two observations within an owner's data and suggests review when account, reference, amount, currency and direction agree. It never merges observations or posts payments automatically.
+
+Ledger persistence has a separate interface for posting a reviewed decision idempotently. Phase 01 stops at staging. Review decisions, split posting, provider authorization, inbox readers, and cursor workers belong to later work.

@@ -21,6 +21,7 @@ settings = get_settings()
 # Engine creation parameters
 engine_kwargs: Dict[str, Any] = {
     "echo": settings.DEBUG,
+    "hide_parameters": True,
 }
 
 if "sqlite" in settings.async_database_url:

@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.modules.ingestion.router import router as ingestion_router
 from app.modules.accounts import router as accounts_router
 from app.modules.analytics import router as analytics_router
 from app.modules.auth import router as auth_router
@@ -23,3 +24,4 @@ api_v1_router.include_router(split_expenses_router, prefix="/splits", tags=["spl
 api_v1_router.include_router(settlements_router, prefix="/settlements", tags=["settlements"])
 api_v1_router.include_router(budgets_router, prefix="/budgets", tags=["budgets"])
 api_v1_router.include_router(analytics_router, prefix="/analytics", tags=["analytics"])
+api_v1_router.include_router(ingestion_router)

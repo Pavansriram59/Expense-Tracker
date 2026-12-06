@@ -24,6 +24,14 @@
 
 ---
 
+## 2026-12-06 — Phase 01 unified ingestion foundation
+
+- Extended the existing FastAPI and PostgreSQL application with a manual pending-candidate endpoint and shared typed adapter, normalization, reconciliation, provenance and ledger boundaries.
+- Added migration 0003 for owner-scoped idempotent staging. Pinned SQLAlchemy to the requested 2.0 series and escaped percent signs in Alembic connection configuration.
+- Verified the migration round trip and 49 backend tests, including PostgreSQL candidate retries and batch isolation. [Phase evidence](evidence/phase-01/TEST_RESULTS.md)
+
+---
+
 ## 2026-12-06 — Gmail transaction import planning update
 
 **Scope:** docs and planning evidence

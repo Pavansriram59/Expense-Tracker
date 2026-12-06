@@ -4,7 +4,7 @@ Add one row per completed phase. Link its summary and retain earlier entries.
 
 | Phase | Name | Completion status | Summary |
 | --- | --- | --- | --- |
-| 01 | Backend Foundation | Develop follow-up | [Summary](phase-01/SUMMARY.md) |
+| 01 | Backend Foundation | Unified ingestion extension verified locally | [Summary](phase-01/SUMMARY.md) |
 
 ## Evidence map
 

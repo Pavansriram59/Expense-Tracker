@@ -583,3 +583,7 @@ Application authentication applies to these routes under the existing API prefix
 | `POST /transaction-candidates/{id}/decisions` | Accept confirm, match, or dismiss with the expected candidate version and an idempotency key. Confirm accepts edits and optional split shares. Match requires an existing authorized transaction ID and adds provenance without a second posting. Return the terminal status and ledger ID when available. |
 
 Use the existing error envelope. Planned codes include `PROVIDER_REAUTH_REQUIRED`, `PROVIDER_UNAVAILABLE`, and `STALE_CANDIDATE`. A stale or competing review decision returns `409`. All connection, import, and candidate reads and writes are scoped to the authenticated owner. Android syncs minimized SMS candidate data through a versioned extension of the existing delta-sync contract. Manual entry retains `POST /transactions` and explicit confirmation. Existing transaction and split invariants apply to every confirmed expense.
+
+### Phase 01 candidate submission
+
+Authenticated clients can stage a manual draft with `POST /api/v1/transaction-candidates/manual`. Send `delivery_id` (a stable client-generated ID) and `facts` containing amount as a decimal string, currency, debit/credit direction, timezone-aware timestamp, and optional account reference, merchant and external reference. The API returns 200 with `candidate_id` and `status: "pending_review"`. Identical retries return the same ID. Reusing an ID for different facts returns 409. Only structured data is accepted. Other source adapters are internal Phase 01 contracts.

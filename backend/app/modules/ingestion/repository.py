@@ -1,0 +1,84 @@
+"""SQLAlchemy persistence for unposted observations and their import provenance."""
+
+from uuid import UUID
+
+from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.exceptions import ConflictException
+from app.db.base import Base, GUID, UUIDPrimaryKeyMixin
+
+from .contracts import NormalizedTransaction, SourceMetadata
+
+
+class PendingCandidate(UUIDPrimaryKeyMixin, Base):
+    """A pending observation. Its source scope identifies retry deliveries."""
+
+    __tablename__ = "transaction_candidates"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_id",
+            "source",
+            "namespace",
+            "delivery_id",
+            name="uq_candidate_delivery",
+        ),
+    )
+    owner_id: Mapped[UUID] = mapped_column(GUID, ForeignKey("users.id"))
+    source: Mapped[str] = mapped_column(String(32))
+    namespace: Mapped[str] = mapped_column(String(200))
+    delivery_id: Mapped[str] = mapped_column(String(200))
+    import_batch_id: Mapped[UUID | None] = mapped_column(GUID)
+    facts: Mapped[dict] = mapped_column(JSON)
+
+
+class CandidateRepository:
+    """Stage observations atomically in the caller's transaction."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def stage(
+        self, owner: UUID, metadata: SourceMetadata, item: NormalizedTransaction
+    ) -> UUID:
+        """Return the first candidate for a replay, and reject conflicting contents."""
+        key = dict(
+            owner_id=owner,
+            source=item.source,
+            namespace=metadata.namespace,
+            delivery_id=metadata.delivery_id,
+        )
+        row = PendingCandidate(
+            **key,
+            import_batch_id=metadata.import_batch_id,
+            facts=item.model_dump(mode="json"),
+        )
+        try:
+            async with self.db.begin_nested():
+                self.db.add(row)
+                await self.db.flush()
+        except IntegrityError:
+            existing = await self.db.scalar(select(PendingCandidate).filter_by(**key))
+            if existing is None:
+                raise
+            if NormalizedTransaction.model_validate(existing.facts) != item:
+                raise ConflictException(
+                    detail="Delivery ID already used for different facts",
+                    code="DELIVERY_CONFLICT",
+                )
+            return existing.id
+        return row.id
+
+    async def batch_candidates(self, owner: UUID, batch_id: UUID) -> list[UUID]:
+        """List candidate IDs first observed in a user's import batch."""
+        query = (
+            select(PendingCandidate.id)
+            .where(
+                PendingCandidate.owner_id == owner,
+                PendingCandidate.import_batch_id == batch_id,
+            )
+            .order_by(PendingCandidate.id)
+        )
+        return list(await self.db.scalars(query))

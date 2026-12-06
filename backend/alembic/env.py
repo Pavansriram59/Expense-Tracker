@@ -19,6 +19,7 @@ from app.db.base import Base
 
 # Explicitly register all domain models for migration autogenerate support
 import app.modules.auth.models  # noqa: F401
+import app.modules.ingestion.repository  # noqa: F401
 import app.modules.users.models  # noqa: F401
 
 settings = get_settings()
@@ -32,7 +33,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Set database connection URL dynamically from Pydantic settings
-config.set_main_option("sqlalchemy.url", settings.async_database_url)
+config.set_main_option("sqlalchemy.url", settings.async_database_url.replace("%", "%%"))
 
 # Set target metadata for autogenerate support
 target_metadata = Base.metadata

@@ -389,3 +389,7 @@ These are logical entities for a future additive migration. Existing tables, mig
 | `pending_transaction_decisions` | Candidate, actor, accepted edits, action, idempotency key, expected version, timestamp, and canonical transaction reference for a confirmed or matched decision. Enforce one terminal decision per candidate and record provenance atomically. |
 
 `transactions` remains the canonical ledger. Observations can converge on one row without multiplying balance changes. Preserve gross amount and original payment evidence, and retain separate split receivables and settlements. All candidate, provenance, and decision relationships enforce user ownership. Backfill legacy `source_sms_hash` into provenance where safe and retain it for compatibility until a separately reviewed deprecation. Mailbox or import-data deletion removes or detaches email provenance according to the retention policy while retaining confirmed financial records.
+
+### Phase 01 physical schema
+
+Revision `0003_pending_candidates` introduces `transaction_candidates` for unposted observations. Columns store the candidate UUID, owning user, source, namespace, stable delivery ID, optional first import batch UUID, and canonical facts as validated JSON. Money and confidence serialize as decimal strings and timestamps use UTC. A unique constraint covers owner, source, namespace and delivery ID. Membership in this staging table represents pending review. Ledger IDs and review transitions remain part of the planned ledger design above.
