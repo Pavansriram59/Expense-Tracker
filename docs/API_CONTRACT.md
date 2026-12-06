@@ -564,3 +564,22 @@ Download remote changes modified since the high-watermark timestamp.
 ## Operational health probes
 
 `GET /health` reports API liveness. `GET /health/db` checks PostgreSQL with a three-second query budget and returns 503 with `error: "Database unavailable"` when the connection check fails or times out. Both endpoints are unauthenticated and use root paths.
+
+## 10. Email Connections, Imports, and Review (Planned)
+
+Application authentication applies to these routes under the existing API prefix, except the provider callback. Gmail authorization grants mailbox access only, with no effect on the application login session.
+
+| Method and path | Contract |
+| --- | --- |
+| `POST /email-connections/{provider}/authorize` | Start linking. Accept the platform and an allowlisted return target. Return an authorization URL or opaque flow reference and expiry. |
+| `GET /email-connections/{provider}/callback` | Backend-owned provider callback for redirect-based flows. Validate the single-use state, exchange the authorization code server-side, and return to an allowlisted client destination with an opaque result. A supported Android server-code flow uses a separately registered client and an authenticated backend completion request. |
+| `GET /email-connections` | List the user's connections with provider, minimized display label, granted scope names, state, last successful sync, and any required user action. |
+| `POST /email-connections/{id}/imports` | Queue an incremental sync or bounded historical import with a client idempotency key. Return `202` and the batch ID. |
+| `GET /email-connections/{id}/imports/{batch_id}` | Return batch status, counts, progress, coverage gaps, and sanitized errors. |
+| `POST /email-connections/{id}/imports/{batch_id}/cancel` | Request cancellation without discarding already committed results. |
+| `DELETE /email-connections/{id}` | Disable imports immediately and initiate or complete revocation. Return `202` if revocation is pending and `204` on completion. Connection status reports revocation failure where applicable. |
+| `DELETE /email-connections/{id}/import-data` | Delete retained email import data for a disconnected mailbox under the retention policy. Preserve confirmed ledger entries and show the deletion status. |
+| `GET /transaction-candidates` | Return paginated review entries with normalized facts, source type, parse confidence, review status, and possible duplicate references. Exclude provider tokens and raw message data. |
+| `POST /transaction-candidates/{id}/decisions` | Accept confirm, match, or dismiss with the expected candidate version and an idempotency key. Confirm accepts edits and optional split shares. Match requires an existing authorized transaction ID and adds provenance without a second posting. Return the terminal status and ledger ID when available. |
+
+Use the existing error envelope. Planned codes include `PROVIDER_REAUTH_REQUIRED`, `PROVIDER_UNAVAILABLE`, and `STALE_CANDIDATE`. A stale or competing review decision returns `409`. All connection, import, and candidate reads and writes are scoped to the authenticated owner. Android syncs minimized SMS candidate data through a versioned extension of the existing delta-sync contract. Manual entry retains `POST /transactions` and explicit confirmation. Existing transaction and split invariants apply to every confirmed expense.

@@ -17,3 +17,9 @@ Add one row per completed phase. Link its summary and retain earlier entries.
 | Problem Worth Solving and Originality | 10 | `SUMMARY.md` |
 
 Use the [model-decision template](MODEL_DECISIONS_TEMPLATE.md) for each phase's `MODEL_DECISIONS.md`.
+
+## Planning updates
+
+| Update | Status | Summary |
+| --- | --- | --- |
+| Gmail transaction ingestion | Documentation reviewed and ready for Git approval | [Summary](planning-gmail/SUMMARY.md) |

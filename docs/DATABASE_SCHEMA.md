@@ -373,3 +373,19 @@ CREATE INDEX idx_split_members_friend ON split_bill_members(friend_id);
    - New columns must be added as `NULL` or provide a default value.
    - Deprecate columns in Phase N, make redundant in Phase N+1, drop in Phase N+2.
 3. **Automated CI Validation:** GitHub Actions executes `alembic upgrade head` against a transient PostgreSQL container on every Pull Request before running integration test suites.
+
+## 7. Planned Ingestion and Provider Records
+
+These are logical entities for a future additive migration. Existing tables, migration history, and ledger accounting remain authoritative.
+
+| Entity | Planned fields and invariants |
+| --- | --- |
+| `connected_email_accounts` | User owner, provider, stable provider mailbox ID, minimized display label, connection state, consent version and timestamps, last successful sync, disconnection timestamp. One active connection for a given user, provider, and mailbox ID. |
+| `provider_authorizations` | Connection ID, granted scopes, encrypted provider credential reference, expiry and revocation state. Store transient OAuth state and PKCE verifier in a short-lived backend-only store. Segregate credentials from financial data. |
+| `ingestion_sources` and `source_observations` | User-owned source namespace (`MANUAL`, `ANDROID_SMS`, `EMAIL`), device or connection scope, opaque external ID, parser version, first-seen time, batch, and optional candidate or canonical transaction link. Unique source delivery key per owner and namespace. No raw content. |
+| `import_batches` and `sync_cursors` | Connection, bounded date range, historical or incremental mode, state, counts, timestamps and errors. Keep one durable incremental checkpoint per connection and cursor type. Keep backfill pagination state independent. |
+| `transaction_candidates` | Normalized decimal amount and currency, direction, time, optional account and reference hints, parser version and confidence, review state and version. States include pending, confirmed, matched, and dismissed. |
+| `reconciliation_matches` | Candidate, possible ledger or candidate match, reason codes and confidence, match state, and resolution. User-scoped indexes for normalized references and reconciliation lookup. Similarity alone must not be a uniqueness constraint. |
+| `pending_transaction_decisions` | Candidate, actor, accepted edits, action, idempotency key, expected version, timestamp, and canonical transaction reference for a confirmed or matched decision. Enforce one terminal decision per candidate and record provenance atomically. |
+
+`transactions` remains the canonical ledger. Observations can converge on one row without multiplying balance changes. Preserve gross amount and original payment evidence, and retain separate split receivables and settlements. All candidate, provenance, and decision relationships enforce user ownership. Backfill legacy `source_sms_hash` into provenance where safe and retain it for compatibility until a separately reviewed deprecation. Mailbox or import-data deletion removes or detaches email provenance according to the retention policy while retaining confirmed financial records.

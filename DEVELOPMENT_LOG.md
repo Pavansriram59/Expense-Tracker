@@ -24,6 +24,18 @@
 
 ---
 
+## 2026-12-06 — Gmail transaction import planning update
+
+**Scope:** docs and planning evidence
+
+- Extended the existing Android SMS and manual workflows with planned Gmail linking, historical import, and background synchronization on Android and Angular.
+- Defined one review and reconciliation flow across sources. Explicit review replaces the earlier SMS auto-confirm option. The existing gross payment, personal expense, and separate receivable rules apply to every source.
+- Clarified the SMS-only privacy boundary so consented Gmail processing can be assessed independently. Restricted-scope eligibility, OAuth verification, security assessment, and retention decisions are release gates.
+- Preserved current application code, migration revisions, clients, and competition workflows. Implementation and working demonstrations require separate authorization.
+- [Planning evidence](evidence/planning-gmail/SUMMARY.md)
+
+---
+
 ## 2026-12-06 — Phase 01 follow-up on develop
 
 - Added backend CI for targeted Ruff checks, runtime dependency auditing, migrations, and pytest.

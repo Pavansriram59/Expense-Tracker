@@ -31,6 +31,12 @@
 
 ---
 
+## Planned Gmail Bank-Alert Import
+
+Android and Angular web will support manual entry and consent-based Gmail import alongside policy-permitted, on-device Android SMS detection. Starting in January 2027, some Indian bank products may stop sending SMS alerts for small payments while continuing email alerts. Policies vary, and detection will support any amount.
+
+All three sources will converge on a shared review and reconciliation flow and a single financial ledger. Imported expenses require confirmation. Splits preserve the original payment and record separate receivables. Gmail linking, background and historical imports, and disconnection are design targets gated by provider approval. This update changes the documentation only. [Requirements](docs/REQUIREMENTS.md) · [Architecture](docs/ARCHITECTURE.md)
+
 ## 🏗️ Technology Stack
 
 | Layer | Platform | Technologies | Key Responsibilities |

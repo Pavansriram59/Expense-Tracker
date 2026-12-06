@@ -9,13 +9,13 @@
 
 ## 1. Executive Summary & Vision
 
-The **Personal Finance Tracker** is a privacy-first, offline-first personal financial management platform designed to automate and simplify daily money management. Inspired by apps like Axio (formerly Walnut), the platform automatically digests transaction updates (primarily via local SMS parsing on Android), enables real-world expense splitting with friends without financial distortion, tracks accounts across bank, credit card, cash, and UPI channels, and provides actionable analytics and budget safeguards.
+The **Personal Finance Tracker** is a privacy-first, offline-first personal financial management platform designed to automate and simplify daily money management. Inspired by apps like Axio (formerly Walnut), the platform automatically digests transaction updates (via on-device Android SMS parsing and planned consent-based Gmail import), enables real-world expense splitting with friends without financial distortion, tracks accounts across bank, credit card, cash, and UPI channels, and provides actionable analytics and budget safeguards.
 
 ### Core Value Propositions
-1. **Frictionless Ingestion:** Automated detection of debits, credits, UPI payments, and card swipes from bank SMS messages with local, on-device parsing.
+1. **Frictionless Ingestion:** Manual entry on Android and Angular web, on-device Android SMS detection, and consent-based Gmail bank-alert import on both clients.
 2. **Accurate Real-World Accounting:** Mathematical separation between personal expenses, gross bank debits, and receivables from friends (splitting a dinner does not artificially inflate personal expense or income upon settlement).
 3. **Resilient Offline Architecture:** Complete autonomy on Android with Room; seamless bidirectional delta synchronization with a centralized FastAPI/PostgreSQL backend.
-4. **Absolute Privacy:** Raw SMS messages never leave the device. Only structured, user-confirmed financial records synchronize with the cloud.
+4. **Source-specific privacy:** Raw SMS stays on-device. Only minimized structured SMS candidates and financial records sync. Gmail message content is processed by the backend only with explicit consent and subject to the Gmail release gate.
 5. **Multi-Account Aggregation:** Unified dashboard tracking liquid bank balances, credit card liabilities, cash on hand, and digital wallets.
 
 ---
@@ -57,17 +57,17 @@ The **Personal Finance Tracker** is a privacy-first, offline-first personal fina
   - Extract: Transaction Type (`DEBIT`, `CREDIT`, `REFUND`), Gross Amount, Currency, Merchant/VPA identifier, Timestamp, Account/Card last 4 digits, Reference/UTR number.
   - Supported formats: Major Indian banks (HDFC, SBI, ICICI, Axis, Kotak, PNB, etc.), credit card networks, and UPI gateways.
   - Filter out OTPs, promotional spam, balance alerts, and non-financial communications.
-- **FR-3.3 Deduplication Engine:** Compute a cryptographic fingerprint from `(account_suffix, amount, date_within_15min_window, ref_number)`. Ignore duplicate SMS messages.
+- **FR-3.3 Deduplication Engine:** Use the existing local cryptographic SMS fingerprint from account suffix, amount, time window and reference to identify repeated deliveries. Treat incomplete fingerprints as hints, and apply the shared reconciliation rules before merging across sources.
 - **FR-3.4 Pending Confirmation Queue:**
   - Detected transactions enter a "Review Queue" as `PENDING_REVIEW`.
   - Push actionable notification: *"Spent ₹450 at Starbucks. Confirm category or split?"*
-  - Auto-confirm option: Users can enable auto-confirmation for trusted regular merchants.
+  - Imported expenses require an explicit review decision, including for trusted merchants.
 - **FR-3.5 Privacy & Security Guardrail:**
   - **Zero SMS Cloud Upload:** Raw SMS text is processed strictly on-device in the Android sandbox. Raw SMS bodies are never sent over the network or saved in remote databases.
   - **Synthetic Test Fixture:** Parser unit tests must run against synthetic SMS fixtures without requiring live device permissions.
 - **FR-3.6 Policy Compliance Architecture:**
   - Package SMS functionality behind an `SmsIngestionService` interface.
-  - Support alternative ingestion (manual SMS snippet paste, Notification Listener service) if Google Play Store policy restricts `RECEIVE_SMS` / `READ_SMS` permissions.
+  - Support alternative ingestion (manual SMS snippet paste, Notification Listener service) only where their own platform policies permit use. Behavior using `RECEIVE_SMS` or `READ_SMS` requires eligibility and any required Google Play approval.
 
 ### FR-4: Split Expenses & Friends Ledger
 - **FR-4.1 Friends Directory:** Maintain a local directory of friends (Name, Phone, Email, Notes).
@@ -114,6 +114,16 @@ The **Personal Finance Tracker** is a privacy-first, offline-first personal fina
 - **FR-9.2 Natural Language Query Contract:** API schema ready for queries such as *"What was my total spend on dining last month?"*.
 - **FR-9.3 Anomaly Detection:** Flag duplicate charges, unusual merchant billings, and unexpected subscription price spikes.
 
+### FR-10: Shared Transaction Ingestion and Gmail Import (Planned)
+
+- **Alert coverage:** From January 2027, some Indian banks may stop sending SMS alerts on small transactions, including certain UPI payments of ₹500 or less. Email alerts may continue. Alert policies vary by institution and product. Detection and matching must work at any supported amount.
+- **Sources:** Android and Angular web support manual entry and Gmail account linking, status, import, and review. Android SMS capture and historical scanning remain on-device and subject to Android and Google Play policy. Manual entry must work independently of permissions and provider availability.
+- **Shared processing:** Normalize source inputs into common candidate fields. Preserve provenance and parse confidence, deduplicate repeated deliveries, and reconcile across manual, SMS, and email sources before posting to the canonical ledger. Ambiguous matches require review. Same-amount payments alone are insufficient evidence of duplication.
+- **Review:** Imported candidates may be edited, matched to an existing transaction, confirmed, or dismissed. Bulk review must still be explicit. Manual entry continues to support draft and explicit confirmation. Pending candidates do not affect balances, budgets, reports, or receivables.
+- **Splits:** Any source supports split attribution on confirmation. Preserve the original gross payment and track participant shares as separate receivables. A matched import adds provenance to an existing payment without posting it again. Settlements reduce the receivable under the existing accounting rules.
+- **Reliability:** Offer opt-in, bounded historical imports with progress and cancellation. Background incremental sync resumes after retries, avoids repeated posting, and reports connection health, last successful sync, and when reauthorization is needed.
+- **Consent:** Explain mailbox access, scope, purpose, retention, and revocation before linking. Allow independent disconnect and deletion of retained import data under the disclosed policy. Confirmed financial entries remain available on disconnect. Release access is conditional on provider eligibility and applicable verification and assessment.
+
 ---
 
 ## 4. Non-Functional Requirements (NFR)
@@ -134,7 +144,7 @@ The **Personal Finance Tracker** is a privacy-first, offline-first personal fina
 - **Storage Encryption:** Local Room SQLite database encrypted using SQLCipher. Sensitive credentials (tokens, user pins) stored in Android Keystore / EncryptedSharedPreferences.
 - **Network Security:** TLS 1.3 mandatory. Strict Certificate Pinning in production Android builds.
 - **Authentication:** Short-lived JWT access tokens (15 minutes) with rotating refresh tokens (7 days). Token family invalidation on detected token reuse.
-- **Zero Raw PII/SMS Ingestion:** Raw SMS content is stripped and discarded after regex extraction. The server receives only structured transaction data.
+- **On-device SMS privacy:** Raw SMS content is stripped and discarded after regex extraction. The server receives only structured SMS data. Gmail content handling follows the separate consent and retention rules in the architecture.
 - **Financial Precision:** Floating-point data types (`float`, `double`) are **prohibited** for monetary values. All amounts must be stored as exact `NUMERIC(14, 2)` or integer minor units (paise/cents).
 
 ### NFR-4: Code Quality & Architecture Standards
@@ -151,7 +161,7 @@ The **Personal Finance Tracker** is a privacy-first, offline-first personal fina
 | Dimension | In Scope (v1 & v2) | Deferred / Out of Scope (Future) |
 |---|---|---|
 | **Platforms** | Android (Kotlin Compose) + Backend (FastAPI) + Web (Angular) | iOS (Swift), Desktop Native |
-| **Banking Integration** | Local SMS regex ingestion & manual entry | Direct Bank Open APIs / Account Aggregator (Setu/Anumati) |
+| **Banking Integration** | Manual entry, policy-permitted Android SMS ingestion, and Gmail import subject to release approval | Outlook adapter implementation and direct bank APIs / account aggregation (Setu/Anumati) |
 | **Currencies** | Multi-currency storage with base currency conversion | Real-time live forex trading feeds |
 | **Split Operations** | User + Friends ledger, partial settlements | In-app peer-to-peer UPI money transfer execution |
 | **Investments** | Manual asset entry & net worth tracking | Real-time stock broker / mutual fund portfolio sync |

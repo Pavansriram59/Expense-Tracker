@@ -131,3 +131,10 @@ Every change that affects behavior must update at least one of:
 - Use test-driven development for critical business logic. Write a failing test first, implement the behavior, then rerun the test and refactor. Run relevant tests before closing each phase and record outcomes and blockers.
 - After each completed phase, use `codex-evidence-collector` to document the work and update the [evidence index](evidence/README.md). Review the evidence and changes, then use `git-commit-push` to preserve meaningful, focused commits under the Git conventions above. Obtain explicit approval for local commits and remote pushes.
 - Stop after reporting phase closeout. Start the next phase only when the user explicitly requests it.
+
+## 10. Transaction Ingestion and Provider Access
+
+- Use the shared normalization, review, and reconciliation rules for manual, Android SMS, and email sources. Keep raw SMS on-device and subject SMS access to Android and Google Play policies. Bank alert amount thresholds are business context only.
+- Treat Gmail as a separate, optional authorization grant. Use supported Google OAuth flows, minimum required scopes, and server-side provider token handling. Never collect Google passwords or scrape mailboxes. Exclude real mailbox content from logs and test fixtures. Keep provider tokens out of all clients.
+- Keep one canonical ledger. Preserve original payments, review imported expenses before posting, and track split receivables separately. Store candidate provenance and resolve ambiguous matches explicitly.
+- Use synthetic fixtures and mock provider responses for development and demonstrations until applicable verification, assessment, and release gates are cleared. Record plans and verified evidence using the existing competition workflow. Start development only on explicit request.
