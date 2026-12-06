@@ -1,0 +1,18 @@
+# Competition evidence
+
+Add one row per completed phase. Link its summary and retain earlier entries. There are currently no phase entries.
+
+| Phase | Name | Completion status | Summary |
+| --- | --- | --- | --- |
+
+## Evidence map
+
+| Judging criterion | Points | Where to look in each phase |
+| --- | ---: | --- |
+| Lifecycle Coverage and Depth | 30 | `SUMMARY.md`, `CODEX_USAGE.md`, `TEST_RESULTS.md` |
+| Codex Capability Use and Fit | 25 | `CODEX_USAGE.md` |
+| Model and Reasoning-Effort Discipline | 20 | `MODEL_DECISIONS.md` |
+| Working Result and Engineering Craft | 15 | `TEST_RESULTS.md`, `GIT_HISTORY.md`, `ARTIFACTS.md` |
+| Problem Worth Solving and Originality | 10 | `SUMMARY.md` |
+
+Use the [model-decision template](MODEL_DECISIONS_TEMPLATE.md) for each phase's `MODEL_DECISIONS.md`.
