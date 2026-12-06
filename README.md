@@ -108,8 +108,10 @@ Expense Tracker/                          ← Monorepo root
 
 ### 1. Database & Backend Setup
 ```bash
+cp backend/.env.example backend/.env
+# Set SECRET_KEY and POSTGRES_PASSWORD in backend/.env before continuing.
 # Start PostgreSQL via Docker Compose
-docker compose up -d db
+docker compose --env-file backend/.env up -d db
 
 # Initialize Python virtual environment
 cd backend
@@ -120,7 +122,7 @@ python -m venv .venv
 # Or macOS/Linux: source .venv/bin/activate
 
 # Install dependencies and run migrations
-pip install -r requirements.txt
+pip install -r requirements.lock
 alembic upgrade head
 
 # Start FastAPI development server

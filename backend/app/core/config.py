@@ -6,6 +6,7 @@ from typing import Any, List, Union
 
 from pydantic import Field, computed_field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
 
 
 class Settings(BaseSettings):
@@ -16,6 +17,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # General
@@ -29,6 +31,8 @@ class Settings(BaseSettings):
     SECRET_KEY: str = Field(
         default="insecure-dev-secret-key-change-this-in-production-use-openssl-rand-hex-32",
         description="Secret key for JWT generation",
+        min_length=1,
+        repr=False,
     )
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, description="Access token lifetime in minutes")
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, description="Refresh token lifetime in days")
@@ -37,11 +41,12 @@ class Settings(BaseSettings):
     POSTGRES_SERVER: str = Field(default="localhost", description="PostgreSQL host")
     POSTGRES_PORT: int = Field(default=5432, description="PostgreSQL port")
     POSTGRES_USER: str = Field(default="postgres", description="PostgreSQL user")
-    POSTGRES_PASSWORD: str = Field(default="postgres_password", description="PostgreSQL password")
+    POSTGRES_PASSWORD: str = Field(default="postgres_password", description="PostgreSQL password", repr=False)
     POSTGRES_DB: str = Field(default="financetracker", description="PostgreSQL database name")
     DATABASE_URL: str | None = Field(
         default=None,
         description="Async database connection string. If omitted, built from POSTGRES_* settings.",
+        repr=False,
     )
 
     # Database Pool Settings
@@ -80,18 +85,22 @@ class Settings(BaseSettings):
             return [str(origin).strip() for origin in v if str(origin).strip()]
         return []
 
-    @computed_field  # type: ignore[prop-decorator]
+    @computed_field(repr=False)  # type: ignore[prop-decorator]
     @property
     def async_database_url(self) -> str:
         """Return the async database URL, generating from parts if not explicitly provided."""
         if self.DATABASE_URL:
             return self.DATABASE_URL
-        return (
-            f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@"
-            f"{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
-        )
+        return URL.create(
+            "postgresql+asyncpg",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_SERVER,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        ).render_as_string(hide_password=False)
 
-    @computed_field  # type: ignore[prop-decorator]
+    @computed_field(repr=False)  # type: ignore[prop-decorator]
     @property
     def sync_database_url(self) -> str:
         """Return a sync driver URL (for Alembic or tools requiring sync drivers)."""

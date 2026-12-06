@@ -48,3 +48,14 @@ def test_computed_database_urls() -> None:
     assert settings.sync_database_url == (
         "postgresql://db_user:secure_password@db.internal:5433/finance_prod"
     )
+
+
+def test_generated_database_url_escapes_password() -> None:
+    """Preserve credential characters through URL parsing and redact settings repr."""
+    from sqlalchemy.engine import make_url
+
+    password = "example@password:/?#%"
+    settings = Settings(POSTGRES_PASSWORD=password, DATABASE_URL=None)
+
+    assert make_url(settings.async_database_url).password == password
+    assert password not in repr(settings)

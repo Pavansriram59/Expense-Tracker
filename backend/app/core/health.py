@@ -1,11 +1,14 @@
 """Health check endpoints for application status and database connectivity."""
 
+import asyncio
+import logging
 import time
 from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -13,6 +16,7 @@ from app.db.session import get_db
 
 router = APIRouter(tags=["Health"])
 settings = get_settings()
+logger = logging.getLogger(__name__)
 
 
 @router.get(
@@ -43,7 +47,8 @@ async def database_health_check(
     """Readiness probe checking database connectivity by executing a lightweight query."""
     start_time = time.perf_counter()
     try:
-        await db.execute(text("SELECT 1"))
+        async with asyncio.timeout(3):
+            await db.execute(text("SELECT 1"))
         latency_ms = (time.perf_counter() - start_time) * 1000.0
         return JSONResponse(
             status_code=status.HTTP_200_OK,
@@ -53,7 +58,8 @@ async def database_health_check(
                 "latency_ms": round(latency_ms, 2),
             },
         )
-    except Exception as exc:
+    except (SQLAlchemyError, OSError, TimeoutError):
+        logger.warning("database_readiness_failed")
         latency_ms = (time.perf_counter() - start_time) * 1000.0
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -61,6 +67,6 @@ async def database_health_check(
                 "status": "unhealthy",
                 "database": "disconnected",
                 "latency_ms": round(latency_ms, 2),
-                "error": str(exc),
+                "error": "Database unavailable",
             },
         )

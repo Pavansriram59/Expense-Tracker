@@ -24,6 +24,16 @@
 
 ---
 
+## 2026-12-06 — Phase 01 follow-up on develop
+
+- Added backend CI for targeted Ruff checks, runtime dependency auditing, migrations, and pytest.
+- Pinned backend dependencies in lock files and excluded local environment files from Docker builds.
+- Required Compose secrets from the environment and constructed PostgreSQL URLs with SQLAlchemy so URL-special password characters are escaped.
+- Bounded the existing database readiness probe and replaced raw database errors with a stable public message.
+- See [Phase 01 evidence](evidence/phase-01/SUMMARY.md) for verification.
+
+---
+
 ## 2026-11-18 — Authentication & User Management Implementation
 
 **Author:** Backend Engineer & Software Architect  

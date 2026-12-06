@@ -560,3 +560,7 @@ Download remote changes modified since the high-watermark timestamp.
   }
 }
 ```
+
+## Operational health probes
+
+`GET /health` reports API liveness. `GET /health/db` checks PostgreSQL with a three-second query budget and returns 503 with `error: "Database unavailable"` when the connection check fails or times out. Both endpoints are unauthenticated and use root paths.

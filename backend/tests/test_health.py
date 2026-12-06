@@ -2,7 +2,6 @@
 
 from collections.abc import AsyncGenerator
 from typing import Any
-from unittest.mock import AsyncMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -58,4 +57,19 @@ async def test_database_health_check_handles_disconnect(test_settings: Settings)
         data = response.json()
         assert data["status"] == "unhealthy"
         assert data["database"] == "disconnected"
-        assert "Simulated database connection failure" in data["error"]
+        assert data["error"] == "Database unavailable"
+
+
+async def test_database_health_check_against_postgres() -> None:
+    """Exercise the normal readiness path against the migrated CI database."""
+    import os
+
+    if os.environ.get("TEST_POSTGRES") != "1":
+        pytest.skip("Set TEST_POSTGRES=1 to test a live PostgreSQL database")
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.get("/health/db")
+    assert response.status_code == 200
+    assert response.json()["database"] == "connected"

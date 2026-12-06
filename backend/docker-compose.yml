@@ -9,14 +9,14 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-financetracker}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-financetracker}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-financetracker}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -34,13 +34,12 @@ services:
       PROJECT_NAME: "Personal Finance Tracker"
       ENVIRONMENT: "development"
       DEBUG: "true"
-      SECRET_KEY: ${SECRET_KEY:-insecure-dev-secret-key-change-this-in-production-use-openssl-rand-hex-32}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
       POSTGRES_SERVER: "db"
       POSTGRES_PORT: 5432
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-financetracker}
-      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_password}@db:5432/${POSTGRES_DB:-financetracker}"
       CORS_ORIGINS: "http://localhost:3000,http://localhost:4200,http://localhost:8000"
       LOG_LEVEL: "INFO"
       LOG_FORMAT: "json"
