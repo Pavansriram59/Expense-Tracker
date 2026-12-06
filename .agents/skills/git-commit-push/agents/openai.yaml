@@ -1,0 +1,4 @@
+interface:
+  display_name: "Git Commit and Push"
+  short_description: "Review and publish approved Git changes"
+  default_prompt: "Use $git-commit-push to review my completed changes and propose a commit and push for approval."

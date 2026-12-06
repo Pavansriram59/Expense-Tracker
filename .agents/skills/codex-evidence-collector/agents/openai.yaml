@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex Evidence Collector"
+  short_description: "Collect evidence of Codex-assisted development"
+  default_prompt: "Use $codex-evidence-collector to document the evidence for a completed development phase."

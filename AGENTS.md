@@ -121,3 +121,13 @@ Every change that affects behavior must update at least one of:
 - `docs/DATABASE_SCHEMA.md` — if a table or column changes.
 - `docs/API_CONTRACT.md` — if an endpoint is added, changed, or removed.
 - `DEVELOPMENT_LOG.md` — always, for significant changes.
+
+---
+
+## 9. Competition Development Policy
+
+- Use Codex throughout planning, implementation, testing, debugging, review, and deployment. Follow the architecture, coding, and security rules above throughout.
+- Choose the model and reasoning effort deliberately for each task's complexity and risk. Record the actual model, reasoning effort, sources, and selection rationale in `evidence/phase-XX/MODEL_DECISIONS.md` using the [model-decision template](evidence/MODEL_DECISIONS_TEMPLATE.md). Use session information or explicit user-supplied settings and mark unsupported values **Not verified**.
+- Use test-driven development for critical business logic. Write a failing test first, implement the behavior, then rerun the test and refactor. Run relevant tests before closing each phase and record outcomes and blockers.
+- After each completed phase, use `codex-evidence-collector` to document the work and update the [evidence index](evidence/README.md). Review the evidence and changes, then use `git-commit-push` to preserve meaningful, focused commits under the Git conventions above. Obtain explicit approval for local commits and remote pushes.
+- Stop after reporting phase closeout. Start the next phase only when the user explicitly requests it.
