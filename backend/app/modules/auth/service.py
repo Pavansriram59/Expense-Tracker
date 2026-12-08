@@ -12,7 +12,9 @@ from app.core.exceptions import ForbiddenException, UnauthorizedException
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
+    hash_password,
     hash_token,
+    password_needs_rehash,
     verify_password,
 )
 from app.modules.auth.models import RefreshToken
@@ -36,9 +38,9 @@ class AuthService:
 
     async def authenticate(self, db: AsyncSession, email: str, password: str) -> TokenResponse:
         """Authenticate user credentials and issue an initial access and refresh token pair."""
-        normalized_email = email.strip().lower()
-        user = await self.user_service.get_by_email(db, normalized_email)
-        if not user or not verify_password(password, user.hashed_password):
+        user = await self.user_service.get_by_email(db, email)
+        stored_hash = user.hashed_password if user else None
+        if not await verify_password(password, stored_hash) or user is None:
             raise UnauthorizedException(
                 detail="Invalid email or password.",
                 code="INVALID_CREDENTIALS",
@@ -50,11 +52,14 @@ class AuthService:
                 code="USER_DEACTIVATED",
             )
 
-        # 1. Create short-lived JWT access token
-        access_token = create_access_token(
-            subject=str(user.id),
-            email=user.email,
-        )
+        if password_needs_rehash(password, user.hashed_password):
+            await db.execute(
+                update(User)
+                .where(User.id == user.id, User.hashed_password == stored_hash)
+                .values(hashed_password=await hash_password(password))
+            )
+
+        access_token = create_access_token(subject=str(user.id))
 
         # 2. Create rotating refresh token family
         raw_refresh_token, token_hash = generate_refresh_token()
@@ -133,10 +138,7 @@ class AuthService:
             )
 
         # Issue new token pair retaining the same family_id
-        access_token = create_access_token(
-            subject=str(user.id),
-            email=user.email,
-        )
+        access_token = create_access_token(subject=str(user.id))
         new_raw_token, new_token_hash = generate_refresh_token()
         new_expires_at = now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
 

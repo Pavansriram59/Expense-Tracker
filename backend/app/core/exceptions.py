@@ -164,13 +164,16 @@ def build_error_response(
 async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:
     """Handle custom application domain exceptions."""
     logger.warning("Domain exception occurred [%s]: %s", exc.code, exc.detail)
-    return build_error_response(
+    response = build_error_response(
         status_code=exc.status_code,
         code=exc.code,
         detail=exc.detail,
         request=request,
         errors=exc.errors,
     )
+    if isinstance(exc, UnauthorizedException):
+        response.headers["WWW-Authenticate"] = "Bearer"
+    return response
 
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

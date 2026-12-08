@@ -2,7 +2,7 @@
 
 > **Project:** Personal Finance Tracker  
 > **Status:** Approved Architecture Blueprint  
-> **Last Updated:** 2026-11-16  
+> **Last Updated:** 2026-12-08<br>
 > **Base URL:** `https://api.financetracker.local/v1`  
 > **Format:** JSON (`application/json`)  
 > **Auth:** Bearer JWT in `Authorization` header
@@ -20,7 +20,7 @@
 | `X-Client-Version` | Recommended | e.g. `android-1.0.0` or `web-1.0.0` |
 
 ### 1.2 Data Formatting Standards
-- **Identifiers:** Standard lowercase UUIDv7 strings (e.g. `"018d42b1-6a9c-7000-8000-000000000001"`).
+- **Identifiers:** Standard lowercase UUID strings. The backend generates version 4 UUIDs for user accounts. Synchronized entities use version 7 UUIDs.
 - **Monetary Values:** Fixed-point strings with exactly 2 decimal places (e.g. `"1499.50"`). Never floating-point numbers.
 - **Timestamps:** ISO 8601 formatted in UTC with trailing `Z` (e.g. `"2026-11-16T14:30:00Z"`).
 - **Dates:** ISO 8601 calendar date (e.g. `"2026-11-16"`).
@@ -45,8 +45,10 @@ All 4xx and 5xx responses conform strictly to this structure:
 
 ## 2. Authentication & Profile Endpoints
 
+Phase 2A verifies registration, credential authentication, and access to protected routes. The deployed router serves these paths under `/api/v1` and its existing `/v1` alias. Interactive OpenAPI documentation is available at `/docs`.
+
 ### `POST /auth/register`
-Create a new user account.
+Create an active account with an unverified email address. The server trims and lowercases the email before storage and trims the display name. Passwords must contain 8 to 128 characters and are used exactly as supplied. The display name must contain 1 to 150 characters. `base_currency` defaults to `INR` and accepts a three-letter ASCII currency code, normalized to uppercase.
 
 **Request**
 ```json
@@ -60,18 +62,23 @@ Create a new user account.
 **Response `201 Created`**
 ```json
 {
-  "id": "018d42b1-6a9c-7000-8000-000000000001",
+  "id": "b549366c-b99d-4abf-a741-119aa8b5132c",
   "email": "user@example.com",
   "full_name": "Sriram Kumar",
   "base_currency": "INR",
-  "created_at": "2026-11-16T14:30:00Z"
+  "is_active": true,
+  "is_verified": false,
+  "created_at": "2026-12-08T14:30:00Z",
+  "updated_at": "2026-12-08T14:30:00Z"
 }
 ```
+
+Duplicate email registrations return `409 EMAIL_ALREADY_EXISTS` with a generic message. Invalid fields return `422 VALIDATION_ERROR` in the standard error envelope.
 
 ---
 
 ### `POST /auth/login`
-Authenticate with credentials and obtain an access token + rotating refresh token.
+Authenticate with a normalized email and password. Successful login returns a signed HS256 bearer access token with a UUID subject and a default lifetime of 900 seconds. The response continues to include the existing opaque refresh token.
 
 **Request**
 ```json
@@ -89,6 +96,10 @@ Authenticate with credentials and obtain an access token + rotating refresh toke
   "expires_in": 900
 }
 ```
+
+Unknown emails and incorrect passwords return the same `401 INVALID_CREDENTIALS` message. Correct credentials for a deactivated account return `403 USER_DEACTIVATED`. Invalid fields return `422 VALIDATION_ERROR`. Error responses omit submitted values, passwords, and hashes.
+
+Protected routes require the bearer access token. Missing, invalid, and expired credentials return `401` with `WWW-Authenticate: Bearer`. A token for a deactivated account returns `403 USER_INACTIVE`. Use the `SECRET_KEY` environment variable to configure a randomly generated signing key of at least 32 bytes. `ACCESS_TOKEN_EXPIRE_MINUTES` accepts 1 to 15 minutes.
 
 ---
 

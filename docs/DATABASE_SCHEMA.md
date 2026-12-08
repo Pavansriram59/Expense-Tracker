@@ -2,7 +2,7 @@
 
 > **Project:** Personal Finance Tracker  
 > **Status:** Approved Architecture Blueprint  
-> **Last Updated:** 2026-11-16  
+> **Last Updated:** 2026-12-08<br>
 > **Primary Engine:** PostgreSQL 16 (Server) & Room / SQLite 3.35+ (Android Client)
 
 ---
@@ -46,7 +46,7 @@ erDiagram
 
 ## 2. Global Design Conventions & Constraints
 
-1. **Primary Keys:** Every entity uses a client-generated **UUIDv7** (stored as `UUID` in PostgreSQL and `String` or 16-byte `ByteArray` in SQLite). UUIDv7 provides natural time-ordering and prevents index fragmentation.
+1. **Primary Keys:** Synchronized entities use a client-generated **UUIDv7** (stored as `UUID` in PostgreSQL and `String` or 16-byte `ByteArray` in SQLite). UUIDv7 provides natural time-ordering. User accounts use a server-generated **UUIDv4**.
 2. **Monetary Precision:** All amounts are defined as **`NUMERIC(14, 2)`** with explicit `CHECK (amount >= 0)` constraints. Floating-point arithmetic (`FLOAT`, `DOUBLE`) is strictly prohibited.
 3. **Auditing & Sync Fields:** Every synchronized table includes:
    - `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`
@@ -64,15 +64,17 @@ Core user identity and application preferences.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
-| `id` | `UUID` | `PRIMARY KEY` | Unique User UUIDv7 |
-| `email` | `VARCHAR(255)` | `UNIQUE NOT NULL` | Verified login email |
-| `hashed_password` | `VARCHAR(255)` | `NOT NULL` | Argon2id / bcrypt password hash |
+| `id` | `UUID` | `PRIMARY KEY` | Server-generated user UUID (v4) |
+| `email` | `VARCHAR(255)` | `UNIQUE NOT NULL` | Login email, stored lowercase for registrations |
+| `hashed_password` | `VARCHAR(255)` | `NOT NULL` | Argon2id password hash with legacy bcrypt verification |
 | `full_name` | `VARCHAR(150)` | `NOT NULL` | Display name |
 | `base_currency` | `CHAR(3)` | `NOT NULL DEFAULT 'INR'` | ISO-4217 Currency Code |
 | `is_active` | `BOOLEAN` | `NOT NULL DEFAULT TRUE` | Active account flag |
 | `is_verified` | `BOOLEAN` | `NOT NULL DEFAULT FALSE` | Email verified flag |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Record creation timestamp |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Last update timestamp |
+
+Revision `0004_users_email_lower` adds the unique index `uq_users_email_lower` on `lower(email)`. If manually imported accounts already differ only by email case, reconcile those accounts before applying the revision. The migration leaves existing rows intact.
 
 ---
 

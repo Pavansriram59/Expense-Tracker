@@ -1,6 +1,6 @@
 """User SQLAlchemy 2.0 ORM model."""
 
-from sqlalchemy import Boolean, String
+from sqlalchemy import Boolean, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -42,4 +42,7 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
 
     def __repr__(self) -> str:
-        return f"<User id={self.id} email={self.email} is_active={self.is_active}>"
+        return f"<User id={self.id} is_active={self.is_active}>"
+
+
+Index("uq_users_email_lower", func.lower(User.email), unique=True)

@@ -1,6 +1,9 @@
 """Pytest fixtures for backend testing."""
 
+import os
+import secrets
 from collections.abc import AsyncGenerator
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
@@ -11,12 +14,16 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
+from sqlalchemy.schema import CreateSchema, DropSchema
 
-from app.core.config import Settings, get_settings
-from app.db.base import Base
-from app.db.session import get_db
-from app.main import create_app
+# The application loads its environment settings on import.
+os.environ.setdefault("SECRET_KEY", secrets.token_hex(32))
+
+from app.core.config import Settings, get_settings  # noqa: E402
+from app.db.base import Base  # noqa: E402
+from app.db.session import get_db  # noqa: E402
+from app.main import create_app  # noqa: E402
 
 
 @pytest.fixture
@@ -26,25 +33,36 @@ def test_settings() -> Settings:
         PROJECT_NAME="Personal Finance Tracker (Test)",
         ENVIRONMENT="test",
         DEBUG=True,
-        SECRET_KEY="test-secret-key-not-for-production",
+        SECRET_KEY=os.environ["SECRET_KEY"],
         DATABASE_URL="sqlite+aiosqlite:///:memory:",
     )
 
 
 @pytest_asyncio.fixture
 async def test_engine() -> AsyncGenerator[AsyncEngine, None]:
-    """Create in-memory SQLite async engine per test."""
-    engine = create_async_engine(
-        "sqlite+aiosqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    yield engine
-
-    await engine.dispose()
+    """Isolate client tests in a PostgreSQL schema or an in-memory SQLite database."""
+    schema = None
+    if os.getenv("TEST_POSTGRES") == "1":
+        schema = f"test_{uuid4().hex}"
+        engine = create_async_engine(
+            get_settings().async_database_url,
+            connect_args={"server_settings": {"search_path": schema}},
+            poolclass=NullPool,
+            hide_parameters=True,
+        )
+    else:
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:", poolclass=StaticPool)
+    try:
+        async with engine.begin() as conn:
+            if schema:
+                await conn.execute(CreateSchema(schema))
+            await conn.run_sync(Base.metadata.create_all)
+        yield engine
+    finally:
+        if schema:
+            async with engine.begin() as conn:
+                await conn.execute(DropSchema(schema, cascade=True, if_exists=True))
+        await engine.dispose()
 
 
 @pytest_asyncio.fixture

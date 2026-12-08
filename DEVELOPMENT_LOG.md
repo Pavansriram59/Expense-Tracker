@@ -24,6 +24,15 @@
 
 ---
 
+## 2026-12-08 — Phase 2A Core Authentication
+
+- Hardened the existing FastAPI registration and login flow with Argon2id, a bounded pool of password workers, and upgrades for eligible bcrypt hashes after successful login.
+- Added Alembic revision `0004_users_email_lower` to enforce case-insensitive email uniqueness under concurrent registration. Reused the existing UUID user model and account status fields.
+- Required an environment-supplied JWT signing key, removed email from newly issued JWT claims, and documented the bearer scheme and validation errors in OpenAPI. Existing clients retain the login response with the refresh token.
+- Added API, password, token, and PostgreSQL concurrency coverage. [Phase evidence](evidence/phase-02/TEST_RESULTS.md)
+
+---
+
 ## 2026-12-06 — Phase 01 unified ingestion foundation
 
 - Extended the existing FastAPI and PostgreSQL application with a manual pending-candidate endpoint and shared typed adapter, normalization, reconciliation, provenance and ledger boundaries.

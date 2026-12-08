@@ -1,13 +1,12 @@
 """Shared API dependencies: authentication guards and database sessions."""
 
 import uuid
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from fastapi import Depends
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
 from app.core.exceptions import ForbiddenException, UnauthorizedException
 from app.core.security import decode_access_token
 from app.db.session import get_db
@@ -15,28 +14,25 @@ from app.db.session import get_db
 if TYPE_CHECKING:
     from app.modules.users.models import User
 
-settings = get_settings()
-
-oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl=f"{settings.API_V1_STR}/auth/login",
-    auto_error=False,
+bearer_scheme = HTTPBearer(
+    scheme_name="BearerAuth", bearerFormat="JWT", auto_error=False,
 )
 
 
 async def get_current_user(
-    token: Optional[str] = Depends(oauth2_scheme),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> "User":
     """Validate JWT access token and return current authenticated User entity."""
-    if not token:
+    if credentials is None:
         raise UnauthorizedException(
             detail="Authentication credentials were not provided.",
             code="NOT_AUTHENTICATED",
         )
 
-    payload = decode_access_token(token)
+    payload = decode_access_token(credentials.credentials)
     user_id_str = payload.get("sub")
-    if not user_id_str:
+    if not isinstance(user_id_str, str) or not user_id_str:
         raise UnauthorizedException(
             detail="Invalid token payload: missing user identifier.",
             code="INVALID_TOKEN_SUBJECT",

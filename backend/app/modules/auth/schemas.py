@@ -2,14 +2,33 @@
 
 from typing import Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field, SecretStr
+
+from app.modules.users.schemas import NormalizedEmail
 
 
 class LoginRequest(BaseModel):
     """User credentials for authentication."""
 
-    email: EmailStr = Field(description="User account email")
-    password: str = Field(min_length=1, description="Plaintext account password")
+    email: NormalizedEmail = Field(description="User account email")
+    password: SecretStr = Field(min_length=1, max_length=128, description="Account password")
+
+
+class AuthErrorField(BaseModel):
+    """Description of one invalid request field."""
+
+    field: str
+    message: str
+    type: str
+
+
+class AuthErrorResponse(BaseModel):
+    """Standard API error response for authentication operations."""
+
+    code: str
+    detail: str
+    errors: list[AuthErrorField]
+    request_id: str
 
 
 class RefreshTokenRequest(BaseModel):

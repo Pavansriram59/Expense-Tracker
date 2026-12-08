@@ -29,12 +29,12 @@ class Settings(BaseSettings):
 
     # Security
     SECRET_KEY: str = Field(
-        default="insecure-dev-secret-key-change-this-in-production-use-openssl-rand-hex-32",
-        description="Secret key for JWT generation",
-        min_length=1,
+        description="JWT signing key supplied by the environment",
         repr=False,
     )
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, description="Access token lifetime in minutes")
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
+        default=15, ge=1, le=15, description="Access token lifetime in minutes",
+    )
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, description="Refresh token lifetime in days")
 
     # PostgreSQL Database
@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     # Structured Logging
     LOG_LEVEL: str = Field(default="INFO", description="Logging level: DEBUG, INFO, WARNING, ERROR, CRITICAL")
     LOG_FORMAT: str = Field(default="json", description="Log output format: json | text")
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def validate_signing_key(cls, value: str) -> str:
+        """Require at least 256 bits of key material for HS256."""
+        if len(value.encode("utf-8")) < 32 or not value.strip():
+            raise ValueError("SECRET_KEY must contain at least 32 bytes")
+        return value
 
     @field_validator("CORS_ORIGINS", mode="after")
     @classmethod

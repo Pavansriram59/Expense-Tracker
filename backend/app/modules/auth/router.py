@@ -2,12 +2,13 @@
 
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.modules.auth.schemas import (
+    AuthErrorResponse,
     LoginRequest,
     LogoutRequest,
     RefreshTokenRequest,
@@ -26,7 +27,11 @@ auth_service = AuthService()
     status_code=status.HTTP_201_CREATED,
     response_model=UserResponse,
     summary="Register New User",
-    response_description="Created user profile metadata",
+    response_description="Created account metadata",
+    responses={
+        409: {"model": AuthErrorResponse, "description": "Email already registered"},
+        422: {"model": AuthErrorResponse, "description": "Invalid registration payload"},
+    },
 )
 async def register_user(
     payload: UserRegisterRequest,
@@ -42,13 +47,21 @@ async def register_user(
     response_model=TokenResponse,
     summary="Authenticate & Login",
     response_description="Access token and rotating refresh token",
+    responses={
+        401: {"model": AuthErrorResponse, "description": "Invalid email or password"},
+        403: {"model": AuthErrorResponse, "description": "Account deactivated"},
+        422: {"model": AuthErrorResponse, "description": "Invalid login payload"},
+    },
 )
 async def login(
     payload: LoginRequest,
+    response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponse:
     """Authenticate with credentials to obtain a JWT access token and refresh token."""
-    return await auth_service.authenticate(db, payload.email, payload.password)
+    tokens = await auth_service.authenticate(db, payload.email, payload.password.get_secret_value())
+    response.headers["Cache-Control"] = "no-store"
+    return tokens
 
 
 @router.post(
