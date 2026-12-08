@@ -35,7 +35,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
         default=15, ge=1, le=15, description="Access token lifetime in minutes",
     )
-    REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, description="Refresh token lifetime in days")
+    REFRESH_TOKEN_EXPIRE_DAYS: int = Field(
+        default=7, ge=1, le=7, description="Absolute login session lifetime in days",
+    )
 
     # PostgreSQL Database
     POSTGRES_SERVER: str = Field(default="localhost", description="PostgreSQL host")

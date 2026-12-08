@@ -57,6 +57,8 @@ class UserService:
         schema: UserUpdateRequest,
     ) -> User:
         """Apply partial updates to user profile fields."""
+        if not schema.model_fields_set:
+            return user
         if schema.full_name is not None:
             user.full_name = schema.full_name
         if schema.base_currency is not None:

@@ -321,7 +321,7 @@ sequenceDiagram
 |---|---|
 | **Data at Rest (Android)** | Local Room DB encrypted via **256-bit SQLCipher**. Passphrase derived securely from the Android Keystore. |
 | **Data in Transit** | **TLS 1.3** required on all endpoints. Android network security configuration enforces strict domain certificates. |
-| **Authentication** | **JWT with Refresh Token Family Rotation**: Short-lived access token (15 mins) and cryptographically random, hashed refresh token (7 days). If a compromised refresh token is reused, the entire token family is immediately revoked. |
+| **Authentication** | HS256 access JWTs live up to 15 minutes. Signed refresh credentials use a purpose-specific signing key and a session deadline of up to seven days. PostgreSQL stores refresh digests, serializes rotation and logout, and records session-wide revocation on replay. Protected requests check session ownership, expiration, and account status. |
 | **SMS Data Sovereignty** | **Zero raw SMS leaves the device.** Regex extraction occurs exclusively in the Android process space. SMS strings are zeroed out in memory after parsing. |
 | **Monetary Precision** | All monetary amounts stored as `NUMERIC(14, 2)` in PostgreSQL and mapped to `BigDecimal` in Kotlin / `Decimal` in Python. Floating-point types are strictly forbidden. |
 | **PII & Log Sanitization** | Structured loggers filter and mask email addresses, names, card numbers, and tokens. |

@@ -24,6 +24,15 @@
 
 ---
 
+## 2026-12-08 — Phase 2B Token Lifecycle, Authorization and User Profiles
+
+- Bound access and refresh JWTs to independent login sessions. Refresh rotation and logout use the same PostgreSQL row lock. Replay invalidates the affected session and its outstanding access tokens.
+- Added a migration for session state and shared authentication rate counters. Unambiguous legacy refresh families can exchange their opaque credentials once for JWTs.
+- Enforced session ownership and reused registration validation for profile edits. The authenticated user supplies the identity for both profile routes.
+- Verified the migration with seeded legacy data and exercised lifecycle, ownership, rate limiting, and concurrent refresh against PostgreSQL. [Phase evidence](evidence/phase-02/2b/TEST_RESULTS.md)
+
+---
+
 ## 2026-12-08 — Phase 2A Core Authentication
 
 - Hardened the existing FastAPI registration and login flow with Argon2id, a bounded pool of password workers, and upgrades for eligible bcrypt hashes after successful login.

@@ -120,6 +120,18 @@ class ForbiddenException(AppException):
         )
 
 
+class RateLimitedException(AppException):
+    """Authentication request budget was exhausted."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(
+            detail="Too many requests. Try again later.",
+            code="RATE_LIMITED",
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+        self.retry_after = retry_after
+
+
 class DatabaseConnectionException(AppException):
     """Database connectivity failure."""
 
@@ -173,6 +185,8 @@ async def app_exception_handler(request: Request, exc: AppException) -> JSONResp
     )
     if isinstance(exc, UnauthorizedException):
         response.headers["WWW-Authenticate"] = "Bearer"
+    if isinstance(exc, RateLimitedException):
+        response.headers["Retry-After"] = str(exc.retry_after)
     return response
 
 

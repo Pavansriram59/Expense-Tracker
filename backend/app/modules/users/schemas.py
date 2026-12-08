@@ -2,9 +2,11 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Optional
+from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
+from pydantic import (
+    AfterValidator, BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, SecretStr, field_validator,
+)
 
 
 def normalize_email(email: str) -> str:
@@ -18,6 +20,27 @@ def normalize_email(email: str) -> str:
 NormalizedEmail = Annotated[EmailStr, AfterValidator(normalize_email)]
 
 
+def _clean_currency(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    code = value.strip()
+    if not code.isascii() or not code.isalpha():
+        raise ValueError("base_currency must contain three ASCII letters")
+    return code.upper()
+
+
+def _clean_name(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    if "\x00" in value:
+        raise ValueError("full_name cannot contain a null character")
+    return value.strip()
+
+
+DisplayName = Annotated[str, Field(min_length=1, max_length=150), BeforeValidator(_clean_name)]
+CurrencyCode = Annotated[str, Field(min_length=3, max_length=3), BeforeValidator(_clean_currency)]
+
+
 class UserRegisterRequest(BaseModel):
     """Payload for registering a new user."""
 
@@ -25,58 +48,25 @@ class UserRegisterRequest(BaseModel):
     password: SecretStr = Field(
         min_length=8, max_length=128, description="Account password (8 to 128 characters)",
     )
-    full_name: str = Field(min_length=1, max_length=150, description="User full display name")
-    base_currency: str = Field(
-        default="INR", min_length=3, max_length=3, description="Three-letter currency code",
-    )
-
-    @field_validator("base_currency", mode="before")
-    @classmethod
-    def validate_currency(cls, value: object) -> object:
-        """Trim and uppercase ASCII currency codes."""
-        if not isinstance(value, str):
-            return value
-        code = value.strip()
-        if not code.isascii() or not code.isalpha():
-            raise ValueError("base_currency must contain three ASCII letters")
-        return code.upper()
-
-    @field_validator("full_name", mode="before")
-    @classmethod
-    def validate_full_name(cls, value: object) -> object:
-        """Trim display names and reject NUL characters before storage."""
-        if not isinstance(value, str):
-            return value
-        if "\x00" in value:
-            raise ValueError("full_name cannot contain a null character")
-        return value.strip()
+    full_name: DisplayName = Field(description="User full display name")
+    base_currency: CurrencyCode = Field(default="INR", description="Three-letter currency code")
 
 
 class UserUpdateRequest(BaseModel):
     """Payload for updating user profile fields."""
 
-    full_name: Optional[str] = Field(default=None, min_length=1, max_length=150, description="Updated display name")
-    base_currency: Optional[str] = Field(default=None, min_length=3, max_length=3, description="Updated ISO-4217 Currency Code")
+    model_config = ConfigDict(extra="forbid")
 
-    @field_validator("base_currency")
-    @classmethod
-    def validate_currency(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        code = v.strip().upper()
-        if len(code) != 3 or not code.isalpha():
-            raise ValueError("base_currency must be a 3-letter ISO-4217 currency code")
-        return code
+    full_name: DisplayName | None = Field(default=None, description="Updated display name")
+    base_currency: CurrencyCode | None = Field(default=None, description="Updated currency code")
 
-    @field_validator("full_name")
+    @field_validator("full_name", "base_currency", mode="before", json_schema_input_type=str)
     @classmethod
-    def validate_full_name(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        name = v.strip()
-        if not name:
-            raise ValueError("full_name cannot be blank")
-        return name
+    def reject_null(cls, value: object) -> object:
+        """Omit unchanged fields and reject explicit nulls."""
+        if value is None:
+            raise ValueError("Field cannot be null")
+        return value
 
 
 class UserResponse(BaseModel):

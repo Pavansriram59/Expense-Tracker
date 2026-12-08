@@ -1,9 +1,12 @@
 """Security utilities: password hashing, JWT operations, and token hashing."""
 
 import hashlib
+import hmac
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Tuple
+from typing import Any
+from uuid import UUID
 
 import bcrypt
 import jwt
@@ -17,6 +20,10 @@ from app.core.exceptions import UnauthorizedException
 settings = get_settings()
 
 ALGORITHM = "HS256"
+_REFRESH_TYPE = "finance-refresh+jwt"
+_REFRESH_AUDIENCE = "finance-tracker:refresh"
+_REFRESH_KEY = hmac.digest(settings.SECRET_KEY.encode(), b"finance-tracker:refresh:v1", "sha256")
+_LEGACY_REFRESH = re.compile(r"[A-Za-z0-9_-]{64}")
 _LEGACY_BCRYPT_PREFIXES = ("$2a$", "$2b$", "$2y$")
 _BCRYPT_MAX_BYTES = 72
 _PASSWORD_HASHER = PasswordHasher.from_parameters(profiles.RFC_9106_LOW_MEMORY)
@@ -63,13 +70,14 @@ def password_needs_rehash(password: str, stored_hash: str) -> bool:
 # JWT Access Tokens
 # =============================================================================
 
-def create_access_token(subject: str) -> str:
+def create_access_token(subject: str, session_id: UUID) -> str:
     """Generate a signed JWT access token for a user."""
     now = datetime.now(timezone.utc)
     expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
 
     payload = {
         "sub": subject,
+        "sid": str(session_id),
         "type": "access",
         "iat": int(now.timestamp()),
         "nbf": int(now.timestamp()),
@@ -102,7 +110,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
 
 
 # =============================================================================
-# Refresh Tokens (Opaque + SHA-256 hash storage)
+# Refresh tokens
 # =============================================================================
 
 def hash_token(raw_token: str) -> str:
@@ -110,12 +118,40 @@ def hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
-def generate_refresh_token() -> Tuple[str, str]:
-    """Generate a cryptographically secure opaque refresh token.
+def create_refresh_token(user_id: UUID, session_id: UUID, expires_at: datetime) -> str:
+    """Sign a refresh-only JWT bound to the user, session, and original deadline."""
+    now = datetime.now(timezone.utc)
+    return jwt.encode(
+        {
+            "sub": str(user_id),
+            "sid": str(session_id),
+            "type": "refresh",
+            "aud": _REFRESH_AUDIENCE,
+            "jti": secrets.token_hex(32),
+            "iat": int(now.timestamp()),
+            "nbf": int(now.timestamp()),
+            "exp": int(expires_at.timestamp()),
+        },
+        _REFRESH_KEY,
+        algorithm=ALGORITHM,
+        headers={"typ": _REFRESH_TYPE},
+    )
 
-    Returns:
-        (raw_token, token_hash)
-    """
-    raw_token = secrets.token_urlsafe(48)
-    token_hash = hash_token(raw_token)
-    return raw_token, token_hash
+
+def validate_refresh_token(token: str) -> tuple[UUID, UUID] | None:
+    """Verify a refresh JWT and return its user and session, or accept legacy syntax."""
+    if _LEGACY_REFRESH.fullmatch(token):
+        return None
+    try:
+        decoded = jwt.decode_complete(
+            token, _REFRESH_KEY, algorithms=[ALGORITHM], audience=_REFRESH_AUDIENCE,
+            options={"require": ["sub", "sid", "type", "aud", "jti", "iat", "nbf", "exp"]},
+        )
+        claims = decoded["payload"]
+        if decoded["header"].get("typ") != _REFRESH_TYPE or claims["type"] != "refresh":
+            raise jwt.InvalidTokenError()
+        return UUID(claims["sub"]), UUID(claims["sid"])
+    except jwt.ExpiredSignatureError:
+        raise UnauthorizedException("Refresh token has expired.", code="REFRESH_TOKEN_EXPIRED") from None
+    except (jwt.InvalidTokenError, AttributeError, TypeError, ValueError, OverflowError):
+        raise UnauthorizedException("Invalid refresh token.", code="INVALID_REFRESH_TOKEN") from None

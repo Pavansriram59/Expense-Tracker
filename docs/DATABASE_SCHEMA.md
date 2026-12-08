@@ -79,17 +79,34 @@ Revision `0004_users_email_lower` adds the unique index `uq_users_email_lower` o
 ---
 
 ### 3.2 `refresh_tokens`
-Maintains active refresh token families for rotating JWT authentication.
+Stores refresh token digests and their consumption state. The session row controls family-wide revocation and expiration.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `UUID` | `PRIMARY KEY` | Token record UUID |
 | `user_id` | `UUID` | `NOT NULL REFERENCES users(id) ON DELETE CASCADE` | Owner user |
-| `token_hash` | `VARCHAR(64)` | `UNIQUE NOT NULL` | SHA-256 hash of refresh token |
-| `family_id` | `UUID` | `NOT NULL` | Refresh token family for reuse detection |
+| `token_hash` | `VARCHAR(64)` | `UNIQUE NOT NULL` | SHA-256 digest of the complete refresh credential |
+| `family_id` | `UUID` | `NOT NULL REFERENCES auth_sessions(id) ON DELETE CASCADE` | Login session for rotation and replay detection |
 | `expires_at` | `TIMESTAMPTZ` | `NOT NULL` | Expiration timestamp |
-| `revoked` | `BOOLEAN` | `NOT NULL DEFAULT FALSE` | Explicit revocation status |
+| `revoked` | `BOOLEAN` | `NOT NULL DEFAULT FALSE` | Whether this individual token was consumed or revoked before the session migration |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Issue timestamp |
+
+#### `auth_sessions`
+
+Each login creates a session serialized by its PostgreSQL row lock during refresh and logout.
+
+| Column | Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `UUID` | `PRIMARY KEY` | Session identifier included in new JWTs |
+| `user_id` | `UUID` | `NOT NULL REFERENCES users(id) ON DELETE CASCADE` | Session owner |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` | Fixed session deadline |
+| `revocation_reason` | `VARCHAR(16)` | Nullable | Logout, reuse, inactive account, or an ambiguous legacy family |
+
+Revision `0005_auth_sessions` backfills existing families. A family with exactly one unrevoked token inherits that token's deadline. Other families are treated as revoked. Downgrading copies family-wide revocations back into legacy token rows.
+
+#### `auth_rate_buckets`
+
+The primary key is an HMAC of the route action, client address, and window. Each bucket stores the attempt count and UTC Unix expiry time. The expiry index supports pruning old buckets.
 
 ---
 

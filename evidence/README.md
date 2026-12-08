@@ -5,7 +5,7 @@ Add one row per completed phase. Link its summary and retain earlier entries.
 | Phase | Name | Completion status | Summary |
 | --- | --- | --- | --- |
 | 01 | Backend Foundation | Unified ingestion extension verified locally | [Summary](phase-01/SUMMARY.md) |
-| 02 | Phase 2A Core Authentication | Implemented and verified locally. Git approval pending. | [Summary](phase-02/SUMMARY.md) |
+| 02 | Core Authentication, Token Lifecycle, Authorization and User Profiles | Phases 2A and 2B verified locally. Git approval pending. | [Phase 2A](phase-02/SUMMARY.md) · [Phase 2B](phase-02/2b/SUMMARY.md) |
 
 ## Evidence map
 

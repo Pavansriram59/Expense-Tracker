@@ -45,7 +45,7 @@ All 4xx and 5xx responses conform strictly to this structure:
 
 ## 2. Authentication & Profile Endpoints
 
-Phase 2A verifies registration, credential authentication, and access to protected routes. The deployed router serves these paths under `/api/v1` and its existing `/v1` alias. Interactive OpenAPI documentation is available at `/docs`.
+The backend serves these paths under `/api/v1` and its existing `/v1` alias. Interactive OpenAPI documentation is available at `/docs`.
 
 ### `POST /auth/register`
 Create an active account with an unverified email address. The server trims and lowercases the email before storage and trims the display name. Passwords must contain 8 to 128 characters and are used exactly as supplied. The display name must contain 1 to 150 characters. `base_currency` defaults to `INR` and accepts a three-letter ASCII currency code, normalized to uppercase.
@@ -78,7 +78,7 @@ Duplicate email registrations return `409 EMAIL_ALREADY_EXISTS` with a generic m
 ---
 
 ### `POST /auth/login`
-Authenticate with a normalized email and password. Successful login returns a signed HS256 bearer access token with a UUID subject and a default lifetime of 900 seconds. The response continues to include the existing opaque refresh token.
+Authenticate with a normalized email and password. Each login opens an independent session and returns a signed HS256 bearer access token and a signed refresh token. The access token has a UUID subject and a default lifetime of 900 seconds.
 
 **Request**
 ```json
@@ -91,7 +91,7 @@ Authenticate with a normalized email and password. Successful login returns a si
 ```json
 {
   "access_token": "eyJhbGciOiJIUzI1NiIsIn...",
-  "refresh_token": "7b8e1a90c42f4837a4d59182...",
+  "refresh_token": "<signed-refresh-jwt>",
   "token_type": "bearer",
   "expires_in": 900
 }
@@ -104,28 +104,32 @@ Protected routes require the bearer access token. Missing, invalid, and expired 
 ---
 
 ### `POST /auth/refresh`
-Exchange an active refresh token for a fresh access token and a new rotated refresh token.
+Exchange one refresh token for a new token pair in the same session. Submit it in the JSON body over HTTPS. Login and refresh responses carry `Cache-Control: no-store`.
 
 **Request**
 ```json
 {
-  "refresh_token": "7b8e1a90c42f4837a4d59182..."
+  "refresh_token": "<current-refresh-jwt>"
 }
 ```
 **Response `200 OK`** (Returns new pair, invalidating the old refresh token)
 ```json
 {
   "access_token": "eyJhbGciOiJIUzI1NiIsIn...",
-  "refresh_token": "9a3f2d81e01c4516b2e17734...",
+  "refresh_token": "<replacement-refresh-jwt>",
   "token_type": "bearer",
   "expires_in": 900
 }
 ```
 
+Each login session expires seven days after creation by default. Rotation keeps the original deadline and consumes the submitted token. Replaying a consumed token revokes the entire session, including its access tokens. Concurrent refreshes for the same token can yield one successful exchange followed by a replay response that invalidates the resulting pair. Android and Angular clients should serialize refresh per session and sign in again when the session is revoked or expired.
+
+Refresh failures use `401 INVALID_REFRESH_TOKEN`, `REFRESH_TOKEN_EXPIRED`, `REFRESH_TOKEN_REVOKED`, `TOKEN_REUSE_DETECTED`, or `USER_INACTIVE`. The migration preserves an unambiguous active legacy opaque session at its existing deadline. Its next exchange issues JWTs. Existing access tokens without a session claim remain valid until their original expiration.
+
 ---
 
 ### `POST /auth/logout` 🔒
-Revoke current refresh token family.
+Revoke the session identified by the access token immediately. An optional JSON `refresh_token` must belong to the same session and user. An unknown token or a token for a different session returns `404 RESOURCE_NOT_FOUND`. Legacy access tokens without a session claim require their session's refresh token. Other devices stay signed in.
 
 **Response `204 No Content`**
 
@@ -144,6 +148,16 @@ Retrieve profile and preferences of the authenticated user.
   "created_at": "2026-11-16T14:30:00Z"
 }
 ```
+
+The authenticated account supplies the identity. The response includes `is_active`, `is_verified`, and `updated_at`.
+
+### `PATCH /users/me` 🔒
+
+Update `full_name`, `base_currency`, or both for the authenticated account. Names are trimmed and must have 1 to 150 characters. Currency must contain three ASCII letters and is normalized to uppercase. Omitted fields keep their current values. Invalid values, explicit nulls, and other fields return `422 VALIDATION_ERROR`. A successful response returns the same profile representation as `GET /users/me`.
+
+### Authentication rate limits
+
+Limits share state across backend instances and apply per client address, across both route prefixes. Registration allows 10 requests per 10 minutes. Login allows 12 requests per minute. Refresh allows 60 requests per minute. Logout allows 30 requests per minute. Excess requests return `429 RATE_LIMITED` with `Retry-After` in seconds. When deployed behind a reverse proxy, configure trusted forwarded addresses at the server boundary.
 
 ---
 

@@ -3,14 +3,36 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, GUID, UUIDPrimaryKeyMixin
 
 
+class AuthSession(Base, UUIDPrimaryKeyMixin):
+    """Independent login session with a fixed deadline and revocation state."""
+
+    __tablename__ = "auth_sessions"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        GUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revocation_reason: Mapped[str | None] = mapped_column(String(16))
+
+
+class AuthRateBucket(Base):
+    """Persistent per-address counter for one authentication time window."""
+
+    __tablename__ = "auth_rate_buckets"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 class RefreshToken(Base, UUIDPrimaryKeyMixin):
-    """Stores hashed refresh tokens associated with a rotating token family."""
+    """Stores a refresh token digest and whether the token was consumed."""
 
     __tablename__ = "refresh_tokens"
 
@@ -28,6 +50,7 @@ class RefreshToken(Base, UUIDPrimaryKeyMixin):
     )
     family_id: Mapped[uuid.UUID] = mapped_column(
         GUID,
+        ForeignKey("auth_sessions.id", name="fk_refresh_tokens_auth_session", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
