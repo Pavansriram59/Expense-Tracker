@@ -590,14 +590,29 @@ Download remote changes modified since the high-watermark timestamp.
 
 `GET /health` reports API liveness. `GET /health/db` checks PostgreSQL with a three-second query budget and returns 503 with `error: "Database unavailable"` when the connection check fails or times out. Both endpoints are unauthenticated and use root paths.
 
-## 10. Email Connections, Imports, and Review (Planned)
+## 10. Email Connections, Imports, and Review
+
+### Phase 2C Gmail connection
+
+These paths use `/api/v1` and its `/v1` alias. All require an application bearer token except Google's callback. Connecting Gmail does not create or change an application login.
+
+| Method and path | Contract |
+| --- | --- |
+| `POST /email-connections/gmail/authorize` | Accept `{"platform":"angular"}` or `{"platform":"android"}`. Return `200` with `flow_id`, `authorization_url`, and `expires_at`. A new attempt supersedes prior unfinished attempts for this account. |
+| `GET /email-connections/gmail/callback` | Consume Google's single-use `state`. Redirect with `303` to the configured client return URL. The fragment contains `flow_id`, `status`, and an opaque `result` for successful consent. Denied consent returns `status=denied`. Other provider authorization errors return `status=provider_error`. Invalid, expired, and replayed state return `400 INVALID_OAUTH_STATE` without redirecting. |
+| `POST /email-connections/gmail/complete` | Accept `flow_id` and the opaque `result` in JSON from the same app login session. Exchange the code on the server and return the connection status. Invalid or replayed results return `404`. A provider identity already linked to another app account returns `409 GMAIL_ACCOUNT_UNAVAILABLE`. |
+| `GET /email-connections/gmail/status` | Return `200` with `status` (`disconnected`, `connected`, `reauthorization_required`, or `revocation_pending`), `provider`, and `scopes`. Only the caller's connection is visible. |
+| `DELETE /email-connections/gmail/disconnect` | Cancel unfinished linking and disable access immediately. Return `204` after revocation or when already disconnected. Return `202` with status `revocation_pending` if an encrypted revocation credential is retained for retry. Repeat this request to retry. |
+| `POST /email-connections/gmail/sync` | Validate the connection and refresh expired access as needed. Return `501 GMAIL_SYNC_NOT_IMPLEMENTED` for a usable connection. No messages are retrieved or queued in Phase 2C. |
+
+Use the existing error envelope. Missing or revoked authorization returns `409 PROVIDER_REAUTH_REQUIRED` when applicable. Code rejection returns `400 OAUTH_CODE_REJECTED`. Temporary provider or key-service failures return `503 PROVIDER_UNAVAILABLE`. Deployment must explicitly enable the feature. Linking uses PKCE S256 and a ten-minute state and completion window. Google credentials stay on the backend. Use a fresh authorization attempt after a failed code exchange.
+
+### Planned import and review extensions
 
 Application authentication applies to these routes under the existing API prefix, except the provider callback. Gmail authorization grants mailbox access only, with no effect on the application login session.
 
 | Method and path | Contract |
 | --- | --- |
-| `POST /email-connections/{provider}/authorize` | Start linking. Accept the platform and an allowlisted return target. Return an authorization URL or opaque flow reference and expiry. |
-| `GET /email-connections/{provider}/callback` | Backend-owned provider callback for redirect-based flows. Validate the single-use state, exchange the authorization code server-side, and return to an allowlisted client destination with an opaque result. A supported Android server-code flow uses a separately registered client and an authenticated backend completion request. |
 | `GET /email-connections` | List the user's connections with provider, minimized display label, granted scope names, state, last successful sync, and any required user action. |
 | `POST /email-connections/{id}/imports` | Queue an incremental sync or bounded historical import with a client idempotency key. Return `202` and the batch ID. |
 | `GET /email-connections/{id}/imports/{batch_id}` | Return batch status, counts, progress, coverage gaps, and sanitized errors. |

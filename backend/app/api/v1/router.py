@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.modules.email_connections.router import router as email_connections_router
 from app.modules.ingestion.router import router as ingestion_router
 from app.modules.accounts import router as accounts_router
 from app.modules.analytics import router as analytics_router
@@ -25,3 +26,4 @@ api_v1_router.include_router(settlements_router, prefix="/settlements", tags=["s
 api_v1_router.include_router(budgets_router, prefix="/budgets", tags=["budgets"])
 api_v1_router.include_router(analytics_router, prefix="/analytics", tags=["analytics"])
 api_v1_router.include_router(ingestion_router)
+api_v1_router.include_router(email_connections_router)

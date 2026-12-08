@@ -399,8 +399,7 @@ These are logical entities for a future additive migration. Existing tables, mig
 
 | Entity | Planned fields and invariants |
 | --- | --- |
-| `connected_email_accounts` | User owner, provider, stable provider mailbox ID, minimized display label, connection state, consent version and timestamps, last successful sync, disconnection timestamp. One active connection for a given user, provider, and mailbox ID. |
-| `provider_authorizations` | Connection ID, granted scopes, encrypted provider credential reference, expiry and revocation state. Store transient OAuth state and PKCE verifier in a short-lived backend-only store. Segregate credentials from financial data. |
+| Email connection metadata | Extend the Phase 2C connection with consent version, minimized display label, and sync timestamps when those features are added. |
 | `ingestion_sources` and `source_observations` | User-owned source namespace (`MANUAL`, `ANDROID_SMS`, `EMAIL`), device or connection scope, opaque external ID, parser version, first-seen time, batch, and optional candidate or canonical transaction link. Unique source delivery key per owner and namespace. No raw content. |
 | `import_batches` and `sync_cursors` | Connection, bounded date range, historical or incremental mode, state, counts, timestamps and errors. Keep one durable incremental checkpoint per connection and cursor type. Keep backfill pagination state independent. |
 | `transaction_candidates` | Normalized decimal amount and currency, direction, time, optional account and reference hints, parser version and confidence, review state and version. States include pending, confirmed, matched, and dismissed. |
@@ -412,3 +411,12 @@ These are logical entities for a future additive migration. Existing tables, mig
 ### Phase 01 physical schema
 
 Revision `0003_pending_candidates` introduces `transaction_candidates` for unposted observations. Columns store the candidate UUID, owning user, source, namespace, stable delivery ID, optional first import batch UUID, and canonical facts as validated JSON. Money and confidence serialize as decimal strings and timestamps use UTC. A unique constraint covers owner, source, namespace and delivery ID. Membership in this staging table represents pending review. Ledger IDs and review transitions remain part of the planned ledger design above.
+
+### Phase 2C physical schema
+
+Revision `0006_email_connections` adds two tables. Disconnect grants before a production downgrade that would remove the stored revocation credentials.
+
+| Table | Data and constraints |
+| --- | --- |
+| `connected_email_accounts` | UUID, owning application user, provider, Google subject digest, connection status, encrypted access and refresh credentials, and UTC expirations. Unique on owner/provider and on provider/subject digest. Successful disconnect clears the credentials and subject digest. |
+| `email_oauth_flows` | UUID, owning user, application session, provider, client platform, state digest, completion digest, encrypted authorization code, and UTC expiration. At most one flow per owner and provider. A valid callback clears the unique state digest. Completion deletes the flow. |

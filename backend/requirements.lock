@@ -21,6 +21,12 @@ asyncpg==0.32.0
     # via -r backend/requirements.txt
 bcrypt==4.3.0
     # via -r backend/requirements.txt
+boto3==1.44.20
+    # via -r backend/requirements.txt
+botocore==1.44.20
+    # via
+    #   boto3
+    #   s3transfer
 certifi==2026.11.20
     # via
     #   httpcore
@@ -54,6 +60,10 @@ idna==3.21
     #   anyio
     #   email-validator
     #   httpx
+jmespath==1.1.0
+    # via
+    #   boto3
+    #   botocore
 mako==1.4.3
     # via alembic
 markupsafe==3.0.4
@@ -73,6 +83,8 @@ pydantic-settings==2.16.4
     # via -r backend/requirements.txt
 pyjwt==2.15.1
     # via -r backend/requirements.txt
+python-dateutil==2.9.0.post0
+    # via botocore
 python-dotenv==1.2.4
     # via
     #   -r backend/requirements.txt
@@ -80,6 +92,10 @@ python-dotenv==1.2.4
     #   uvicorn
 pyyaml==6.0.4
     # via uvicorn
+s3transfer==0.19.3
+    # via boto3
+six==1.17.0
+    # via python-dateutil
 sqlalchemy==2.0.59
     # via
     #   -r backend/requirements.txt
@@ -103,6 +119,8 @@ typing-inspection==0.4.5
     #   fastapi
     #   pydantic
     #   pydantic-settings
+urllib3==2.8.0
+    # via botocore
 uvicorn==0.54.0
     # via -r backend/requirements.txt
 uvloop==0.23.0

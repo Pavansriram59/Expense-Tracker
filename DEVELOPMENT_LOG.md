@@ -24,6 +24,14 @@
 
 ---
 
+## 2026-12-08 — Phase 2C Gmail OAuth and Connected Account Management
+
+- Added a backend-owned Google authorization code flow with PKCE and separate app-session-bound completion for Angular and Android browser redirects.
+- Added connected account and transient authorization tables, encrypted provider credentials through AWS KMS, and implemented refresh and retryable revocation.
+- Kept the integration disabled by default. The manual sync endpoint validates authorization and reports that message synchronization is scheduled for Phase 7. [Phase evidence](evidence/phase-02/2c/SUMMARY.md)
+
+---
+
 ## 2026-12-08 — Phase 2B Token Lifecycle, Authorization and User Profiles
 
 - Bound access and refresh JWTs to independent login sessions. Refresh rotation and logout use the same PostgreSQL row lock. Replay invalidates the affected session and its outstanding access tokens.

@@ -1,0 +1,187 @@
+"""Owner-scoped token storage, refresh, and disconnect."""
+
+from datetime import datetime, timedelta, timezone
+from uuid import UUID, uuid4
+
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import ConflictException, NotFoundException
+from app.core.security import hash_token
+from app.modules.users.models import User
+
+from .models import ConnectedEmailAccount, EmailOAuthFlow
+from .providers import EmailOAuthProvider, ProviderReauthRequired, ProviderTokens, ProviderUnavailable
+from .schemas import ConnectionStatus
+from .vault import CredentialVault
+
+
+def now() -> datetime:
+    """Return the UTC time for authorization deadlines."""
+    return datetime.now(timezone.utc)
+
+
+def expired(deadline: datetime | None, *, margin: int = 0) -> bool:
+    """Compare an optional provider deadline with UTC."""
+    if deadline is None:
+        return False
+    if deadline.tzinfo is None:
+        deadline = deadline.replace(tzinfo=timezone.utc)
+    return deadline <= now() + timedelta(seconds=margin)
+
+
+async def lock_owner(db: AsyncSession, user_id: UUID) -> None:
+    """Serialize connection and flow changes for an application account."""
+    owner = await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
+    if owner is None:
+        raise NotFoundException()
+
+
+async def delete_flows(db: AsyncSession, user_id: UUID, provider: str) -> None:
+    """Invalidate the owner's unfinished authorizations for the provider."""
+    await db.execute(delete(EmailOAuthFlow).where(
+        EmailOAuthFlow.user_id == user_id, EmailOAuthFlow.provider == provider,
+    ))
+
+
+class EmailConnections:
+    """Manage email grants for the authenticated application account."""
+
+    def __init__(self, provider: EmailOAuthProvider, vault: CredentialVault) -> None:
+        self.provider = provider
+        self.vault = vault
+
+    async def account(self, db: AsyncSession, user_id: UUID) -> ConnectedEmailAccount | None:
+        """Look up a connection by authenticated owner and provider."""
+        return await db.scalar(select(ConnectedEmailAccount).where(
+            ConnectedEmailAccount.user_id == user_id,
+            ConnectedEmailAccount.provider == self.provider.name,
+        ).execution_options(populate_existing=True))
+
+    async def status(self, db: AsyncSession, user_id: UUID) -> ConnectionStatus:
+        """Return the owner's connection state without decrypting credentials."""
+        account = await self.account(db, user_id)
+        if account is None or account.status == "disconnected":
+            return ConnectionStatus(status="disconnected")
+        state = account.status
+        if state == "connected" and expired(account.refresh_expires_at):
+            state = "reauthorization_required"
+        return ConnectionStatus.model_validate({"status": state, "scopes": self.provider.scopes})
+
+    async def require_linkable(self, db: AsyncSession, user_id: UUID) -> None:
+        """Require disconnect before replacing an active or pending-revocation grant."""
+        status = await self.status(db, user_id)
+        if status.status in {"connected", "revocation_pending"}:
+            raise ConflictException("Disconnect the current Gmail account first.", "GMAIL_DISCONNECT_REQUIRED")
+
+    async def save(
+        self, db: AsyncSession, user_id: UUID, subject: str, tokens: ProviderTokens,
+    ) -> None:
+        """Save a new or reauthorized grant with globally unique provider identity."""
+        digest = hash_token(subject)
+        account = await self.account(db, user_id)
+        if account and account.subject_digest not in {None, digest}:
+            raise ConflictException("Disconnect the current Gmail account first.", "GMAIL_DISCONNECT_REQUIRED")
+        other = await db.scalar(select(ConnectedEmailAccount.id).where(
+            ConnectedEmailAccount.provider == self.provider.name,
+            ConnectedEmailAccount.subject_digest == digest,
+            ConnectedEmailAccount.user_id != user_id,
+        ))
+        if other is not None:
+            raise _account_unavailable()
+        try:
+            async with db.begin_nested():
+                if account is None:
+                    account = ConnectedEmailAccount(id=uuid4(), user_id=user_id, provider=self.provider.name)
+                await self._save_tokens(account, tokens)
+                account.subject_digest = digest
+                account.status = "connected"
+                db.add(account)
+                await db.flush()
+        except IntegrityError:
+            # Concurrent first links by different users are resolved by the uniqueness constraint.
+            conflict = await db.scalar(select(ConnectedEmailAccount.id).where(
+                ConnectedEmailAccount.provider == self.provider.name,
+                ConnectedEmailAccount.subject_digest == digest,
+            ))
+            if conflict is not None:
+                raise _account_unavailable() from None
+            raise
+
+    def _binding(self, account: ConnectedEmailAccount, purpose: str) -> str:
+        return f"email:{self.provider.name}:{account.id}:{purpose}"
+
+    async def _save_tokens(self, account: ConnectedEmailAccount, tokens: ProviderTokens) -> None:
+        access = await self.vault.seal(tokens.access, self._binding(account, "access"))
+        if tokens.refresh:
+            account.refresh_ciphertext = await self.vault.seal(
+                tokens.refresh, self._binding(account, "refresh"),
+            )
+            account.refresh_expires_at = (
+                now() + timedelta(seconds=tokens.refresh_expires_in)
+                if tokens.refresh_expires_in else None
+            )
+        elif tokens.refresh_expires_in:
+            account.refresh_expires_at = now() + timedelta(seconds=tokens.refresh_expires_in)
+        account.access_ciphertext = access
+        account.access_expires_at = now() + timedelta(seconds=tokens.expires_in)
+
+    async def refresh_if_needed(self, db: AsyncSession, user_id: UUID) -> None:
+        """Refresh expired access securely and expire grants rejected by the provider."""
+        await lock_owner(db, user_id)
+        account = await self.account(db, user_id)
+        if account is None or account.status != "connected":
+            raise ProviderReauthRequired()
+        try:
+            if not account.refresh_ciphertext or expired(account.refresh_expires_at):
+                raise ProviderReauthRequired()
+            if not account.access_ciphertext or expired(account.access_expires_at, margin=30):
+                credential = await self.vault.open(
+                    account.refresh_ciphertext, self._binding(account, "refresh"),
+                )
+                tokens = await self.provider.refresh(credential)
+                await self._save_tokens(account, tokens)
+                await db.commit()
+        except ProviderReauthRequired:
+            account.status = "reauthorization_required"
+            account.access_ciphertext = None
+            account.access_expires_at = None
+            await db.commit()
+            raise
+
+    async def disconnect(self, db: AsyncSession, user_id: UUID) -> bool:
+        """Disable local access immediately and try to revoke the Google grant."""
+        await lock_owner(db, user_id)
+        await delete_flows(db, user_id, self.provider.name)
+        account = await self.account(db, user_id)
+        if account is None or account.status == "disconnected":
+            await db.commit()
+            return True
+        account.status = "revocation_pending"
+        account.access_ciphertext = None
+        account.access_expires_at = None
+        await db.commit()
+
+        await lock_owner(db, user_id)
+        account = await self.account(db, user_id)
+        if account is None or account.status != "revocation_pending":
+            return True
+        try:
+            if account.refresh_ciphertext:
+                credential = await self.vault.open(
+                    account.refresh_ciphertext, self._binding(account, "refresh"),
+                )
+                await self.provider.revoke(credential)
+        except ProviderUnavailable:
+            return False
+        account.refresh_ciphertext = None
+        account.refresh_expires_at = None
+        account.subject_digest = None
+        account.status = "disconnected"
+        await db.commit()
+        return True
+
+
+def _account_unavailable() -> ConflictException:
+    return ConflictException("This Gmail account cannot be linked.", "GMAIL_ACCOUNT_UNAVAILABLE")

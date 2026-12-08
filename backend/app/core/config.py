@@ -1,10 +1,12 @@
 """Centralized application settings driven by environment variables."""
 
 import json
+import re
 from functools import lru_cache
 from typing import Any, List, Union
+from urllib.parse import urlsplit
 
-from pydantic import Field, computed_field, field_validator
+from pydantic import Field, SecretStr, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -39,6 +41,14 @@ class Settings(BaseSettings):
         default=7, ge=1, le=7, description="Absolute login session lifetime in days",
     )
 
+    GMAIL_OAUTH_ENABLED: bool = False
+    GOOGLE_OAUTH_CLIENT_ID: str = ""
+    GOOGLE_OAUTH_CLIENT_SECRET: SecretStr = SecretStr("")
+    GOOGLE_OAUTH_REDIRECT_URI: str = ""
+    GMAIL_ANGULAR_RETURN_URL: str = ""
+    GMAIL_ANDROID_RETURN_URL: str = ""
+    GMAIL_KMS_KEY_ARN: str = ""
+
     # PostgreSQL Database
     POSTGRES_SERVER: str = Field(default="localhost", description="PostgreSQL host")
     POSTGRES_PORT: int = Field(default=5432, description="PostgreSQL port")
@@ -69,6 +79,31 @@ class Settings(BaseSettings):
     # Structured Logging
     LOG_LEVEL: str = Field(default="INFO", description="Logging level: DEBUG, INFO, WARNING, ERROR, CRITICAL")
     LOG_FORMAT: str = Field(default="json", description="Log output format: json | text")
+
+    @model_validator(mode="after")
+    def validate_gmail_settings(self) -> "Settings":
+        """Require a configured web client, trusted targets, and an AWS key when enabled."""
+        if not self.GMAIL_OAUTH_ENABLED:
+            return self
+        if not self.GOOGLE_OAUTH_CLIENT_ID or not self.GOOGLE_OAUTH_CLIENT_SECRET.get_secret_value():
+            raise ValueError("Gmail integration requires Google OAuth client credentials")
+        targets = {
+            "GOOGLE_OAUTH_REDIRECT_URI": self.GOOGLE_OAUTH_REDIRECT_URI,
+            "GMAIL_ANGULAR_RETURN_URL": self.GMAIL_ANGULAR_RETURN_URL,
+            "GMAIL_ANDROID_RETURN_URL": self.GMAIL_ANDROID_RETURN_URL,
+        }
+        for name, value in targets.items():
+            target = urlsplit(value)
+            if (target.scheme != "https" or not target.hostname or target.username is not None
+                    or target.query or target.fragment or any(c.isspace() for c in value)
+                    or "?" in value or "#" in value or "\\" in value):
+                raise ValueError(f"{name} must be an absolute HTTPS URL without credentials or query")
+        if not re.fullmatch(
+            r"arn:aws(?:-us-gov|-cn)?:kms:[a-z0-9-]+:[0-9]{12}:key/[a-z0-9-]+",
+            self.GMAIL_KMS_KEY_ARN,
+        ):
+            raise ValueError("GMAIL_KMS_KEY_ARN must identify an AWS KMS key")
+        return self
 
     @field_validator("SECRET_KEY")
     @classmethod
