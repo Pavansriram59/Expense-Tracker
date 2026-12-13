@@ -141,7 +141,17 @@ android/app/src/main/java/com/financetracker/
     └── analytics/          # SpendingChartsScreen, CategoryDrillDownScreen
 ```
 
-### 2.2 SMS Ingestion Subsystem (On-Device)
+### 2.2 Phase 3B UI Foundation
+
+The Compose shell applies a shared Material 3 light/dark theme. The palette, typography, spacing, and shapes live in `presentation/theme`; cards, buttons, text fields and feedback states live in `presentation/components`. Screens use a scrollable, width-constrained container with semantic headings. The scaffold and bottom bar handle system insets separately so content stays clear of both system bars and app navigation.
+
+Navigation Compose uses Kotlin-serializable destination objects. The five top-level destinations (Dashboard, Transactions, Accounts, Budgets, and Profile) share a bottom bar and restore tab state. Detail screens hide the bottom bar and return to their caller: Profile → Connected Accounts → Gmail connection → Synchronization status; Dashboard and Transactions both open Pending Transactions.
+
+Route and tab state belong to the navigation controller. The Hilt activity ViewModel retains the lifecycle-collected StateFlow startup state; stateless screens receive actions rather than accessing repositories. Gmail and synchronization describe unavailable features rather than starting authorization, reading mail or SMS, posting transactions, or scheduling jobs. Synthetic financial examples exist only in Compose previews.
+
+Navigation Compose provides typed routes and back-stack handling; Compose tooling enables light, dark, and large-text previews. Material icons supply familiar navigation affordances. AndroidX Test and Compose UI Test provide instrumentation coverage of routes, back navigation, and theme changes.
+
+### 2.3 SMS Ingestion Subsystem (On-Device)
 The SMS subsystem operates autonomously without requiring backend network availability:
 
 ```mermaid

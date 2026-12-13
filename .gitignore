@@ -27,6 +27,7 @@ out/
 release/
 proguard/
 **/androidTest/
+!/android/app/src/androidTest/
 **/test/
 !/android/app/src/test/
 # Kotlin build outputs

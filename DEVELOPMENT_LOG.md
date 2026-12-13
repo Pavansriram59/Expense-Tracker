@@ -24,6 +24,14 @@
 
 ---
 
+## 2026-12-13 — Phase 3B Android UI Foundation and Navigation
+
+- Added a shared Material 3 light/dark theme, design tokens, reusable controls and feedback states, and synthetic Compose previews.
+- Added typed bottom-tab navigation and placeholder screens for the five tabs, Connected Accounts, Gmail connection, synchronization status, and Pending Transactions. No connection, import, or synchronization behavior is enabled.
+- Added Compose instrumentation tests for tabs, nested navigation, back, and theme switching. [Phase evidence](evidence/phase-03/3b/SUMMARY.md)
+
+---
+
 ## 2026-12-13 — Phase 3A Android Project Foundation
 
 - Initialized the standalone Android Studio project with Gradle Kotlin DSL, a version catalog, JDK 17, and Android API 28–36 configuration.

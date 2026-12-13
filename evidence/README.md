@@ -6,7 +6,7 @@ Add one row per completed phase. Link its summary and retain earlier entries.
 | --- | --- | --- | --- |
 | 01 | Backend Foundation | Unified ingestion extension verified locally | [Summary](phase-01/SUMMARY.md) |
 | 02 | Authentication, Authorization, User Profiles and Gmail Connections | Phases 2A and 2B published. Phase 2C verified locally with mocked providers and awaiting Git approval. | [Phase 2A](phase-02/SUMMARY.md) · [Phase 2B](phase-02/2b/SUMMARY.md) · [Phase 2C](phase-02/2c/SUMMARY.md) |
-| 03 | Phase 3A: Android Project Foundation | Verified locally; awaiting Git approval | [Phase 3A](phase-03/SUMMARY.md) |
+| 03 | Android Project Foundation and UI Navigation | Phase 3A published on `develop`; Phase 3B implemented, awaiting Git approval | [Phase 3A](phase-03/SUMMARY.md) · [Phase 3B](phase-03/3b/SUMMARY.md) |
 
 ## Evidence map
 

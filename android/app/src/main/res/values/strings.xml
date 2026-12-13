@@ -1,4 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Personal Finance Tracker</string>
+    <string name="dashboard">Dashboard</string>
+    <string name="transactions">Transactions</string>
+    <string name="accounts">Accounts</string>
+    <string name="budgets">Budgets</string>
+    <string name="profile">Profile</string>
+    <string name="connected_accounts">Connected Accounts</string>
+    <string name="gmail_connection">Gmail connection</string>
+    <string name="synchronization">Synchronization status</string>
+    <string name="pending_transactions">Pending Transactions</string>
+    <string name="balance">Total balance</string>
+    <string name="balance_unavailable">—</string>
+    <string name="balance_description">Balances will appear when accounts are available.</string>
+    <string name="preview_only">Sample balance for layout preview</string>
+    <string name="import_review">Import review</string>
+    <string name="import_review_description">Review imported payments before they appear in your ledger.</string>
+    <string name="transactions_empty">No transactions yet</string>
+    <string name="transactions_description">Confirmed transactions will appear here.</string>
+    <string name="accounts_empty">No accounts yet</string>
+    <string name="accounts_description">Your financial accounts and balances will appear here.</string>
+    <string name="budgets_empty">No budgets yet</string>
+    <string name="budgets_description">Your budgets and spending progress will appear here.</string>
+    <string name="connected_accounts_hint">View the status of optional connections used to import transactions.</string>
+    <string name="gmail_hint">View Gmail connection and import status.</string>
+    <string name="gmail_disconnected">Not connected</string>
+    <string name="gmail_description">Gmail authorization is not available in this version. No mailbox has been accessed.</string>
+    <string name="sync_idle">No synchronization activity</string>
+    <string name="sync_description">No import jobs have run. Gmail and SMS synchronization are not active.</string>
+    <string name="pending_empty">Nothing to review</string>
+    <string name="pending_description">Future SMS and Gmail imports will appear here for review before they are posted.</string>
+    <string name="back">Back</string>
 </resources>
