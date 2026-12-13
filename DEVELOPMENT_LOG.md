@@ -24,6 +24,13 @@
 
 ---
 
+## 2026-12-13 — Phase 3C Android APK Build and Verification
+
+- Retained separate debug and release identities, public backend URL overrides, and unsigned-by-default release builds. No new app permissions or credentials were added.
+- Documented local APK installation, checksum verification, and a future release-signing workflow that keeps private keys and passwords outside source control. [Phase evidence](evidence/phase-03/3c/SUMMARY.md)
+
+---
+
 ## 2026-12-13 — Phase 3B Android UI Foundation and Navigation
 
 - Added a shared Material 3 light/dark theme, design tokens, reusable controls and feedback states, and synthetic Compose previews.

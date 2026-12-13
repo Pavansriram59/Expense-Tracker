@@ -138,7 +138,7 @@ API Documentation will be available at: `http://localhost:8000/docs` (Swagger UI
 ### 2. Android Setup
 
 1. Open [`android/`](android/) as the project in Android Studio. Set Gradle JDK to JDK 17 and sync. For CLI use, set `JAVA_HOME` and `ANDROID_HOME`; Android Studio can also supply the SDK path through its untracked `local.properties`.
-2. Select the `debug` variant and run the `app` configuration on an emulator or device with Android 9.0 (API 28) or newer. The Phase 3A screen can start offline; it does not call the backend or store financial data.
+2. Select the `debug` variant and run the `app` configuration on an emulator or device with Android 9.0 (API 28) or newer. The current UI shows placeholders; it does not call the backend or store financial data.
 3. From `android/`, run the following checks. Use `./gradlew` instead of `./gradlew.bat` on macOS or Linux.
 
 ```powershell
@@ -151,6 +151,26 @@ API Documentation will be available at: `http://localhost:8000/docs` (Swagger UI
 | Release | `FINANCE_RELEASE_API_BASE_URL` | `https://api.example.invalid/api/v1/` (non-routable placeholder) |
 
 Set the URL as an environment variable or a Gradle property (for example, in the Gradle user home's `gradle.properties`; Gradle properties take precedence). For a USB-connected device, run `adb reverse tcp:8000 tcp:8000` and use `http://127.0.0.1:8000/api/v1/` in debug. Use HTTPS for a remote endpoint and always for release. URLs must end in `/` and must not contain credentials, queries, or fragments. These values are embedded in the APK; never put secrets in them. Release builds are unsigned by default, and a deployed HTTPS URL must be supplied before distribution.
+
+#### Build and install the debug APK
+
+The current version is `0.1.0` (version code `1`). The debug package is `com.financetracker.debug`, separate from the release package `com.financetracker`. It uses a development signature, not a production key.
+
+From `android/`, with Android SDK Platform-Tools on your PATH, run:
+
+```powershell
+./gradlew.bat assembleDebug
+Get-FileHash -Algorithm SHA256 app/build/outputs/apk/debug/app-debug.apk
+adb devices -l
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -W -n com.financetracker.debug/com.financetracker.presentation.MainActivity
+```
+
+Use `./gradlew assembleDebug` and `shasum -a 256 app/build/outputs/apk/debug/app-debug.apk` on macOS/Linux. Start an emulator or enable USB debugging on your own device and accept its authorization prompt. If multiple devices are listed, add `-s SERIAL` to the ADB commands. For manual installation, transfer the APK to an Android device, compare its checksum to the published checksum if downloading it, and allow installation from the app opening the file only if Android prompts you. If an existing debug install uses a different key, Android rejects the update; uninstall the old debug app only if you accept losing its local data.
+
+#### Future signed releases
+
+Keep the release private key in a restricted secret store and back it up securely: Android updates need the same signing identity. Increase `versionCode` for each distributed update and set the production HTTPS base URL, which is public configuration, not a credential. Build `:app:assembleRelease` and sign the unsigned APK outside the source tree with the SDK's `apksigner`. If aligning it manually, run `zipalign` **before** signing. For local signing, let `apksigner sign --ks <keystore> --out <signed-apk> <aligned-unsigned-apk>` prompt for passwords; in CI use protected secrets and a temporary keystore, never password literals in command arguments or repository files. Verify the signed artifact with `apksigner verify --verbose --print-certs <signed-apk>`, test an install and update, and hash the final signed APK. Publish only the APK and matching checksum as GitHub Release assets after publication is approved; do not commit binaries, keystores or passwords. No Google Play publishing is part of this workflow.
 
 ---
 
