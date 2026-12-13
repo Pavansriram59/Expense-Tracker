@@ -55,10 +55,9 @@ All three sources will converge on a shared review and reconciliation flow and a
 Expense Tracker/                          ← Monorepo root
 ├── android/                              ← Native Android application (Kotlin + Jetpack Compose)
 │   └── app/src/main/java/com/financetracker/
-│       ├── core/                         # Database, network, SMS parser, common models
-│       ├── di/                           # Hilt dependency injection modules
+│       ├── core/                         # Shared infrastructure, starting with networking
 │       ├── domain/                       # Use cases, repository interfaces, domain rules
-│       ├── data/                         # Room DAOs, repository implementations, sync worker
+│       ├── data/                         # Room and future repository implementations
 │       └── presentation/                 # Compose screens, ViewModels, navigation, theme
 ├── backend/                              ← Python / FastAPI REST API
 │   ├── app/
@@ -109,7 +108,7 @@ Expense Tracker/                          ← Monorepo root
 - **Git**
 - **Docker Desktop** (for PostgreSQL)
 - **Python 3.12+**
-- **Android Studio** (Hedgehog or newer) + Android SDK 34
+- **Android Studio** (Narwhal 2025.1.1 or newer with AGP 8.11 support), JDK 17, Android SDK Platform 36 and Build-Tools 35.0.0
 - **Node.js 20+** (for Angular Web)
 
 ### 1. Database & Backend Setup
@@ -137,9 +136,21 @@ uvicorn app.main:app --reload --port 8000
 API Documentation will be available at: `http://localhost:8000/docs` (Swagger UI).
 
 ### 2. Android Setup
-1. Open the `android/` directory in **Android Studio**.
-2. Allow Gradle to sync dependencies.
-3. Run on an Android emulator or physical device running Android 9.0 (API level 28) or higher.
+
+1. Open [`android/`](android/) as the project in Android Studio. Set Gradle JDK to JDK 17 and sync. For CLI use, set `JAVA_HOME` and `ANDROID_HOME`; Android Studio can also supply the SDK path through its untracked `local.properties`.
+2. Select the `debug` variant and run the `app` configuration on an emulator or device with Android 9.0 (API 28) or newer. The Phase 3A screen can start offline; it does not call the backend or store financial data.
+3. From `android/`, run the following checks. Use `./gradlew` instead of `./gradlew.bat` on macOS or Linux.
+
+```powershell
+./gradlew.bat :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug
+```
+
+| Variant | Setting | Default |
+| --- | --- | --- |
+| Debug | `FINANCE_DEBUG_API_BASE_URL` | `http://10.0.2.2:8000/api/v1/` (emulator to host) |
+| Release | `FINANCE_RELEASE_API_BASE_URL` | `https://api.example.invalid/api/v1/` (non-routable placeholder) |
+
+Set the URL as an environment variable or a Gradle property (for example, in the Gradle user home's `gradle.properties`; Gradle properties take precedence). For a USB-connected device, run `adb reverse tcp:8000 tcp:8000` and use `http://127.0.0.1:8000/api/v1/` in debug. Use HTTPS for a remote endpoint and always for release. URLs must end in `/` and must not contain credentials, queries, or fragments. These values are embedded in the APK; never put secrets in them. Release builds are unsigned by default, and a deployed HTTPS URL must be supplied before distribution.
 
 ---
 

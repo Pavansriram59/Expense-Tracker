@@ -24,6 +24,15 @@
 
 ---
 
+## 2026-12-13 — Phase 3A Android Project Foundation
+
+- Initialized the standalone Android Studio project with Gradle Kotlin DSL, a version catalog, JDK 17, and Android API 28–36 configuration.
+- Added the lifecycle-aware Compose/StateFlow shell, Hilt-provided Room and Retrofit/OkHttp infrastructure, and on-demand WorkManager configuration. No financial features, API calls, or background jobs are included.
+- Exported the Room v1 schema without domain tables or destructive fallback; SQLCipher/Keystore integration remains required before storing sensitive data. Configured debug-local HTTP and HTTPS-only release.
+- Added JVM tests for the initial ViewModel state and network configuration. [Validation and phase evidence](evidence/phase-03/SUMMARY.md)
+
+---
+
 ## 2026-12-08 — Phase 2C Gmail OAuth and Connected Account Management
 
 - Added a backend-owned Google authorization code flow with PKCE and separate app-session-bound completion for Angular and Android browser redirects.

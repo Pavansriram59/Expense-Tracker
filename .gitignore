@@ -8,6 +8,7 @@
 # -----------------------------------------------------------------------------
 *.iml
 .gradle/
+.kotlin/
 local.properties
 .idea/
 .DS_Store
@@ -27,6 +28,7 @@ release/
 proguard/
 **/androidTest/
 **/test/
+!/android/app/src/test/
 # Kotlin build outputs
 **/*.kotlin_module
 

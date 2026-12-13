@@ -1,0 +1,3 @@
+# The Gradle wrapper must be executable by POSIX shells even from Windows clones.
+/android/gradlew text eol=lf
+/android/gradlew.bat text eol=crlf

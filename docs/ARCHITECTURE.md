@@ -92,16 +92,30 @@ flowchart LR
 ```
 
 ### 2.1 Android Package Structure
+
+Phase 3A implements a single Gradle app module (`com.financetracker`) with package boundaries:
+
+| Package | Phase 3A responsibility |
+| --- | --- |
+| `core/network` | Hilt-owned Retrofit/OkHttp configuration and the Kotlin serialization JSON converter. There are no API interfaces, authentication headers, or automatic requests. |
+| `data/local` | Hilt-owned Room database with an exported version 1 schema and no DAOs. Repositories will implement domain contracts and mediate access to Room. |
+| `domain` | Reserved for pure Kotlin models, use cases, and repository contracts. No framework dependencies or financial code are introduced. |
+| `presentation` | Compose app shell and Hilt ViewModel; no access to persistence or transport. Expose read-only `StateFlow` of sealed UI state and collect with `collectAsStateWithLifecycle`. Future ViewModel coroutines belong in `viewModelScope`; data code owns dispatcher changes for blocking I/O. |
+
+The Hilt application supplies a `HiltWorkerFactory` to WorkManager on demand. The manifest removes only WorkManager's default initializer, leaving AndroidX Startup available to other libraries. No worker is created or scheduled in this phase. When synchronization is added, the worker should orchestrate a domain use case and let repositories reconcile results into Room rather than expose network data directly to the UI.
+
+Gradle's wrapper, catalog, and app lockfile pin the toolchain and resolved dependencies. Compose Material 3 and Lifecycle cover the app shell and lifecycle-aware rendering. Hilt and KSP generate injection wiring; Room and its Gradle plugin compile and export the schema. Retrofit, OkHttp, and Kotlin serialization provide typed HTTPS/JSON transport; WorkManager and AndroidX Hilt provide future background execution. Coroutines and StateFlow are the asynchronous primitives, and JUnit 4 runs host-side tests. Debug-only cleartext exceptions are limited to the emulator bridge and device loopback; release disables cleartext and does not use a network logger.
+
+The roadmap package structure below shows the broader target, not packages already implemented.
+
 ```
 android/app/src/main/java/com/financetracker/
 ├── core/
 │   ├── common/             # Result wrappers, Dispatchers, Extensions, Constants
-│   ├── database/           # Room DB instance, Entities, DAOs, TypeConverters
 │   ├── datastore/          # EncryptedSharedPreferences / DataStore for tokens & prefs
 │   ├── network/            # Retrofit instances, AuthInterceptor, NetworkBoundResource
 │   ├── model/              # Shared domain models (Money, Currency, CategoryType)
 │   └── sms/                # SMS parsing engine, bank regexes, deduplicator
-├── di/                     # Hilt Dependency Injection modules
 ├── domain/
 │   ├── usecase/
 │   │   ├── transaction/    # GetTransactions, SaveTransaction, SplitTransaction
@@ -111,6 +125,7 @@ android/app/src/main/java/com/financetracker/
 │   │   └── sync/           # PerformDeltaSyncUseCase
 │   └── repository/         # Repository contracts
 ├── data/
+│   ├── local/              # Room DB instance, entities, DAOs, type converters
 │   ├── repository/         # TransactionRepositoryImpl, AccountRepositoryImpl, etc.
 │   └── sync/               # SyncManager, SyncWorker, SyncConflictResolver
 └── presentation/

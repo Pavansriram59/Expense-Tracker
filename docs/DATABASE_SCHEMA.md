@@ -337,7 +337,11 @@ Tracks entity deletions so offline devices can synchronize deletions regardless 
 
 ---
 
-## 4. Local Android Table: `sms_inbox_logs` (Device-Only)
+## 4. Local Android Schema
+
+Phase 3A exports [Room schema version 1](../android/app/schemas/com.financetracker.data.local.FinanceDatabase/1.json). Room requires at least one entity, so the only application table is the empty `schema_anchor` table with an integer primary key and no DAO. The app shell does not open the database. No credentials, SMS, or financial data are stored. The baseline uses platform SQLite; implement and verify the documented SQLCipher/Keystore setup before storing sensitive data. Use explicit versioned migrations when evolving the schema; destructive fallback is not enabled.
+
+### Planned `sms_inbox_logs` table (device-only)
 This table exists **exclusively on the Android client** in the encrypted Room database to support parser audits, synthetic test validation, and duplicate rejection.
 
 | Column | Type | Description |
