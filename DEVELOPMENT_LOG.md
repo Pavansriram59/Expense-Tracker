@@ -24,6 +24,14 @@
 
 ---
 
+## 2026-12-14 — Phase 4B Transaction Management and Source Attribution
+
+- Added owner-scoped ledger CRUD via confirmed postings, versioned edits and non-destructive voids, plus atomic transfers and idempotent posting keys.
+- Extended normalized candidates with review, rejection, confirmation and explicit duplicate association. Kept original observations and amounts alongside append-only ledger revisions.
+- Added Android transactions, transfers and pending review backed by Retrofit and encrypted Room pages. No provider reads, splits, offline write queue, or Phase 5 work. [Phase evidence](evidence/phase-04/4b/SUMMARY.md)
+
+---
+
 ## 2026-12-13 — Phase 4A Account Management
 
 - Added authenticated FastAPI account creation, listing, detail, metadata editing and idempotent archiving, with a PostgreSQL migration and owner-scoped queries.

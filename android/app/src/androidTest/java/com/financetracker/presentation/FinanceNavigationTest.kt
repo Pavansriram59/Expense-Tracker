@@ -2,6 +2,7 @@ package com.financetracker.presentation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
@@ -14,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.financetracker.presentation.navigation.FinanceNavigation
+import com.financetracker.R
+import com.financetracker.presentation.screens.PlaceholderScreen
 import com.financetracker.presentation.theme.FinanceTheme
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
@@ -25,7 +28,7 @@ class FinanceNavigationTest {
 
     @Test
     fun visitsEveryTabAndReturnsFromPendingTransactions() {
-        compose.setContent { FinanceTheme(darkTheme = false) { FinanceNavigation { Text("Accounts test route") } } }
+        compose.setContent { FinanceTheme(darkTheme = false) { TestNavigation() } }
 
         compose.onNodeWithText("Total balance").assertIsDisplayed()
         selectTab("Transactions", "No transactions yet")
@@ -43,7 +46,7 @@ class FinanceNavigationTest {
 
     @Test
     fun followsConnectedAccountsFlowAndRestoresProfile() {
-        compose.setContent { FinanceTheme(darkTheme = true) { FinanceNavigation { Text("Accounts test route") } } }
+        compose.setContent { FinanceTheme(darkTheme = true) { TestNavigation() } }
 
         click("Profile")
         click("Connected Accounts")
@@ -67,7 +70,7 @@ class FinanceNavigationTest {
             FinanceTheme(darkTheme = dark.value) {
                 val color = MaterialTheme.colorScheme.surface
                 SideEffect { surface = color }
-                FinanceNavigation { Text("Accounts test route") }
+                TestNavigation()
             }
         }
 
@@ -87,4 +90,20 @@ class FinanceNavigationTest {
     private fun click(label: String) {
         compose.onNode(hasText(label) and hasClickAction()).performClick()
     }
+}
+
+@Composable
+private fun TestNavigation() {
+    FinanceNavigation(
+        ledgerContent = { pending, onPending, _, onBack ->
+            if (pending) {
+                PlaceholderScreen(R.string.pending_transactions, R.string.pending_empty, R.string.pending_description,
+                    onBack = onBack)
+            } else {
+                PlaceholderScreen(R.string.transactions, R.string.transactions_empty, R.string.transactions_description,
+                    action = R.string.pending_transactions, onAction = onPending)
+            }
+        },
+        accountsContent = { Text("Accounts test route") },
+    )
 }

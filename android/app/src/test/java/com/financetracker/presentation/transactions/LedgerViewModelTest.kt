@@ -1,0 +1,137 @@
+package com.financetracker.presentation.transactions
+
+import androidx.lifecycle.viewModelScope
+import com.financetracker.domain.accounts.Account
+import com.financetracker.domain.accounts.AccountDraft
+import com.financetracker.domain.accounts.AccountRepository
+import com.financetracker.domain.accounts.AccountSession
+import com.financetracker.domain.transactions.Candidate
+import com.financetracker.domain.transactions.LedgerFilter
+import com.financetracker.domain.transactions.LedgerKind
+import com.financetracker.domain.transactions.LedgerPage
+import com.financetracker.domain.transactions.LedgerRepository
+import com.financetracker.domain.transactions.Posting
+import com.financetracker.domain.transactions.PostingDraft
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LedgerViewModelTest {
+    @Test
+    fun retainsPostingKeyOnRetryThenEditsAndVoidsTheSelectedRecord() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = RecordingLedger()
+        val model = LedgerViewModel(repository, ReadAccounts)
+        try {
+            model.bind(AccountSession("owner", "synthetic"))
+            advanceUntilIdle()
+            model.create(LedgerKind.INCOME)
+            val draft = PostingDraft(LedgerKind.INCOME, "bank", amount = "12.34")
+            model.save(draft)
+            advanceUntilIdle()
+            assertTrue(model.state.value.panel is LedgerPanel.Editor)
+            model.save(draft)
+            advanceUntilIdle()
+            assertEquals(1, repository.keys.distinct().size)
+            val row = model.state.value.postings.single()
+            model.edit(row)
+            model.save(draft.copy(amount = "13.34"))
+            advanceUntilIdle()
+            model.void(row)
+            advanceUntilIdle()
+            assertEquals(listOf("edit:tx:1", "void:tx"), repository.operations)
+            model.bind(null)
+            assertFalse(model.state.value.signedIn)
+            assertTrue(model.state.value.postings.isEmpty())
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun pendingReviewUsesTheObservedVersionForConfirmAndReject() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = RecordingLedger()
+        val model = LedgerViewModel(repository, ReadAccounts)
+        try {
+            model.bind(AccountSession("owner", "synthetic"))
+            model.showQueue(true)
+            advanceUntilIdle()
+            val candidate = model.state.value.candidates.single()
+            model.openCandidate(candidate)
+            model.save(candidate.draft, confirm = true)
+            advanceUntilIdle()
+            model.reject(candidate.copy(id = "other", version = 5))
+            advanceUntilIdle()
+            assertEquals(listOf("CONFIRM:pending:3", "REJECT:other:5"), repository.operations)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    private class RecordingLedger : LedgerRepository {
+        val keys = mutableListOf<String>()
+        val operations = mutableListOf<String>()
+        private val posting = Posting("tx", "bank", null, LedgerKind.INCOME, 1234, 1234,
+            "INR", "2026-12-12T12:00:00Z", null, null, null, null, 1, false, listOf("MANUAL"))
+        private val postings = MutableStateFlow(LedgerPage(listOf(posting), false))
+        private val candidate = Candidate("pending", 3, "SMS", "PENDING",
+            PostingDraft(LedgerKind.EXPENSE, "bank", amount = "12.34"))
+
+        override fun observePostings(owner: String, filter: LedgerFilter, page: Int) =
+            postings.also { check(owner == "owner") }
+
+        override fun observeCandidates(owner: String, status: String, page: Int) =
+            flowOf(LedgerPage(listOf(candidate), false))
+
+        override suspend fun refreshPostings(session: AccountSession, filter: LedgerFilter, page: Int) = Unit
+        override suspend fun refreshCandidates(session: AccountSession, status: String, page: Int) = Unit
+        override suspend fun detail(session: AccountSession, id: String) = posting
+        override suspend fun create(session: AccountSession, draft: PostingDraft, key: String) {
+            keys += key
+            if (keys.size == 1) throw IOException("Synthetic timeout")
+        }
+
+        override suspend fun edit(session: AccountSession, id: String, version: Int, draft: PostingDraft) {
+            operations += "edit:$id:$version"
+        }
+
+        override suspend fun void(session: AccountSession, id: String) {
+            operations += "void:$id"
+        }
+
+        override suspend fun review(session: AccountSession, id: String, version: Int, draft: PostingDraft) = Unit
+
+        override suspend fun decide(
+            session: AccountSession, id: String, version: Int, action: String, draft: PostingDraft?,
+        ) {
+            operations += "$action:$id:$version"
+        }
+    }
+
+    private object ReadAccounts : AccountRepository {
+        override fun accounts(owner: String) = flowOf(emptyList<Account>())
+        override suspend fun refresh(session: AccountSession) = Unit
+        override suspend fun signIn(email: String, password: String): AccountSession = error("not used")
+        override suspend fun signOut(session: AccountSession): Unit = error("not used")
+        override suspend fun detail(session: AccountSession, id: String): Account = error("not used")
+        override suspend fun create(session: AccountSession, draft: AccountDraft): Unit = error("not used")
+        override suspend fun update(session: AccountSession, id: String, draft: AccountDraft): Unit = error("not used")
+        override suspend fun archive(session: AccountSession, id: String): Unit = error("not used")
+    }
+}

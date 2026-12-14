@@ -1,14 +1,181 @@
-"""Transactions domain service placeholder."""
+"""Financial mutation orchestration and immutable audit history."""
 
-from typing import Any, Dict
+import hashlib
+import json
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import ConflictException
+from app.modules.ingestion.contracts import Facts, SourceMetadata
+from app.modules.ingestion.repository import CandidateRepository
+from app.modules.ingestion.service import ingest, manual
+from app.modules.transactions.models import LedgerAudit, Transaction
+from app.modules.transactions.postings import apply_effects, lock_owner
+from app.modules.transactions.queries import (
+    owned_candidate,
+    owned_transaction,
+    transaction_view,
+)
+from app.modules.transactions.schemas import Draft, RevisionDraft, TransactionView
+
+
+def fingerprint(data: BaseModel) -> str:
+    """Hash normalized wire values for safe retries without retaining duplicate content."""
+    return hashlib.sha256(
+        json.dumps(data.model_dump(mode="json"), sort_keys=True).encode()
+    ).hexdigest()
+
+
+def require_version(expected: int, actual: int) -> None:
+    """Reject edits that would overwrite a concurrent decision."""
+    if expected != actual:
+        raise ConflictException(
+            "The record changed. Refresh before editing.", code="VERSION_CONFLICT"
+        )
+
+
+async def append_revision(
+    db: AsyncSession,
+    row: Transaction,
+    operation: str,
+    source_id: UUID | None = None,
+) -> None:
+    """Store a complete posting snapshot without exposing an idempotency key."""
+    await db.flush()
+    snapshot = TransactionView.model_validate(row).model_dump(
+        mode="json", exclude={"audit", "sources"}
+    )
+    if source_id is not None:
+        snapshot["source_id"] = str(source_id)
+    db.add(
+        LedgerAudit(
+            transaction_id=row.id,
+            version=row.version,
+            operation=operation,
+            recorded_at=datetime.now(UTC),
+            snapshot=snapshot,
+        )
+    )
+    await db.flush()
+
+
+def draft_values(draft: Draft) -> dict:
+    """Map validated draft fields to typed ORM values."""
+    return draft.model_dump() | {"amount": Decimal(draft.amount)}
+
+
+async def new_transaction(
+    db: AsyncSession,
+    owner: UUID,
+    draft: Draft,
+    original: Decimal,
+    key: str | None = None,
+    digest: str | None = None,
+) -> Transaction:
+    """Create the canonical posting in the same transaction as its balance effects."""
+    await apply_effects(db, owner, replacement=draft)
+    row = Transaction(
+        user_id=owner,
+        **draft_values(draft),
+        original_amount=original,
+        version=1,
+        request_key=key,
+        request_hash=digest,
+    )
+    db.add(row)
+    await db.flush()
+    return row
 
 
 class TransactionService:
-    """Domain service managing financial transactions, transfers, and ledger journal entries."""
+    """Coordinate idempotent ledger changes, provenance, and account positions."""
 
-    def __init__(self) -> None:
-        pass
+    async def create(
+        self, db: AsyncSession, owner: UUID, draft: Draft, key: str
+    ) -> TransactionView:
+        """Post once for a client request and preserve the original manual observation."""
+        await lock_owner(db, owner)
+        digest = fingerprint(draft)
+        existing = await db.scalar(
+            select(Transaction).where(
+                Transaction.user_id == owner,
+                Transaction.request_key == key,
+            )
+        )
+        if existing is not None:
+            if existing.request_hash != digest:
+                raise ConflictException(
+                    "Posting key already used.", code="IDEMPOTENCY_CONFLICT"
+                )
+            return await transaction_view(db, existing)
+        row = await new_transaction(
+            db, owner, draft, Decimal(draft.amount), key, digest
+        )
+        facts = Facts(
+            amount=Decimal(draft.amount),
+            currency=draft.currency,
+            timestamp=draft.transaction_date,
+            direction="credit" if draft.transaction_type == "INCOME" else "debit",
+            account_reference=str(draft.account_id),
+            merchant=draft.description,
+        )
+        source = await ingest(
+            owner,
+            manual,
+            (facts, Decimal(1)),
+            SourceMetadata(namespace="ledger", delivery_id=str(row.id)),
+            CandidateRepository(db),
+        )
+        observation = await owned_candidate(db, owner, source)
+        observation.transaction_id = row.id
+        observation.status = "CONFIRMED"
+        await append_revision(db, row, "CREATE", source)
+        return await transaction_view(db, row)
 
-    async def get_status(self) -> Dict[str, Any]:
-        """Return module operational readiness status."""
-        return {"service": "TransactionService", "initialized": True}
+    async def update(
+        self,
+        db: AsyncSession,
+        owner: UUID,
+        transaction_id: UUID,
+        request: RevisionDraft,
+    ) -> TransactionView:
+        """Replace an active posting with its net delta; keep the observed amount."""
+        await lock_owner(db, owner)
+        row = await owned_transaction(db, owner, transaction_id)
+        require_version(request.version, row.version)
+        draft = request.draft
+        if row.voided_at is not None:
+            raise ConflictException(
+                "This transaction cannot be edited.", code="NOT_EDITABLE"
+            )
+        if (row.transaction_type, row.currency) != (
+            draft.transaction_type,
+            draft.currency,
+        ):
+            raise ConflictException(
+                "Type and currency cannot be edited.", code="IMMUTABLE_POSTING"
+            )
+        await apply_effects(db, owner, previous=row, replacement=draft)
+        for field, value in draft_values(draft).items():
+            setattr(row, field, value)
+        row.version += 1
+        await append_revision(db, row, "EDIT")
+        return await transaction_view(db, row)
+
+    async def void(
+        self, db: AsyncSession, owner: UUID, transaction_id: UUID
+    ) -> TransactionView:
+        """Reverse the saved posting only once, retaining its own history."""
+        await lock_owner(db, owner)
+        row = await owned_transaction(db, owner, transaction_id)
+        if row.voided_at is None:
+            await apply_effects(db, owner, previous=row)
+            row.voided_at = datetime.now(UTC)
+            row.version += 1
+            await append_revision(db, row, "VOID")
+        return await transaction_view(db, row)

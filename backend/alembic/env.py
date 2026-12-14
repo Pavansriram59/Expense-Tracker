@@ -22,6 +22,7 @@ import app.modules.accounts.models  # noqa: F401
 import app.modules.auth.models  # noqa: F401
 import app.modules.email_connections.models  # noqa: F401
 import app.modules.ingestion.repository  # noqa: F401
+import app.modules.transactions.models  # noqa: F401
 import app.modules.users.models  # noqa: F401
 
 settings = get_settings()

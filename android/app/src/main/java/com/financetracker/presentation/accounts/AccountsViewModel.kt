@@ -34,12 +34,14 @@ internal data class AccountsUiState(
 internal class AccountsViewModel @Inject constructor(private val repository: AccountRepository) : ViewModel() {
     private val mutableState = MutableStateFlow(AccountsUiState())
     val state = mutableState.asStateFlow()
-    private var session: AccountSession? = null
+    private val mutableSession = MutableStateFlow<AccountSession?>(null)
+    val activeSession = mutableSession.asStateFlow()
+    private val session: AccountSession? get() = mutableSession.value
     private var cacheObserver: Job? = null
 
     fun signIn(email: String, password: String) = runOperation("Sign-in failed.") {
         val authenticated = repository.signIn(email, password)
-        session = authenticated
+        mutableSession.value = authenticated
         mutableState.update { it.copy(signedIn = true) }
         observe(authenticated.owner)
         refreshAccounts(authenticated)
@@ -124,10 +126,14 @@ internal class AccountsViewModel @Inject constructor(private val repository: Acc
     }
 
     private fun clearSession() {
-        session = null
+        mutableSession.value = null
         cacheObserver?.cancel()
         cacheObserver = null
         mutableState.value = AccountsUiState()
+    }
+
+    fun expireSession(expired: AccountSession) {
+        if (session === expired) clearSession()
     }
 
     private fun withSession(error: String, action: suspend (AccountSession) -> Unit) {

@@ -177,7 +177,7 @@ This contract supersedes the planning examples below. All five operations requir
 
 Responses include `id`, `user_id`, `name`, `account_type`, `currency`, `opening_balance`, `current_balance`, `account_number_suffix`, `created_at`, `updated_at`, and `archived_at`. Names are trimmed and 1–100 characters. Types are `BANK`, `CASH`, `CREDIT_CARD`, and `UPI_WALLET` (displayed as Digital Wallet). Currency accepts three ASCII letters and is normalized to uppercase. The reference accepts exactly four ASCII digits, never a full account number. Amounts are decimal strings with up to 12 integer digits and at most two fractional digits. Opening positions must be nonnegative for assets and nonpositive for cards. Invalid requests return `422 VALIDATION_ERROR`. Current balance starts at opening balance; requests cannot set current balance directly.
 
-Transaction and transfer examples are planning only. Future income increases asset balances; expenses decrease asset balances or increase card debt (more negative); transfers change both positions atomically without recording income or expense. Paying a card reduces cash and increases its signed position toward zero. Opening positions never count as income.
+For implemented ledger postings and transfers, see the [Phase 4B contract](#phase-4b-implemented-contract). Income increases asset balances; expenses decrease asset balances or increase card debt (more negative); transfers change both positions atomically without recording income or expense. Paying a card reduces cash and increases its signed position toward zero. Opening positions never count as income.
 
 ### Earlier planning examples (not Phase 4A contracts)
 
@@ -295,6 +295,27 @@ Fetch all system-default and user-custom categories.
 ---
 
 ## 5. Transaction Endpoints
+
+### Phase 4B implemented contract
+
+All routes below use bearer authentication, owner scoping, and the existing error envelope. Unknown or foreign resource IDs return 404. Earlier example payloads below are planning material and do not apply to these endpoints.
+
+| Route | Request and behavior |
+| --- | --- |
+| `POST /transactions` | `Idempotency-Key` header (1–128 safe ASCII characters), plus a transaction draft (INCOME or EXPENSE). Returns 201 and the posted transaction. |
+| `POST /accounts/transfer` | Same header and draft with `transaction_type: "TRANSFER"` and `to_account_id`. Returns 201. |
+| `GET /transactions` | Returns `{"items":[],"page":1,"limit":25,"has_more":false}`. Query: `page`, `limit` (max 100), `q` (description/notes), `account_id` (either transfer leg), `category` (case-insensitive exact label), `type`, inclusive UTC `date_from`/`date_to`, inclusive `min_amount`/`max_amount`, and optional `include_voided` (default false). Sort: transaction date then ID, descending. |
+| `GET /transactions/{id}` | Returns the owned transaction including sources and audit history, even after void. |
+| `PATCH /transactions/{id}` | Accepts `{"version":1,"draft":{...}}` to replace editable posting details and recalculate the net effect, including both legs of a transfer. A stale version returns 409. Kind and currency are immutable. |
+| `DELETE /transactions/{id}` | Voids once, reverses effects, and returns the retained transaction. A repeat is a no-op. |
+| `POST /transaction-candidates` | Accepts `source` (MANUAL, SMS, GMAIL), `namespace`, `message_id`, optional `import_batch_id`, decimal-string `confidence` (0–1), and the existing structured `facts` object. No raw message bodies, provider calls or account credentials. Replay with the same source scope and normalized facts returns the same candidate and retains the first batch; changed facts return 409. Legacy `/manual` delivery remains supported. |
+| `GET /transaction-candidates` | Returns the same page envelope, with optional `status` (default PENDING) and `page`/`limit`. Candidates include original normalized `facts`, editable `draft` (nullable), `version`, status, source, scope/message and batch IDs, and timestamps. |
+| `PATCH /transaction-candidates/{id}` | Saves `{"version":1,"draft":{...}}`; pending only, no balance effect. |
+| `POST /transaction-candidates/{id}/decisions` | `{"version":1,"action":"CONFIRM"}` posts the saved draft; optional `draft` overrides it atomically. `REJECT` posts nothing. `DUPLICATE` requires `transaction_id` of an owned confirmed compatible posting and adds provenance only. Returns the updated candidate. Exact repeat is a no-op; stale or conflicting decisions return 409. |
+
+A draft includes `transaction_type`, `account_id`, positive exact `amount` (decimal string, at most 12 integer and two fractional digits), `currency` (three ASCII letters), and an offset-aware `transaction_date`. Optional: `category` (a bounded label until category management ships), `description` (merchant or description), `notes`, `payment_method`, and for transfers `to_account_id`. Transfers cannot carry a category. Responses add `id`, `user_id`, `original_amount`, `status` (CONFIRMED or VOIDED), `created_at`, `updated_at`, `version`, and `sources`. Source records retain original facts and opaque delivery metadata. Imported original amounts are retained even when reviewed amounts differ. Audit revisions record creation, edit, void, and source attachment.
+
+Income credits the selected position; expense debits it. Transfers debit and credit distinct owned active accounts atomically, require the same currency, and cannot originate from a credit card. Posting or editing cannot newly overdraw or worsen a negative asset position; credit-card expenses can increase debt, and a card payment can create a credit. Voids always reverse the original effect, including on archived accounts, and may reveal a negative asset balance if the original proceeds were already spent. Bounds of the exact account balance representation apply to all operations. Transfers, pending/rejected candidates, and voided entries are not income or expense analytics. Identical posting keys are scoped by owner and return the existing posting; a changed payload produces 409. Nothing automatically merges candidates based on amount or time.
 
 ### `GET /transactions` 🔒
 Query transactions with rich filtering and pagination.

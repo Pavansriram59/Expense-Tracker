@@ -8,12 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.exceptions import ConflictException
-from app.db.base import Base, GUID, UUIDPrimaryKeyMixin
+from app.db.base import Base, GUID, TimestampMixin, UUIDPrimaryKeyMixin
 
 from .contracts import NormalizedTransaction, SourceMetadata
 
 
-class PendingCandidate(UUIDPrimaryKeyMixin, Base):
+class PendingCandidate(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """A pending observation. Its source scope identifies retry deliveries."""
 
     __tablename__ = "transaction_candidates"
@@ -32,6 +32,13 @@ class PendingCandidate(UUIDPrimaryKeyMixin, Base):
     delivery_id: Mapped[str] = mapped_column(String(200))
     import_batch_id: Mapped[UUID | None] = mapped_column(GUID)
     facts: Mapped[dict] = mapped_column(JSON)
+    transaction_id: Mapped[UUID | None] = mapped_column(
+        GUID, ForeignKey("transactions.id"), index=True
+    )
+    status: Mapped[str] = mapped_column(String(12), default="PENDING")
+    version: Mapped[int] = mapped_column(default=1)
+    reviewed_draft: Mapped[dict | None] = mapped_column(JSON)
+    decision_hash: Mapped[str | None] = mapped_column(String(64))
 
 
 class CandidateRepository:

@@ -157,7 +157,13 @@ The Android Accounts tab signs in through the existing FastAPI auth endpoints an
 
 Room schema v2 adds a cache that encrypts account details and money fields with AES-GCM using an Android Keystore key. Only the owner and account UUIDs remain outside the ciphertext, and they are bound as authenticated data. This is encrypted account-payload storage, not the planned whole-database SQLCipher migration. Android uses signed integer minor units, the API exchanges fixed-point strings, and PostgreSQL stores exact decimals. Card debt is shown separately from asset balances. The only new Android dependency, Kotlin Coroutines Test, is JVM test-only and controls the ViewModel scheduler.
 
-### 2.4 SMS Ingestion Subsystem (On-Device)
+### 2.4 Phase 4B Transaction Ledger
+
+The FastAPI service serializes financial mutations per owner and locks affected account rows in stable order. One database transaction commits the canonical posting, the exact net balance changes, and its audit/provenance. Revision checks reject stale edits and decisions. Manual posting keys and scoped candidate delivery keys prevent duplicate creation; review only links another source if the user explicitly chooses a compatible posting.
+
+Android shares the existing in-memory Accounts session. The Transactions and Pending Transactions screens load paged owner-scoped results into an encrypted Room cache and read those snapshots by page and filter. The UI can read cached data after sign-in with no network; mutations are server-first and cached snapshots refresh on demand. The screen retains the posting key for retries while the form is open. There is no background sync or persisted outbox, no SMS or Gmail provider access, and no split processing in this phase.
+
+### 2.5 SMS Ingestion Subsystem (On-Device)
 The SMS subsystem operates autonomously without requiring backend network availability:
 
 ```mermaid

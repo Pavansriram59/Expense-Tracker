@@ -12,6 +12,7 @@ from app.modules.categories import router as categories_router
 from app.modules.settlements import router as settlements_router
 from app.modules.split_expenses import router as split_expenses_router
 from app.modules.transactions import router as transactions_router
+from app.modules.transactions.router import review_router, transfer_router
 from app.modules.users import router as users_router
 
 api_v1_router = APIRouter()
@@ -26,4 +27,6 @@ api_v1_router.include_router(settlements_router, prefix="/settlements", tags=["s
 api_v1_router.include_router(budgets_router, prefix="/budgets", tags=["budgets"])
 api_v1_router.include_router(analytics_router, prefix="/analytics", tags=["analytics"])
 api_v1_router.include_router(ingestion_router)
+api_v1_router.include_router(review_router)
+api_v1_router.include_router(transfer_router, prefix="/accounts", tags=["accounts"])
 api_v1_router.include_router(email_connections_router)

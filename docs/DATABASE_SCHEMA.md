@@ -157,6 +157,12 @@ Hierarchical spending and income categories.
 ---
 
 ### 3.5 `transactions`
+
+**Phase 4B physical schema (revision `0008_transaction_ledger`):** `transactions` uses a server UUIDv4, owner UUID, required account and optional destination account, kind, currency, `NUMERIC(14,2)` amount and immutable original amount, date, category label, description, notes, payment method, timestamps, version, and nullable void timestamp. The table constrains positive amounts and valid transfer legs. The owner/date index supports listing; the unique owner/request key plus request fingerprint makes manual posts and transfers idempotent.
+
+`transaction_revisions` stores append-only snapshots and operation timestamps keyed by transaction UUID and revision. Future splits can reference the same canonical UUID without editing the original amount. Phase 4B does not store splits.
+
+The existing `transaction_candidates` table now also acts as provenance. Original normalized facts, delivery scope/identifier and optional batch remain intact. Added: nullable canonical transaction UUID, review status and version, reviewed draft, last decision fingerprint and timestamps. Legacy rows remain PENDING; their creation/modification timestamps are initialized at migration time because Phase 01 did not store those timestamps. One transaction can have multiple linked observations. No raw SMS or email bodies are stored. The older table description below is the planning blueprint, not the Phase 4B physical schema.
 Core financial journal storing income, expense, and transfer movements.
 
 | Column | Type | Constraints | Description |
@@ -340,6 +346,8 @@ Tracks entity deletions so offline devices can synchronize deletions regardless 
 ---
 
 ## 4. Local Android Schema
+
+Phase 4B adds `cached_ledger_pages(owner TEXT, id TEXT, ciphertext BLOB)` with key `(owner, id)` in Room v3. Page keys distinguish pending-state pages from transaction-query pages; query parameters are hashed into keys rather than stored in plaintext. The payload uses the existing Android Keystore AES-GCM cipher and is read only under the active owner. This is a cache of complete server pages, not a second ledger or an offline write queue.
 
 Phase 4A adds `cached_accounts(owner TEXT, id TEXT, ciphertext BLOB)` with primary key `(owner, id)` in [Room schema version 2](../android/app/schemas/com.financetracker.data.local.FinanceDatabase/2.json). The additive migration keeps the v1 schema anchor. The AES-GCM payload contains the account metadata and exact decimal strings; Android converts these to signed minor units when reading. An Android Keystore key encrypts the payload and authenticates it against the owner and account identifiers. No login or refresh token is stored in Room. Android 12+ extraction rules exclude database files from cloud backup and device transfer.
 

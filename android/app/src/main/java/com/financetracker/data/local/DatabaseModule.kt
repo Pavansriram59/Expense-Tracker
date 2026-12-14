@@ -26,5 +26,13 @@ internal object DatabaseModule {
                     )
                 }
             })
+            .addMigrations(object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS cached_ledger_pages " +
+                            "(owner TEXT NOT NULL, id TEXT NOT NULL, ciphertext BLOB NOT NULL, PRIMARY KEY(owner, id))",
+                    )
+                }
+            })
             .build()
 }

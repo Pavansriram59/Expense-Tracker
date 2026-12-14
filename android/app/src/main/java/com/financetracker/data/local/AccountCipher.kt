@@ -32,11 +32,13 @@ internal class AccountCipher @Inject constructor() {
         return cipher.iv + cipher.doFinal(value)
     }
 
-    fun decrypt(row: CachedAccount): String {
+    fun decrypt(row: CachedAccount): String = decrypt(row.owner, row.id, row.ciphertext)
+
+    fun decrypt(owner: String, id: String, ciphertext: ByteArray): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         val nonceLength = 12
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, row.ciphertext, 0, nonceLength))
-        cipher.updateAAD("${row.owner}:${row.id}".encodeToByteArray())
-        return cipher.doFinal(row.ciphertext, nonceLength, row.ciphertext.size - nonceLength).decodeToString()
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, ciphertext, 0, nonceLength))
+        cipher.updateAAD("$owner:$id".encodeToByteArray())
+        return cipher.doFinal(ciphertext, nonceLength, ciphertext.size - nonceLength).decodeToString()
     }
 }

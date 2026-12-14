@@ -1,0 +1,258 @@
+package com.financetracker.presentation.transactions
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.financetracker.domain.accounts.Account
+import com.financetracker.domain.accounts.AccountRepository
+import com.financetracker.domain.accounts.AccountSession
+import com.financetracker.domain.accounts.SessionExpired
+import com.financetracker.domain.accounts.formatMinorUnits
+import com.financetracker.domain.transactions.Candidate
+import com.financetracker.domain.transactions.LedgerFailure
+import com.financetracker.domain.transactions.LedgerFilter
+import com.financetracker.domain.transactions.LedgerKind
+import com.financetracker.domain.transactions.LedgerRepository
+import com.financetracker.domain.transactions.Posting
+import com.financetracker.domain.transactions.PostingDraft
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+internal sealed interface LedgerPanel {
+    data object List : LedgerPanel
+    data class Details(val posting: Posting) : LedgerPanel
+    data class Editor(
+        val draft: PostingDraft,
+        val posting: Posting? = null,
+        val candidate: Candidate? = null,
+        val requestKey: String = UUID.randomUUID().toString(),
+    ) : LedgerPanel
+}
+
+internal data class LedgerState(
+    val signedIn: Boolean = false,
+    val pending: Boolean = false,
+    val status: String = "PENDING",
+    val page: Int = 1,
+    val filter: LedgerFilter = LedgerFilter(),
+    val panel: LedgerPanel = LedgerPanel.List,
+    val accounts: List<Account> = emptyList(),
+    val postings: List<Posting> = emptyList(),
+    val candidates: List<Candidate> = emptyList(),
+    val hasMore: Boolean = false,
+    val busy: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val notice: String? = null,
+)
+
+@HiltViewModel
+internal class LedgerViewModel @Inject constructor(
+    private val ledger: LedgerRepository,
+    private val accounts: AccountRepository,
+) : ViewModel() {
+    private val mutable = MutableStateFlow(LedgerState())
+    val state = mutable.asStateFlow()
+    private var session: AccountSession? = null
+    private var observing: Job? = null
+    private var accountObserver: Job? = null
+    private var operation: Job? = null
+    private var expireSession: (AccountSession) -> Unit = {}
+
+    fun bind(active: AccountSession?, onExpired: (AccountSession) -> Unit = {}) {
+        expireSession = onExpired
+        if (session === active) return
+        observing?.cancel()
+        accountObserver?.cancel()
+        operation?.cancel()
+        session = active
+        mutable.value = LedgerState(signedIn = active != null, pending = state.value.pending)
+        if (active != null) {
+            accountObserver = viewModelScope.launch {
+                accounts.accounts(active.owner)
+                    .catch { mutable.update { it.copy(error = "Could not read cached accounts.") } }
+                    .collect { rows -> mutable.update { it.copy(accounts = rows) } }
+            }
+            reload()
+        }
+    }
+
+    fun showQueue(pending: Boolean) {
+        if (state.value.pending != pending) {
+            mutable.update {
+                it.copy(pending = pending, page = 1, panel = LedgerPanel.List, loaded = false, hasMore = false)
+            }
+            val running = operation
+            if (state.value.busy) {
+                viewModelScope.launch {
+                    running?.join()
+                    if (state.value.pending == pending) reload()
+                }
+            } else reload()
+        }
+    }
+
+    fun applyFilter(filter: LedgerFilter) {
+        val error = filter.validate()
+        if (error != null) {
+            mutable.update { it.copy(error = error) }
+            return
+        }
+        mutable.update { it.copy(filter = filter, page = 1) }
+        reload()
+    }
+
+    fun selectStatus(status: String) {
+        mutable.update { it.copy(status = status, page = 1) }
+        reload()
+    }
+
+    fun page(delta: Int) {
+        mutable.update { it.copy(page = (it.page + delta).coerceAtLeast(1)) }
+        reload()
+    }
+
+    fun reload() {
+        if (state.value.busy) return
+        val active = session ?: return
+        val request = state.value
+        observePage(active, request)
+        runOperation("Could not refresh. Showing any cached results.") {
+            refreshPage(active, request)
+        }
+    }
+
+    fun create(kind: LedgerKind) {
+        mutable.update {
+            it.copy(panel = LedgerPanel.Editor(PostingDraft(kind)), error = null, notice = null)
+        }
+    }
+
+    fun details(posting: Posting) {
+        mutable.update { it.copy(panel = LedgerPanel.Details(posting), error = null) }
+        runOperation("Could not load current details. Showing the cached transaction.") { active ->
+            val fresh = ledger.detail(active, posting.id)
+            mutable.update { it.copy(panel = LedgerPanel.Details(fresh)) }
+        }
+    }
+
+    fun edit(posting: Posting) {
+        val draft = PostingDraft(
+            posting.kind, posting.accountId, posting.destinationId.orEmpty(),
+            formatMinorUnits(posting.amountMinor), posting.currency, posting.date,
+            posting.category.orEmpty(), posting.description.orEmpty(), posting.notes.orEmpty(),
+            posting.method.orEmpty(),
+        )
+        mutable.update { it.copy(panel = LedgerPanel.Editor(draft, posting = posting), error = null) }
+    }
+
+    fun openCandidate(candidate: Candidate) {
+        mutable.update {
+            it.copy(panel = LedgerPanel.Editor(candidate.draft, candidate = candidate), error = null)
+        }
+    }
+
+    fun closePanel() {
+        if (!state.value.busy) mutable.update { it.copy(panel = LedgerPanel.List, error = null) }
+    }
+
+    fun save(draft: PostingDraft, confirm: Boolean = false) {
+        val editor = state.value.panel as? LedgerPanel.Editor ?: return
+        val error = draft.validate()
+        if (error != null) {
+            mutable.update { it.copy(error = error) }
+            return
+        }
+        val candidate = editor.candidate
+        mutate(if (candidate != null && !confirm) "Review saved." else "Transaction saved.") { active ->
+            when {
+                candidate != null && confirm ->
+                    ledger.decide(active, candidate.id, candidate.version, "CONFIRM", draft)
+                candidate != null -> ledger.review(active, candidate.id, candidate.version, draft)
+                editor.posting != null -> ledger.edit(active, editor.posting.id, editor.posting.version, draft)
+                else -> ledger.create(active, draft, editor.requestKey)
+            }
+        }
+    }
+
+    fun reject(candidate: Candidate) = mutate("Candidate rejected.") {
+        ledger.decide(it, candidate.id, candidate.version, "REJECT", null)
+    }
+
+    fun void(posting: Posting) = mutate("Transaction voided.") {
+        ledger.void(it, posting.id)
+    }
+
+    private fun mutate(notice: String, work: suspend (AccountSession) -> Unit) {
+        runOperation("Could not confirm the change. Refresh before retrying.") { active ->
+            work(active)
+            mutable.update { it.copy(panel = LedgerPanel.List, notice = notice) }
+            val request = state.value
+            try {
+                refreshPage(active, request)
+                accounts.refresh(active)
+            } catch (expired: SessionExpired) {
+                throw expired
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutable.update { it.copy(error = "Change saved. Refresh to see current data.") }
+            }
+        }
+    }
+
+    private suspend fun refreshPage(active: AccountSession, request: LedgerState) {
+        if (request.pending) ledger.refreshCandidates(active, request.status, request.page)
+        else ledger.refreshPostings(active, request.filter, request.page)
+        if (observing?.isActive != true) observePage(active, request)
+    }
+
+    private fun observePage(active: AccountSession, request: LedgerState) {
+        observing?.cancel()
+        mutable.update { it.copy(postings = emptyList(), candidates = emptyList(), loaded = false, hasMore = false) }
+        observing = viewModelScope.launch {
+            if (request.pending) {
+                ledger.observeCandidates(active.owner, request.status, request.page).catch { cacheError() }.collect { page ->
+                    mutable.update { it.copy(candidates = page?.items.orEmpty(), loaded = page != null, hasMore = page?.hasMore == true) }
+                }
+            } else {
+                ledger.observePostings(active.owner, request.filter, request.page).catch { cacheError() }.collect { page ->
+                    mutable.update { it.copy(postings = page?.items.orEmpty(), loaded = page != null, hasMore = page?.hasMore == true) }
+                }
+            }
+        }
+    }
+
+    private fun cacheError() {
+        mutable.update { it.copy(error = "Could not read cached records. Try refreshing.") }
+    }
+
+    private fun runOperation(fallback: String, block: suspend (AccountSession) -> Unit) {
+        val active = session ?: return
+        if (state.value.busy) return
+        mutable.update { it.copy(busy = true, error = null, notice = null) }
+        operation = viewModelScope.launch {
+            try {
+                block(active)
+            } catch (_: SessionExpired) {
+                expireSession(active)
+                bind(null, expireSession)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: LedgerFailure) {
+                mutable.update { it.copy(error = failure.message ?: fallback) }
+            } catch (_: Exception) {
+                mutable.update { it.copy(error = fallback) }
+            } finally {
+                if (session === active) mutable.update { it.copy(busy = false) }
+            }
+        }
+    }
+}

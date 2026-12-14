@@ -49,10 +49,21 @@ private val Tabs = listOf(
 )
 
 @Composable
-internal fun FinanceNavigation(accountsContent: @Composable () -> Unit) {
+internal fun FinanceNavigation(
+    ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, () -> Unit) -> Unit,
+    accountsContent: @Composable () -> Unit,
+) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
+    val onAccounts: () -> Unit = {
+        nav.navigate(Accounts) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    val onPending: () -> Unit = { nav.navigate(PendingTransactions) }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
@@ -75,11 +86,8 @@ internal fun FinanceNavigation(accountsContent: @Composable () -> Unit) {
             enterTransition = { EnterTransition.None },
             exitTransition = { ExitTransition.None },
         ) {
-            composable<Dashboard> { DashboardScreen(onPending = { nav.navigate(PendingTransactions) }) }
-            composable<Transactions> {
-                PlaceholderScreen(R.string.transactions, R.string.transactions_empty, R.string.transactions_description,
-                    action = R.string.pending_transactions, onAction = { nav.navigate(PendingTransactions) })
-            }
+            composable<Dashboard> { DashboardScreen(onPending = onPending) }
+            composable<Transactions> { ledgerContent(false, onPending, onAccounts, back) }
             composable<Accounts> { accountsContent() }
             composable<Budgets> {
                 PlaceholderScreen(R.string.budgets, R.string.budgets_empty, R.string.budgets_description)
@@ -99,10 +107,7 @@ internal fun FinanceNavigation(accountsContent: @Composable () -> Unit) {
             composable<Synchronization> {
                 PlaceholderScreen(R.string.synchronization, R.string.sync_idle, R.string.sync_description, onBack = back)
             }
-            composable<PendingTransactions> {
-                PlaceholderScreen(R.string.pending_transactions, R.string.pending_empty, R.string.pending_description,
-                    onBack = back)
-            }
+            composable<PendingTransactions> { ledgerContent(true, onPending, onAccounts, back) }
         }
     }
 }
