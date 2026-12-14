@@ -1,20 +1,24 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Direction, Transaction } from '../../models/finance';
+import { firstValueFrom, forkJoin, map } from 'rxjs';
+import { Draft, FinanceApi, LedgerRow, Page, RealAccount } from '../../core/api/finance-api';
+import { requestState } from '../../core/api/request-state';
+import { RequestStatus } from '../../shared/request-status';
+import { Category, Direction } from '../../models/finance';
 import { inr, paise, today } from '../../models/money';
 import { FinanceStore } from '../../state/finance-store';
 import { Details } from '../../shared/details';
-import { entities, openEditor } from '../../shared/editor';
+import { entities, openEditor, options } from '../../shared/editor';
 import { StateMessage } from '../../shared/state-message';
 
 /** Searchable transaction ledger with mock manual entry and import review. */
 @Component({
-  imports: [MatButtonModule, MatInputModule, MatSelectModule, StateMessage],
+  imports: [MatButtonModule, MatInputModule, MatSelectModule, StateMessage, RequestStatus],
   templateUrl: './transactions.html',
 })
 export class Transactions {
@@ -24,7 +28,11 @@ export class Transactions {
   readonly direction = signal('');
   readonly source = signal('');
   readonly status = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('status') === 'Pending' ? 'Pending' : '');
-  readonly rows = computed(() => this.store.transactions().filter(row =>
+  private readonly api = inject(FinanceApi);
+  readonly page = signal(1);
+  readonly request = requestState<Page<LedgerRow>>();
+  readonly choices = requestState<{ accounts: RealAccount[]; categories: Category[] }>();
+  readonly rows = computed<LedgerRow[]>(() => !this.store.demo ? this.request.value()?.items ?? [] : this.store.transactions().filter(row =>
     (!this.direction() || row.direction === this.direction()) &&
     (!this.source() || row.source === this.source()) &&
     (!this.status() || row.status === this.status()) &&
@@ -34,24 +42,58 @@ export class Transactions {
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
 
+  constructor() {
+    if (this.store.demo) return;
+    this.loadChoices();
+    effect(onCleanup => {
+      const page = this.page();
+      const pending = this.status() === 'Pending';
+      const q = this.query().trim();
+      const type = this.direction().toUpperCase();
+      const source = this.source().toUpperCase();
+      const include_voided = this.status() === 'All history';
+      const timer = setTimeout(() => this.request.load(pending ? this.api.pending(page) : this.api.transactions({
+        page, include_voided, ...(q ? { q } : {}), ...(type ? { type } : {}), ...(source ? { source } : {}),
+      }), true), 200);
+      onCleanup(() => clearTimeout(timer));
+    });
+  }
+
+  /** Refresh account and category choices for editing. */
+  loadChoices(): void {
+    this.choices.load(forkJoin({ accounts: this.api.accounts(), categories: this.api.categories() }));
+  }
+
+  /** Reset the page on a filter change. */
+  filter(target: 'query' | 'source' | 'direction' | 'status', value: string): void {
+    this[target].set(value);
+    this.page.set(1);
+  }
+
   /** Resolve the account's current display name. */
-  accountName(id: string): string { return this.store.data().accounts.find(row => row.id === id)?.name ?? 'Unknown account'; }
+  accountName(id: string): string { return (this.choices.value()?.accounts ?? this.store.data().accounts).find(row => row.id === id)?.name ?? '—'; }
 
   /** Resolve the category's current display name. */
-  categoryName(id: string): string { return this.store.data().categories.find(row => row.id === id)?.name ?? 'Uncategorized'; }
+  categoryName(id: string): string { return this.store.demo ? this.store.data().categories.find(row => row.id === id)?.name ?? 'Uncategorized' : id || 'Uncategorized'; }
 
   /** Show amounts, provenance and review status without modifying the ledger. */
-  details(row: Transaction): void {
+  details(row: LedgerRow): void {
+    if (!this.store.demo && row.status !== 'Pending') {
+      this.dialog.open(Details, { data: { title: row.name, load: this.api.transaction(row.id).pipe(map(item => this.liveDetails(item))) } });
+      return;
+    }
     this.dialog.open(Details, { width: '460px', data: { title: row.name, fields: [
       { label: 'Date', value: row.date }, { label: 'Account', value: this.accountName(row.accountId) },
       { label: 'Category', value: this.categoryName(row.categoryId) }, { label: 'Type', value: row.direction },
-      { label: 'Gross amount', value: inr(row.amount) }, { label: 'Personal amount', value: inr(this.store.personalAmount(row)) },
+      { label: 'Gross amount', value: inr(row.amount, row.currency) },
+      ...(this.store.demo ? [{ label: 'Personal amount', value: inr(this.store.personalAmount(row)) }] : []),
       { label: 'Source', value: row.source }, { label: 'Status', value: row.status },
     ] } });
   }
 
   /** Open manual creation, edit, or explicit import review. */
-  edit(row?: Transaction, review = false): void {
+  edit(row?: LedgerRow, review = false): void {
+    if (!this.store.demo) { this.editLive(row, row?.direction === 'Transfer'); return; }
     const split = row ? this.store.splitFor(row.id) : undefined;
     openEditor(this.dialog, this.snack, {
       action: review ? 'Post transaction' : undefined,
@@ -83,5 +125,88 @@ export class Transactions {
         });
       },
     });
+  }
+
+  /** Open a two-account transfer editor. */
+  transfer(): void { this.editLive(undefined, true); }
+
+  /** Confirm voiding; the server reverses the account effects. */
+  voidRow(row: LedgerRow): void {
+    openEditor(this.dialog, this.snack, {
+      title: 'Void ' + row.name, action: 'Void transaction', fields: [],
+      message: 'This reverses the balance changes and keeps the entry in your history.',
+      save: async () => { await firstValueFrom(this.api.void(row.id)); this.request.retry(); },
+    });
+  }
+
+  private liveDetails(row: LedgerRow) {
+    return [
+      { label: 'Date', value: row.date }, { label: 'Account', value: this.accountName(row.accountId) },
+      ...(row.draft?.to_account_id ? [{ label: 'Destination', value: this.accountName(row.draft.to_account_id) }] : []),
+      { label: 'Amount', value: inr(row.amount, row.currency) }, { label: 'Type', value: row.direction },
+      { label: 'Category', value: this.categoryName(row.categoryId) },
+      { label: 'Sources', value: row.sources?.join(', ') || row.source }, { label: 'Status', value: row.status },
+      { label: 'Revision', value: String(row.version ?? 1) },
+    ];
+  }
+
+  private editLive(row: LedgerRow | undefined, transfer: boolean): void {
+    const context = this.choices.value();
+    if (!context) return;
+    const review = row?.status === 'Pending';
+    const key = crypto.randomUUID();
+    const accounts = context.accounts.filter(account => !account.archived && (!review || account.currency === row.currency));
+    const categories = context.categories.map(category => ({ value: category.id, label: category.name + ' · ' + category.direction }));
+    const assigned = context.categories.find(category => category.name === row?.categoryId && category.direction === row.direction);
+    const legacy = !!row?.categoryId && !assigned;
+    if (legacy) categories.unshift({ value: 'historical', label: row.categoryId + ' · Historical' });
+    openEditor(this.dialog, this.snack, {
+      title: review ? 'Review and post transaction' : row ? 'Edit transaction' : transfer ? 'Transfer funds' : 'Add transaction',
+      action: review ? 'Post transaction' : transfer && !row ? 'Transfer funds' : undefined,
+      fields: [
+        { key: 'name', label: 'Description', value: row?.draft?.description ?? row?.name, optional: true },
+        { key: 'date', label: 'Date (UTC)', type: 'date', value: row?.date ?? new Date().toISOString().slice(0, 10) },
+        { key: 'amount', label: 'Amount', value: row ? String(row.amount / 100) : '', type: 'text' },
+        { key: 'account', label: 'Account', options: entities(accounts), value: row?.accountId },
+        ...(transfer ? [{ key: 'to', label: 'Destination account', options: entities(accounts), value: row?.draft?.to_account_id ?? '' }] : [
+          { key: 'direction', label: 'Type', options: options(['Income', 'Expense']), value: row?.direction ?? 'Expense' },
+          { key: 'category', label: 'Category', options: [{ value: '', label: 'Uncategorized' }, ...categories],
+            value: assigned?.id ?? (legacy ? 'historical' : ''), optional: true },
+        ]),
+      ],
+      save: async values => {
+        const draft = this.buildDraft(values, accounts, context.categories, row, transfer);
+        if (review) await firstValueFrom(this.api.confirm(row.id, row.version!, draft));
+        else if (row) await firstValueFrom(this.api.edit(row.id, row.version!, draft));
+        else await firstValueFrom(this.api.post(draft, key));
+        this.request.retry();
+      },
+    });
+  }
+
+  private buildDraft(
+    values: Record<string, string>, accounts: RealAccount[], categories: Category[],
+    row: LedgerRow | undefined, transfer: boolean,
+  ): Draft {
+    const account = accounts.find(item => item.id === values['account']);
+    const destination = accounts.find(item => item.id === values['to']);
+    const chosen = categories.find(item => item.id === values['category']);
+    const amount = values['amount'] ?? '';
+    if (!account || !(paise(amount) > 0)) throw new Error('Select an account and enter a positive amount with up to two decimals.');
+    if (transfer && (!destination || destination.id === account.id || destination.currency !== account.currency)) {
+      throw new Error('Choose two different accounts in the same currency.');
+    }
+    const direction = values['direction'];
+    if ((chosen && chosen.direction !== direction) || (values['category'] === 'historical' && row?.direction !== direction)) {
+      throw new Error('Choose a category that matches the transaction type.');
+    }
+    const date = values['date'];
+    return {
+      account_id: account.id, to_account_id: transfer ? destination!.id : null, currency: account.currency,
+      transaction_type: transfer ? 'TRANSFER' : direction === 'Income' ? 'INCOME' : 'EXPENSE',
+      amount, transaction_date: date === row?.date && row?.occurredAt ? row.occurredAt : date + 'T00:00:00Z',
+      category: transfer ? null : values['category'] === 'historical' ? row?.categoryId ?? null : chosen?.name ?? null,
+      description: values['name'] || null, notes: row?.draft?.notes, payment_method: row?.draft?.payment_method,
+    };
   }
 }

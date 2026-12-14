@@ -8,7 +8,7 @@ Add one row per completed phase. Link its summary and retain earlier entries.
 | 02 | Authentication, Authorization, User Profiles and Gmail Connections | Phases 2A and 2B published. Phase 2C verified locally with mocked providers and awaiting Git approval. | [Phase 2A](phase-02/SUMMARY.md) · [Phase 2B](phase-02/2b/SUMMARY.md) · [Phase 2C](phase-02/2c/SUMMARY.md) |
 | 03 | Android Foundation, UI Navigation, and APK Verification | 3A and 3B published on `develop`; 3C APK build verified, device verification outstanding | [Phase 3A](phase-03/SUMMARY.md) · [Phase 3B](phase-03/3b/SUMMARY.md) · [Phase 3C](phase-03/3c/SUMMARY.md) |
 | 04 | Account and Transaction Management | Phase 4A published on `develop`; Phase 4B implemented, awaiting Git approval | [Phase 4A](phase-04/SUMMARY.md) · [Phase 4B](phase-04/4b/SUMMARY.md) |
-| 05 | Angular Application Setup and UI Development | Phase 5A mock frontend; Git approval pending | [Phase 5A](phase-05/SUMMARY.md) |
+| 05 | Angular Application Setup and UI Development | Phase 5A published; Phase 5B verified locally | [Phase 5A](phase-05/SUMMARY.md) · [Phase 5B](phase-05/5b/SUMMARY.md) |
 
 ## Evidence map
 

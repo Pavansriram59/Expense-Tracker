@@ -8,8 +8,12 @@ type Collection = 'accounts' | 'categories' | 'transactions' | 'budgets' | 'spli
 /** Demo ledger state and shared read models. */
 @Injectable({ providedIn: 'root' })
 export class FinanceStore {
-  private readonly repository = inject(FINANCE_REPOSITORY);
-  private readonly state = signal(this.repository.read());
+  private readonly repository = inject(FINANCE_REPOSITORY, { optional: true });
+  readonly demo = this.repository !== null;
+  private readonly state = signal<FinanceData>(this.repository?.read() ?? {
+    user: { name: '', email: '' }, accounts: [], categories: [], transactions: [], budgets: [],
+    friends: [], splits: [], settlements: [], gmail: { status: 'Not connected' },
+  });
   readonly data = this.state.asReadonly();
   readonly transactions = computed(() => [...this.data().transactions].sort((a, b) => b.date.localeCompare(a.date)));
   readonly posted = computed(() => this.transactions().filter(row => row.status === 'Posted'));
@@ -79,7 +83,7 @@ export class FinanceStore {
 
   private update(changes: Partial<FinanceData>): void {
     const next = { ...this.data(), ...changes };
-    this.repository.write(next);
+    this.repository?.write(next);
     this.state.set(next);
   }
 }

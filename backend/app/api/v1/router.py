@@ -7,6 +7,7 @@ from app.modules.ingestion.router import router as ingestion_router
 from app.modules.accounts import router as accounts_router
 from app.modules.analytics import router as analytics_router
 from app.modules.auth import router as auth_router
+from app.modules.auth.browser import router as browser_auth_router
 from app.modules.budgets import router as budgets_router
 from app.modules.categories import router as categories_router
 from app.modules.settlements import router as settlements_router
@@ -18,6 +19,7 @@ from app.modules.users import router as users_router
 api_v1_router = APIRouter()
 
 api_v1_router.include_router(auth_router, prefix="/auth", tags=["auth"])
+api_v1_router.include_router(browser_auth_router, prefix="/auth", tags=["auth"])
 api_v1_router.include_router(users_router, prefix="/users", tags=["users"])
 api_v1_router.include_router(accounts_router, prefix="/accounts", tags=["accounts"])
 api_v1_router.include_router(transactions_router, prefix="/transactions", tags=["transactions"])

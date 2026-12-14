@@ -7,7 +7,7 @@ export interface Account { id: string; name: string; kind: AccountKind; opening:
 export interface Category { id: string; name: string; direction: Direction; builtIn: boolean }
 export interface Transaction {
   id: string; name: string; amount: number; accountId: string; categoryId: string;
-  direction: Direction; date: string; source: Source; status: 'Posted' | 'Pending';
+  direction: Direction | 'Transfer'; date: string; source: Source; status: 'Posted' | 'Pending' | 'Voided';
 }
 export interface Budget { id: string; categoryId: string; month: string; limit: number }
 export interface Friend { id: string; name: string }

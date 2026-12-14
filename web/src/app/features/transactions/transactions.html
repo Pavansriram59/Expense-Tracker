@@ -1,36 +1,58 @@
 <div class="page-head">
   <div><h1>Transactions</h1><p>Browse income, expenses and imported activity.</p></div>
-  <button mat-flat-button (click)="edit()">Add transaction</button>
+  <div class="flex flex-wrap gap-2">
+    @if (!store.demo) { <button mat-stroked-button (click)="transfer()" [disabled]="!choices.value()?.accounts?.length">Transfer funds</button> }
+    <button mat-flat-button (click)="edit()" [disabled]="!store.demo && !choices.value()?.accounts?.length">Add transaction</button>
+  </div>
 </div>
+<app-request-status [loading]="choices.loading()" [error]="choices.error()" (retry)="loadChoices()" />
 <section class="panel" aria-label="Transaction history">
   <div class="toolbar">
-    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Search transactions</mat-label><input matInput #search [value]="query()" (input)="query.set(search.value)"></mat-form-field>
-    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Type</mat-label><mat-select [value]="direction()" (selectionChange)="direction.set($event.value)">
+    @if (store.demo || status() !== 'Pending') {
+    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Search transactions</mat-label><input matInput #search [value]="query()" maxlength="200" (input)="filter('query', search.value)"></mat-form-field>
+    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Type</mat-label><mat-select [value]="direction()" (selectionChange)="filter('direction', $event.value)">
       <mat-option value="">All types</mat-option><mat-option value="Income">Income</mat-option><mat-option value="Expense">Expense</mat-option>
+      @if (!store.demo) { <mat-option value="Transfer">Transfer</mat-option> }
     </mat-select></mat-form-field>
-    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Source</mat-label><mat-select [value]="source()" (selectionChange)="source.set($event.value)">
+    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Source</mat-label><mat-select [value]="source()" (selectionChange)="filter('source', $event.value)">
       <mat-option value="">All sources</mat-option><mat-option value="Manual">Manual</mat-option><mat-option value="SMS">SMS</mat-option><mat-option value="Gmail">Gmail</mat-option>
     </mat-select></mat-form-field>
-    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Status</mat-label><mat-select [value]="status()" (selectionChange)="status.set($event.value)">
-      <mat-option value="">All statuses</mat-option><mat-option value="Posted">Posted</mat-option><mat-option value="Pending">Pending</mat-option>
+    }
+    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Status</mat-label><mat-select [value]="status()" (selectionChange)="filter('status', $event.value)">
+      <mat-option value="">{{ store.demo ? 'All statuses' : 'Posted' }}</mat-option>
+      @if (store.demo) { <mat-option value="Posted">Posted</mat-option> }
+      @else { <mat-option value="All history">Include voided</mat-option> }
+      <mat-option value="Pending">Pending</mat-option>
     </mat-select></mat-form-field>
   </div>
+  <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
   @if (rows().length) {
     <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable transaction table">
       <table class="ledger"><thead><tr><th>Description</th><th>Date</th><th>Account</th><th>Source</th><th>Status</th><th class="amount">Amount</th><th>Actions</th></tr></thead>
         <tbody>@for (row of rows(); track row.id) {
           <tr><td>{{ row.name }}<br><small>{{ categoryName(row.categoryId) }}</small></td><td>{{ row.date }}</td>
-            <td>{{ accountName(row.accountId) }}</td><td><span class="badge">{{ row.source }}</span></td>
+            <td>{{ accountName(row.accountId) }} @if (row.draft?.to_account_id; as destination) { → {{ accountName(destination) }} }</td>
+            <td>@for (source of row.sources?.length ? row.sources : [row.source]; track source) { <span class="badge">{{ source }}</span> }</td>
             <td><span class="badge" [class.pending]="row.status === 'Pending'">{{ row.status }}</span></td>
-            <td class="amount" [class.income]="row.direction === 'Income'">{{ row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount) }}</td>
+            <td class="amount" [class.income]="row.direction === 'Income'">{{ row.direction === 'Transfer' ? '⇄ ' : row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount, row.currency) }}</td>
             <td><div class="flex">
               <button mat-button (click)="details(row)" [attr.aria-label]="'Details for ' + row.name">Details</button>
-              @if (row.status === 'Pending') { <button mat-button (click)="edit(row, true)" [attr.aria-label]="'Review ' + row.name">Review</button> }
-              @else { <button mat-button (click)="edit(row)" [attr.aria-label]="'Edit ' + row.name">Edit</button> }
+              @if (row.status === 'Pending') { <button mat-button (click)="edit(row, true)" [disabled]="!store.demo && !choices.value()" [attr.aria-label]="'Review ' + row.name">Review</button> }
+              @else if (row.status === 'Posted') {
+                <button mat-button (click)="edit(row)" [disabled]="!store.demo && !choices.value()" [attr.aria-label]="'Edit ' + row.name">Edit</button>
+                @if (!store.demo) { <button mat-button (click)="voidRow(row)" [attr.aria-label]="'Void ' + row.name">Void</button> }
+              }
             </div></td>
           </tr>
         }</tbody>
       </table>
     </div>
-  } @else { <app-state-message title="No matching transactions" message="Try a different search or change the filters." /> }
+  } @else if (store.demo || request.value()) { <app-state-message title="No matching transactions" message="Try a different search or change the filters." /> }
+  @if (request.value(); as result) {
+    <div class="flex items-center justify-between section-gap">
+      <button mat-button [disabled]="page() === 1 || request.loading()" (click)="page.set(page() - 1)">Previous</button>
+      <span>Page {{ result.page }}</span>
+      <button mat-button [disabled]="!result.has_more || request.loading()" (click)="page.set(page() + 1)">Next</button>
+    </div>
+  }
 </section>

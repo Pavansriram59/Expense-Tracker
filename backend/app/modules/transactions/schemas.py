@@ -100,6 +100,7 @@ class TransactionFilters(BaseModel):
     account_id: UUID | None = None
     category: Category | None = None
     type: Kind | None = None
+    source: SourceKind | None = None
     date_from: AwareDatetime | None = None
     date_to: AwareDatetime | None = None
     min_amount: Money | None = None

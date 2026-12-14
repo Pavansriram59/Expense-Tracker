@@ -1,24 +1,30 @@
 <div class="page-head">
   <div><h1>Financial overview</h1><p>Your balances, spending and cash flow at a glance.</p></div>
-  <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
+  @if (store.demo) { <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
     <mat-label>Statement month</mat-label>
     <mat-select [value]="month()" (selectionChange)="month.set($event.value)">
       @for (item of months(); track item) { <mat-option [value]="item">{{ monthLabel(item) }}</mat-option> }
     </mat-select>
-  </mat-form-field>
+  </mat-form-field> } @else {
+    <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Statement month (UTC)</mat-label><input matInput type="month" min="1900-01" max="9998-12" #statement [value]="month()" (change)="selectMonth(statement.value)">
+    </mat-form-field>
+  }
 </div>
+<app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
+@if (store.demo || request.value()) {
 
 <div class="cards">
-  <section class="panel stat stat-main"><span class="stat-label">Total balance</span><strong>{{ inr(balance()) }}</strong><small class="muted">Across {{ store.data().accounts.length }} accounts</small></section>
-  <section class="panel stat"><span class="stat-label">Monthly income</span><strong>{{ inr(totals().income) }}</strong><small>Posted income</small></section>
-  <section class="panel stat"><span class="stat-label">Monthly expenses</span><strong>{{ inr(totals().expense) }}</strong><small>Personal share of posted spending</small></section>
-  <section class="panel stat"><span class="stat-label">Net savings</span><strong>{{ inr(totals().income - totals().expense) }}</strong><small>Income less personal spending</small></section>
+  <section class="panel stat stat-main"><span class="stat-label">Total balance</span><strong>{{ money(balance()) }}</strong><small class="muted">{{ store.demo ? 'Across ' + store.data().accounts.length + ' accounts' : currency() + ' accounts' }}</small></section>
+  <section class="panel stat"><span class="stat-label">Monthly income</span><strong>{{ money(totals().income) }}</strong><small>Posted income</small></section>
+  <section class="panel stat"><span class="stat-label">Monthly expenses</span><strong>{{ money(totals().expense) }}</strong><small>{{ store.demo ? 'Personal share of posted spending' : 'Confirmed expenses only' }}</small></section>
+  <section class="panel stat"><span class="stat-label">Net savings</span><strong>{{ money(totals().savings) }}</strong><small>Income less expenses</small></section>
 </div>
 
 <div class="two-columns chart-grid section-gap">
   <section class="panel" aria-labelledby="cash-flow">
     <h2 id="cash-flow">Income vs. expenses</h2>
-    <p class="panel-sub">Monthly cash flow · INR</p>
+    <p class="panel-sub">Monthly cash flow · {{ currency() }}</p>
     @defer (on immediate) {
       <app-chart [options]="cashFlow()" />
     } @placeholder {
@@ -29,7 +35,7 @@
       <div class="table-scroll">
         <table class="ledger"><thead><tr><th>Month</th><th class="amount">Income</th><th class="amount">Expenses</th></tr></thead>
           <tbody>@for (row of trend(); track row.label) {
-            <tr><td>{{ row.label }}</td><td class="amount">{{ inr(row.income) }}</td><td class="amount">{{ inr(row.expense) }}</td></tr>
+            <tr><td>{{ row.label }}</td><td class="amount">{{ money(row.income) }}</td><td class="amount">{{ money(row.expense) }}</td></tr>
           }</tbody>
         </table>
       </div>
@@ -37,7 +43,7 @@
   </section>
   <section class="panel" aria-labelledby="spending">
     <h2 id="spending">Spending by category</h2>
-    <p class="panel-sub">{{ monthLabel(month()) }} · Personal share</p>
+    <p class="panel-sub">{{ monthLabel(month()) }} · {{ store.demo ? 'Personal share' : 'Confirmed expenses' }}</p>
     @if (categories().length) {
       @defer (on immediate) {
         <app-chart [options]="spending()" />
@@ -45,7 +51,7 @@
         <app-state-message kind="loading" title="Loading category chart" />
       }
       <div class="legend">
-        @for (row of categories(); track row.name) { <span>{{ row.name }} {{ inr(row.value) }}</span> }
+        @for (row of categories(); track row.name) { <span>{{ row.name }} {{ money(row.exact) }}</span> }
       </div>
     } @else { <app-state-message title="No posted expenses for this month" /> }
   </section>
@@ -55,17 +61,19 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div><h2 id="recent">Recent transactions</h2><p class="panel-sub">Latest activity across your accounts</p></div>
     <div class="flex flex-wrap items-center gap-2">
-      <a class="badge pending" routerLink="/transactions" [queryParams]="{status: 'Pending'}">{{ store.pendingCount() }} pending</a>
+      <a class="badge pending" routerLink="/transactions" [queryParams]="{status: 'Pending'}">{{ pending() }} pending</a>
       <a mat-button routerLink="/transactions">View all</a>
     </div>
   </div>
-  <div class="table-scroll">
+  @if (!recent().length) { <app-state-message title="No recent transactions" /> }
+  @else { <div class="table-scroll">
     <table class="ledger"><thead><tr><th>Transaction</th><th>Date</th><th>Source</th><th class="amount">Amount</th></tr></thead>
       <tbody>@for (row of recent(); track row.id) {
         <tr><td>{{ row.name }} @if (row.status === 'Pending') { <span class="badge pending">Pending</span> }</td>
           <td>{{ row.date }}</td><td><span class="badge">{{ row.source }}</span></td>
-          <td class="amount" [class.income]="row.direction === 'Income'">{{ row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount) }}</td></tr>
+          <td class="amount" [class.income]="row.direction === 'Income'">{{ row.direction === 'Transfer' ? '⇄ ' : row.direction === 'Income' ? '+' : '−' }}{{ money(row.amount, row.currency) }}</td></tr>
       }</tbody>
     </table>
-  </div>
+  </div> }
 </section>
+}

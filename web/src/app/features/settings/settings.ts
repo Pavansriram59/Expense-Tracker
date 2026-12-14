@@ -3,7 +3,8 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { MatButtonModule } from '@angular/material/button';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
-import { environment } from '../../../environments/environment';
+import { BrowserSession } from '../../core/api/session';
+import { apiError } from '../../core/api/request-state';
 import { Preferences } from '../../core/preferences';
 import { FinanceStore } from '../../state/finance-store';
 import { StateMessage } from '../../shared/state-message';
@@ -19,9 +20,10 @@ import { StateMessage } from '../../shared/state-message';
         <form [formGroup]="form" (ngSubmit)="save()" (input)="saved.set(false)" class="grid mt-4">
           <mat-form-field appearance="outline"><mat-label>Full name</mat-label><input matInput formControlName="name" required><mat-error>Enter a name.</mat-error></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Email</mat-label><input matInput formControlName="email" type="email" required><mat-error>Enter a valid email.</mat-error></mat-form-field>
-          <div><button mat-flat-button type="submit">Save profile</button></div>
+          <div><button mat-flat-button type="submit" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save profile' }}</button></div>
         </form>
-        @if (saved()) { <app-state-message kind="success" title="Demo profile updated" /> }
+        @if (saved()) { <app-state-message kind="success" [title]="store.demo ? 'Demo profile updated' : 'Profile updated'" /> }
+        @if (error()) { <app-state-message kind="error" [title]="error()" /> }
       </section>
       <section class="panel">
         <h2>Appearance</h2><p class="panel-sub">Choose the color theme for this browser.</p>
@@ -30,7 +32,7 @@ import { StateMessage } from '../../shared/state-message';
         </mat-radio-group>
       </section>
       <section class="panel">
-        <h2>Connected accounts</h2><p class="panel-sub">Bank connections are unavailable in {{ dataMode }} mode.</p>
+        <h2>Connected accounts</h2><p class="panel-sub">Bank connections are not available.</p>
       </section>
       <section class="panel">
         <div class="flex flex-wrap items-center justify-between gap-2"><h2>Gmail</h2><span class="badge">{{ store.data().gmail.status }}</span></div>
@@ -43,17 +45,26 @@ export class Settings {
   readonly store = inject(FinanceStore);
   readonly preferences = inject(Preferences);
   readonly saved = signal(false);
-  readonly dataMode = environment.dataMode;
+  private readonly session = inject(BrowserSession);
+  readonly saving = signal(false);
+  readonly error = signal('');
   readonly form = new FormGroup({
-    name: new FormControl(this.store.data().user.name, { nonNullable: true, validators: [Validators.required, Validators.pattern(/.*\S.*/)] }),
-    email: new FormControl(this.store.data().user.email, { nonNullable: true, validators: [Validators.required, Validators.email] }),
+    name: new FormControl(this.session.profile()?.full_name ?? this.store.data().user.name, { nonNullable: true, validators: [Validators.required, Validators.pattern(/.*\S.*/)] }),
+    email: new FormControl({ value: this.session.profile()?.email ?? this.store.data().user.email, disabled: !this.store.demo }, { nonNullable: true, validators: [Validators.required, Validators.email] }),
   });
 
   /** Persist the profile to this demo session only. */
-  save(): void {
+  async save(): Promise<void> {
+    if (this.saving()) return;
+    this.error.set('');
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     const { name, email } = this.form.getRawValue();
-    this.store.profile({ name: name.trim(), email });
-    this.saved.set(true);
+    this.saving.set(true);
+    try {
+      if (this.store.demo) this.store.profile({ name: name.trim(), email });
+      else await this.session.updateName(name.trim());
+      this.saved.set(true);
+    } catch (error) { this.error.set(apiError(error)); }
+    finally { this.saving.set(false); }
   }
 }

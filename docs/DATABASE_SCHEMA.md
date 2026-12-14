@@ -436,3 +436,7 @@ Revision `0006_email_connections` adds two tables. Disconnect grants before a pr
 | --- | --- |
 | `connected_email_accounts` | UUID, owning application user, provider, Google subject digest, connection status, encrypted access and refresh credentials, and UTC expirations. Unique on owner/provider and on provider/subject digest. Successful disconnect clears the credentials and subject digest. |
 | `email_oauth_flows` | UUID, owning user, application session, provider, client platform, state digest, completion digest, encrypted authorization code, and UTC expiration. At most one flow per owner and provider. A valid callback clears the unique state digest. Completion deletes the flow. |
+
+### Phase 5B custom category catalog
+
+The additive `categories` table stores owner-scoped UUIDs, names, case-folded name keys, direction and timestamps. A unique constraint on owner, direction and normalized key prevents duplicate custom names. Default categories are a read-only application catalog. The existing ledger's nullable category label remains an historical snapshot rather than being rewritten or made a foreign key.

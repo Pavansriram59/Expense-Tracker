@@ -5,6 +5,9 @@ import { filter } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
 import { FinanceStore } from '../state/finance-store';
+import { BrowserSession } from './api/session';
+import { apiError } from './api/request-state';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Preferences } from './preferences';
 
 const navigation = [
@@ -24,6 +27,10 @@ const navigation = [
 })
 export class Shell {
   readonly store = inject(FinanceStore);
+  private readonly session = inject(BrowserSession);
+  private readonly snack = inject(MatSnackBar);
+  readonly userName = () => this.store.demo ? this.store.data().user.name : this.session.profile()?.full_name ?? '';
+  readonly signingOut = signal(false);
   readonly preferences = inject(Preferences);
   readonly links = navigation;
   readonly menuOpen = signal(false);
@@ -38,7 +45,15 @@ export class Shell {
   }
 
   /** End the local demo session. */
-  signOut(): void {
+  async signOut(): Promise<void> {
+    if (!this.store.demo) {
+      if (this.signingOut()) return;
+      this.signingOut.set(true);
+      try { await this.session.logout(); }
+      catch (error) { this.snack.open(apiError(error), 'Dismiss'); }
+      finally { this.signingOut.set(false); }
+      return;
+    }
     this.preferences.signedIn.set(false);
     void this.router.navigateByUrl('/login');
   }

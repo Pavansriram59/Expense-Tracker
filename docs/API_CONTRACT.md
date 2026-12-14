@@ -263,6 +263,8 @@ Atomically transfer funds between two accounts. Creates a single `TRANSFER` tran
 
 ## 4. Category Endpoints
 
+The example below is an earlier proposal, not the implemented schema. See [Phase 5B](#11-phase-5b-angular-integration) for the live contract.
+
 ### `GET /categories` 🔒
 Fetch all system-default and user-custom categories.
 
@@ -520,6 +522,8 @@ List all active savings goals and current progression.
 
 ## 8. Analytics & Dashboard Endpoints
 
+The example below is an earlier proposal, not the implemented schema. See [Phase 5B](#11-phase-5b-angular-integration) for the live contract.
+
 ### `GET /analytics/dashboard` 🔒
 Consolidated payload powering the primary app dashboard.
 
@@ -666,3 +670,26 @@ Use the existing error envelope. Planned codes include `PROVIDER_REAUTH_REQUIRED
 ### Phase 01 candidate submission
 
 Authenticated clients can stage a manual draft with `POST /api/v1/transaction-candidates/manual`. Send `delivery_id` (a stable client-generated ID) and `facts` containing amount as a decimal string, currency, debit/credit direction, timezone-aware timestamp, and optional account reference, merchant and external reference. The API returns 200 with `candidate_id` and `status: "pending_review"`. Identical retries return the same ID. Reusing an ID for different facts returns 409. Only structured data is accepted. Other source adapters are internal Phase 01 contracts.
+
+## 11. Phase 5B Angular integration
+
+Use a same-origin HTTPS reverse proxy for `/api/v1` (Angular's dev server proxies it to loopback FastAPI). Existing bearer endpoints remain unchanged for native clients. The web-only endpoints are:
+
+| Method and path | Contract |
+| --- | --- |
+| POST /auth/browser/login | Existing login payload and rate limit; returns `{access_token, token_type, expires_in}`, no refresh token in JSON. Sets a host-only Secure, HttpOnly, SameSite=Strict session refresh cookie. |
+| POST /auth/browser/refresh | No body; rotates the cookie with existing token family rules and returns the same access response. Invalid or expired refresh returns 401. |
+| POST /auth/browser/logout | Bearer access required; revokes the authenticated session and clears the cookie; returns 204. |
+
+Browser session endpoints require a same-host Origin and `X-Canopy-Session: 1`. Only loopback origins may use HTTP in development; preserve the original Host at the reverse proxy. Auth responses are not cacheable. Angular holds the access token in memory and restores from the cookie on a new load, serializing rotations in the tab and across tabs using Web Locks. Production hosting must not cache authenticated responses.
+
+| Method and path | Contract |
+| --- | --- |
+| GET /categories | Bearer; returns immutable defaults plus the caller's custom categories as `{id, name, direction, built_in}[]`. Direction: INCOME or EXPENSE. |
+| POST /categories | Bearer; body `{name,direction}`; 201 with created category. Names are trimmed, 1–80 characters, unique per direction for an owner including defaults (case-insensitive). Duplicate → 409. |
+| PATCH /categories/{id} | Bearer; body `{name}`; renames an owned custom category. Default edits → 409; foreign/unknown ID → 404. |
+| GET /analytics/dashboard?month=YYYY-MM | Bearer; defaults to current UTC month. Aggregates in the profile base currency only. Returns `month, currency, total_balance, income, expenses, savings, categories [{name,amount}], trend [{month,income,expenses}], recent_transactions [TransactionView], pending_count`. Money is fixed-point strings. |
+
+Transaction history also supports the optional `source=MANUAL|SMS|GMAIL` filter against linked provenance. The pending review page reads its own paginated candidate list.
+
+Dashboard includes archived accounts in total balance because archiving does not zero their balances; it excludes other currencies (no implicit exchange). Monthly totals and expense breakdown are confirmed non-transfer ledger entries in the selected UTC month; trend contains six consecutive UTC calendar months ending in that month. Recent activity includes up to five confirmed entries (including transfers) in the base currency; pending count is owner-wide and separate from all totals. The category assignment field remains the existing ledger label string for backwards compatibility. Renaming a category only changes future choices; it does not rewrite prior postings or audits. Currency conversion, password reset, budget integration and split settlement integration are outside this phase.

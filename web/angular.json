@@ -1,70 +1,84 @@
 {
-  "version": 1,
-  "cli": {
-    "analytics": false
-  },
-  "projects": {
-    "finance": {
-      "projectType": "application",
-      "root": "",
-      "sourceRoot": "src",
-      "architect": {
-        "build": {
-          "builder": "@angular/build:application",
-          "options": {
-            "browser": "src/main.ts",
-            "index": "src/index.html",
-            "tsConfig": "tsconfig.app.json",
-            "polyfills": [
-              "zone.js"
-            ],
-            "styles": [
-              "src/styles.scss"
-            ]
-          },
-          "configurations": {
-            "production": {
-              "outputHashing": "all",
-              "fileReplacements": [
-                {
-                  "replace": "src/environments/environment.ts",
-                  "with": "src/environments/environment.production.ts"
-                }
-              ]
+    "version":  1,
+    "cli":  {
+                "analytics":  false
             },
-            "development": {
-              "optimization": false,
-              "sourceMap": true
-            }
-          },
-          "defaultConfiguration": "production"
-        },
-        "serve": {
-          "builder": "@angular/build:dev-server",
-          "configurations": {
-            "development": {
-              "buildTarget": "finance:build:development"
-            },
-            "production": {
-              "buildTarget": "finance:build:production"
-            }
-          },
-          "defaultConfiguration": "development"
-        },
-        "test": {
-          "builder": "@angular/build:karma",
-          "options": {
-            "tsConfig": "tsconfig.spec.json",
-            "polyfills": [
-              "zone.js",
-              "zone.js/testing"
-            ],
-            "styles": [
-              "src/styles.scss"
-            ]
-          }
-        }
-      }
-    }
-  }
+    "projects":  {
+                     "finance":  {
+                                     "projectType":  "application",
+                                     "root":  "",
+                                     "sourceRoot":  "src",
+                                     "architect":  {
+                                                       "build":  {
+                                                                     "builder":  "@angular/build:application",
+                                                                     "options":  {
+                                                                                     "browser":  "src/main.ts",
+                                                                                     "index":  "src/index.html",
+                                                                                     "tsConfig":  "tsconfig.app.json",
+                                                                                     "polyfills":  [
+                                                                                                       "zone.js"
+                                                                                                   ],
+                                                                                     "styles":  [
+                                                                                                    "src/styles.scss"
+                                                                                                ]
+                                                                                 },
+                                                                     "configurations":  {
+                                                                                            "production":  {
+                                                                                                               "outputHashing":  "all",
+                                                                                                               "fileReplacements":  [
+                                                                                                                                        {
+                                                                                                                                            "replace":  "src/environments/environment.ts",
+                                                                                                                                            "with":  "src/environments/environment.production.ts"
+                                                                                                                                        }
+                                                                                                                                    ]
+                                                                                                           },
+                                                                                            "development":  {
+                                                                                                                "optimization":  false,
+                                                                                                                "sourceMap":  true
+                                                                                                            },
+                                                                                            "demo":  {
+                                                                                                         "optimization":  false,
+                                                                                                         "sourceMap":  true,
+                                                                                                         "fileReplacements":  [
+                                                                                                                                  {
+                                                                                                                                      "with":  "src/environments/environment.demo.ts",
+                                                                                                                                      "replace":  "src/environments/environment.ts"
+                                                                                                                                  }
+                                                                                                                              ]
+                                                                                                     }
+                                                                                        },
+                                                                     "defaultConfiguration":  "production"
+                                                                 },
+                                                       "serve":  {
+                                                                     "builder":  "@angular/build:dev-server",
+                                                                     "configurations":  {
+                                                                                            "development":  {
+                                                                                                                "buildTarget":  "finance:build:development",
+                                                                                                                "proxyConfig":  "proxy.conf.json"
+                                                                                                            },
+                                                                                            "production":  {
+                                                                                                               "buildTarget":  "finance:build:production"
+                                                                                                           },
+                                                                                            "demo":  {
+                                                                                                         "buildTarget":  "finance:build:demo"
+                                                                                                     }
+                                                                                        },
+                                                                     "defaultConfiguration":  "development"
+                                                                 },
+                                                       "test":  {
+                                                                    "builder":  "@angular/build:karma",
+                                                                    "options":  {
+                                                                                    "tsConfig":  "tsconfig.spec.json",
+                                                                                    "polyfills":  [
+                                                                                                      "zone.js",
+                                                                                                      "zone.js/testing"
+                                                                                                  ],
+                                                                                    "styles":  [
+                                                                                                   "src/styles.scss"
+                                                                                               ]
+                                                                                }
+                                                                }
+                                                   }
+                                 }
+                 }
 }

@@ -1,1 +1,1 @@
-export const environment = { production: true, dataMode: 'mock' } as const;
+export const environment = { production: true, dataMode: 'api' as 'api' | 'mock', apiRoot: '/api/v1' } as const;

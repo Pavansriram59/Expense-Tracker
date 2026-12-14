@@ -1,0 +1,145 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { map } from 'rxjs';
+import { Account, AccountKind, Category, Direction, Source, Transaction } from '../../models/finance';
+import { paise } from '../../models/money';
+import { apiRoot } from './config';
+
+type Kind = 'INCOME' | 'EXPENSE' | 'TRANSFER';
+type WireSource = 'MANUAL' | 'SMS' | 'GMAIL';
+const accountTypes = { Bank: 'BANK', Cash: 'CASH', Card: 'CREDIT_CARD', Wallet: 'UPI_WALLET' } as const;
+type WireAccountKind = typeof accountTypes[AccountKind];
+const displayKinds = { BANK: 'Bank', CASH: 'Cash', CREDIT_CARD: 'Card', UPI_WALLET: 'Wallet' } as const;
+const displaySources: Record<WireSource, Source> = { MANUAL: 'Manual', SMS: 'SMS', GMAIL: 'Gmail' };
+
+interface WireAccount {
+  id: string; name: string; account_type: WireAccountKind; currency: string;
+  opening_balance: string; current_balance: string; account_number_suffix: string | null; archived_at: string | null;
+}
+interface WireCategory { id: string; name: string; direction: 'INCOME' | 'EXPENSE'; built_in: boolean }
+export interface Draft {
+  transaction_type: Kind; account_id: string; to_account_id: string | null; amount: string;
+  currency: string; transaction_date: string; category: string | null; description: string | null;
+  notes?: string | null; payment_method?: string | null;
+}
+export interface WireTransaction extends Draft {
+  id: string; version: number; status: 'CONFIRMED' | 'VOIDED'; original_amount: string;
+  sources: { source: WireSource }[];
+}
+interface WireCandidate {
+  id: string; version: number; source: WireSource; draft: Draft | null;
+  facts: { amount: string; currency: string; direction: 'debit' | 'credit'; timestamp: string; merchant: string | null };
+}
+export interface Page<T> { items: T[]; page: number; limit: number; has_more: boolean }
+interface Month { month: string; income: string; expenses: string }
+export interface DashboardResponse extends Month {
+  total_balance: string; savings: string; currency: string; pending_count: number;
+  categories: { name: string; amount: string }[]; trend: Month[]; recent_transactions: WireTransaction[];
+}
+export interface LedgerRow extends Transaction {
+  version?: number; currency?: string; draft?: Draft; sources?: Source[]; occurredAt?: string;
+}
+export interface RealAccount extends Account { current: number; currency: string; archived: boolean; suffix: string | null }
+
+/** Map one ledger response without recomputing backend financial values. */
+export function ledgerRow(row: WireTransaction): LedgerRow {
+  const sources = [...new Set(row.sources.map(item => displaySources[item.source]))];
+  return {
+    id: row.id, name: row.description ?? (row.transaction_type === 'TRANSFER' ? 'Account transfer' : 'Transaction'),
+    amount: paise(row.amount), accountId: row.account_id, categoryId: row.category ?? '',
+    direction: row.transaction_type === 'TRANSFER' ? 'Transfer' : row.transaction_type === 'INCOME' ? 'Income' : 'Expense',
+    date: row.transaction_date.slice(0, 10), source: sources[0] ?? 'Manual', sources,
+    occurredAt: row.transaction_date, status: row.status === 'VOIDED' ? 'Voided' : 'Posted', version: row.version, currency: row.currency, draft: row,
+  };
+}
+
+function candidateRow(row: WireCandidate): LedgerRow {
+  const draft = row.draft;
+  return {
+    id: row.id, name: draft?.description ?? row.facts.merchant ?? 'Imported transaction',
+    amount: paise(draft?.amount ?? row.facts.amount), accountId: draft?.account_id ?? '', categoryId: draft?.category ?? '',
+    direction: draft ? draft.transaction_type === 'INCOME' ? 'Income' : 'Expense' : row.facts.direction === 'credit' ? 'Income' : 'Expense',
+    date: (draft?.transaction_date ?? row.facts.timestamp).slice(0, 10), source: displaySources[row.source],
+    occurredAt: draft?.transaction_date ?? row.facts.timestamp, status: 'Pending', version: row.version, currency: draft?.currency ?? row.facts.currency,
+    draft: draft ?? undefined,
+  };
+}
+
+function account(row: WireAccount): RealAccount {
+  return { id: row.id, name: row.name, kind: displayKinds[row.account_type], opening: paise(row.opening_balance),
+    current: paise(row.current_balance), currency: row.currency, archived: row.archived_at !== null, suffix: row.account_number_suffix };
+}
+
+function category(row: WireCategory): Category {
+  return { id: row.id, name: row.name, direction: row.direction === 'INCOME' ? 'Income' : 'Expense', builtIn: row.built_in };
+}
+
+/** Typed client for the FastAPI financial endpoints. */
+@Injectable({ providedIn: 'root' })
+export class FinanceApi {
+  private readonly http = inject(HttpClient);
+
+  /** Read accounts including archived rows with authoritative balances. */
+  accounts() { return this.http.get<WireAccount[]>(apiRoot + '/accounts').pipe(map(rows => rows.map(account))); }
+  /** Reload live account detail. */
+  account(id: string) { return this.http.get<WireAccount>(apiRoot + '/accounts/' + id).pipe(map(account)); }
+  /** Create an account and its opening position. */
+  createAccount(name: string, kind: AccountKind, opening: string, currency: string, suffix: string | null) {
+    return this.http.post<WireAccount>(apiRoot + '/accounts', {
+      name, account_type: accountTypes[kind], opening_balance: opening, currency, account_number_suffix: suffix,
+    });
+  }
+  /** Update metadata, not the account's opening position. */
+  updateAccount(id: string, name: string, suffix: string | null) {
+    return this.http.patch<WireAccount>(apiRoot + '/accounts/' + id, { name, account_number_suffix: suffix });
+  }
+  /** Archive without deleting historical entries. */
+  archiveAccount(id: string) { return this.http.post<WireAccount>(apiRoot + '/accounts/' + id + '/archive', null); }
+
+  /** Read default and custom category choices. */
+  categories() { return this.http.get<WireCategory[]>(apiRoot + '/categories').pipe(map(rows => rows.map(category))); }
+  /** Add a custom category to the caller's catalog. */
+  createCategory(name: string, direction: Direction) {
+    return this.http.post<WireCategory>(apiRoot + '/categories', { name, direction: direction.toUpperCase() });
+  }
+  /** Rename a custom category. */
+  renameCategory(id: string, name: string) {
+    return this.http.patch<WireCategory>(apiRoot + '/categories/' + id, { name });
+  }
+
+  /** Read a filtered ledger page. */
+  transactions(params: Record<string, string | number | boolean>) {
+    return this.http.get<Page<WireTransaction>>(apiRoot + '/transactions', { params })
+      .pipe(map(page => ({ ...page, items: page.items.map(ledgerRow) })));
+  }
+  /** Read queued observations separately from the ledger. */
+  pending(page: number) {
+    return this.http.get<Page<WireCandidate>>(apiRoot + '/transaction-candidates', { params: { page, status: 'PENDING' } })
+      .pipe(map(result => ({ ...result, items: result.items.map(candidateRow) })));
+  }
+  /** Read a canonical entry and its source attribution. */
+  transaction(id: string) {
+    return this.http.get<WireTransaction>(apiRoot + '/transactions/' + id).pipe(map(ledgerRow));
+  }
+  /** Post a new payment or transfer with a caller-provided idempotency key. */
+  post(draft: Draft, key: string) {
+    const path = draft.transaction_type === 'TRANSFER' ? '/accounts/transfer' : '/transactions';
+    return this.http.post<WireTransaction>(apiRoot + path, draft, { headers: { 'Idempotency-Key': key } });
+  }
+  /** Edit the observed ledger revision, preserving original source and metadata. */
+  edit(id: string, version: number, draft: Draft) {
+    return this.http.patch<WireTransaction>(apiRoot + '/transactions/' + id, { version, draft });
+  }
+  /** Void a posted entry using the backend reversal rules. */
+  void(id: string) { return this.http.delete<WireTransaction>(apiRoot + '/transactions/' + id); }
+  /** Explicitly confirm a reviewed candidate. */
+  confirm(id: string, version: number, draft: Draft) {
+    return this.http.post<WireCandidate>(apiRoot + '/transaction-candidates/' + id + '/decisions', {
+      version, action: 'CONFIRM', draft,
+    });
+  }
+  /** Load authoritative monthly and account totals. */
+  dashboard(month: string) {
+    return this.http.get<DashboardResponse>(apiRoot + '/analytics/dashboard', { params: { month } });
+  }
+}

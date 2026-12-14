@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -6,12 +6,14 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
+import { apiError } from '../core/api/request-state';
+
 export interface Field {
   key: string; label: string; value?: string; type?: string; optional?: boolean;
   options?: { value: string; label: string }[];
 }
 type Values = Record<string, string>;
-interface EditorData { title: string; fields: Field[]; action?: string; save: (values: Values) => void }
+interface EditorData { title: string; fields: Field[]; action?: string; message?: string; save: (values: Values) => void | Promise<void> }
 
 /** Shared accessible editor with validation and inline save errors. */
 @Component({
@@ -20,6 +22,7 @@ interface EditorData { title: string; fields: Field[]; action?: string; save: (v
     <h2 mat-dialog-title>{{ data.title }}</h2>
     <form [formGroup]="form" (ngSubmit)="submit()">
       <mat-dialog-content class="editor-fields">
+        @if (data.message) { <p>{{ data.message }}</p> }
         @for (field of data.fields; track field.key) {
           <mat-form-field appearance="outline" [floatLabel]="field.options ? 'always' : 'auto'">
             <mat-label>{{ field.label }}</mat-label>
@@ -39,8 +42,8 @@ interface EditorData { title: string; fields: Field[]; action?: string; save: (v
         @if (error) { <p class="form-error" role="alert">{{ error }}</p> }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
-        <button type="button" mat-button mat-dialog-close>Cancel</button>
-        <button type="submit" mat-flat-button>{{ data.action ?? 'Save' }}</button>
+        <button type="button" mat-button mat-dialog-close [disabled]="saving()">Cancel</button>
+        <button type="submit" mat-flat-button [disabled]="saving()">{{ saving() ? 'Saving…' : data.action ?? 'Save' }}</button>
       </mat-dialog-actions>
     </form>
   `,
@@ -52,9 +55,11 @@ export class Editor {
   ])));
   private readonly ref = inject(MatDialogRef<Editor>);
   error = '';
+  readonly saving = signal(false);
 
   /** Validate before mutating the feature state. */
-  submit(): void {
+  async submit(): Promise<void> {
+    if (this.saving()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -65,10 +70,15 @@ export class Editor {
       return;
     }
     try {
-      this.data.save(values);
+      this.saving.set(true);
+      this.ref.disableClose = true;
+      await this.data.save(values);
       this.ref.close(true);
     } catch (error) {
-      this.error = error instanceof Error ? error.message : 'The change could not be saved.';
+      this.error = apiError(error);
+    } finally {
+      this.ref.disableClose = false;
+      this.saving.set(false);
     }
   }
 }
@@ -76,7 +86,7 @@ export class Editor {
 /** Open a feature editor and announce successful saves. */
 export function openEditor(dialog: MatDialog, snack: MatSnackBar, data: EditorData): void {
   dialog.open<Editor, EditorData, boolean>(Editor, { width: '480px', data }).afterClosed().subscribe(saved => {
-    if (saved) snack.open('Saved to this demo session.', 'Dismiss', { duration: 3500 });
+    if (saved) snack.open('Saved.', 'Dismiss', { duration: 3500 });
   });
 }
 

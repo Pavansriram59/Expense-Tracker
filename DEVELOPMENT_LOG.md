@@ -271,3 +271,11 @@ flowchart LR
 - Added typed in-memory fixtures behind an injected repository and Signals state. Mock import review excludes unposted data from financial totals; splits preserve the gross payment and track receivables separately.
 - Added focused Jasmine/Karma and Playwright checks. See [Phase 5A results](evidence/phase-05/TEST_RESULTS.md) for observed outcomes and [visual evidence](evidence/phase-05/ARTIFACTS.md) for screenshots.
 - No backend, Android, API, Gmail OAuth or email access changes. Phase 5B was not started.
+
+## 2026-12-14 — Phase 5B: Angular and FastAPI API Integration
+
+- Connected browser sessions, profiles, accounts, ledger and source review, transfers, categories, and dashboards to FastAPI while retaining the Phase 5A demo configuration.
+- Added a same-origin browser adapter around the existing token lifecycle. Rotating refresh cookies are Secure, HttpOnly and SameSite=Strict; access tokens stay in memory. The native bearer endpoints are unchanged.
+- Added the owner-scoped category catalog and exact-decimal dashboard aggregate. The backend owns posted balances, excludes pending and voided entries from totals, and excludes transfers from monthly income and expenses.
+- Added Angular HTTP, PostgreSQL API, and live browser integration checks. See [Phase 5B evidence](evidence/phase-05/5b/SUMMARY.md).
+- No Gmail, split settlement, or Phase 5C work was started.

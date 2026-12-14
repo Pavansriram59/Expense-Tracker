@@ -199,7 +199,7 @@ Keep the release private key in a restricted secret store and back it up securel
 ## 📄 License
 MIT License. See `LICENSE` for details.
 
-## Web preview — Phase 5A
+## Web application
 
 Run from `web/` with Node 22.12+ (22.x) or Node 24 and npm:
 
@@ -208,7 +208,9 @@ npm ci
 npm start
 ```
 
-Open http://localhost:4200 and choose **Explore demo**. Sign-in, registration, password reset and provider settings are UI previews, not production services. The synthetic INR ledger and profile changes reset on page refresh. Only the browser theme preference persists. The default statement is December 2026; select another statement month in the overview to inspect historical or newly added periods.
+Start FastAPI on localhost port 8000 with its PostgreSQL database migrated to Alembic head, then open http://localhost:4200. The Angular development proxy forwards the API on the same origin. Production requires a same-origin HTTPS reverse proxy that preserves Host and bypasses caching for authenticated responses.
+
+For the offline preview, start Angular with `npm start -- --configuration demo` and choose **Explore demo**. In demo mode, sign-in and registration are simulated. Password reset, Gmail connections, budgets and split expenses are not connected to the live API. The synthetic INR ledger and profile changes reset on page refresh. Only the browser theme preference persists. The default statement is December 2026; select another statement month in the overview to inspect historical or newly added periods.
 
 | Choice | Why |
 | --- | --- |
@@ -220,4 +222,6 @@ Open http://localhost:4200 and choose **Explore demo**. Sign-in, registration, p
 
 Validation from `web/`: `npm run build`, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run test:e2e`. Install Playwright Chromium with `npx playwright install chromium`, or set `CHROME_BIN` to an installed Chrome executable for both test suites. Browser checks run against a local development server and can save synthetic screenshots (set EVIDENCE_SCREENSHOTS=1) to the Phase 5 evidence directory.
 
-See [Phase 5A evidence](evidence/phase-05/SUMMARY.md). No API requests, Gmail authorization, or email access are implemented.
+For live browser tests, start the disposable PostgreSQL-backed fixture with `python -m tests.web_preview_server` from `backend/` using the configured backend environment in development mode. Then run `npm run test:e2e:live` from `web/`. Use a local test database; the fixture creates a temporary schema and removes it at shutdown.
+
+See [Phase 5A demo evidence](evidence/phase-05/SUMMARY.md), [Phase 5B API evidence](evidence/phase-05/5b/SUMMARY.md), and the [browser API contract](docs/API_CONTRACT.md#11-phase-5b-angular-integration).

@@ -124,6 +124,13 @@ def filtered(owner: UUID, filters: TransactionFilters) -> Select[tuple[Transacti
         query = query.where(func.lower(row.category) == filters.category.lower())
     if filters.type:
         query = query.where(row.transaction_type == filters.type)
+    if filters.source:
+        source = next(key for key, label in SOURCE_LABELS.items() if label == filters.source)
+        observation = select(PendingCandidate.id).where(
+            PendingCandidate.owner_id == owner, PendingCandidate.transaction_id == row.id,
+            PendingCandidate.source == source,
+        )
+        query = query.where(observation.exists())
     if filters.date_from:
         query = query.where(row.transaction_date >= filters.date_from.astimezone(UTC))
     if filters.date_to:

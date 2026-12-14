@@ -1,6 +1,8 @@
 import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
 import { Preferences } from './core/preferences';
+import { BrowserSession } from './core/api/session';
+import { environment } from '../environments/environment';
 import { Shell } from './core/shell';
 
 export const routes: Routes = [
@@ -9,15 +11,25 @@ export const routes: Routes = [
   { path: 'forgot-password', title: 'Reset password | Canopy', data: { mode: 'reset' }, loadComponent: () => import('./features/auth/auth').then(m => m.Auth) },
   {
     path: '', component: Shell,
-    canActivate: [() => inject(Preferences).signedIn() || inject(Router).createUrlTree(['/login'])],
+    canActivate: [() => {
+      const router = inject(Router);
+      const login = router.createUrlTree(['/login']);
+      if (environment.dataMode === 'mock') return inject(Preferences).signedIn() || login;
+      return inject(BrowserSession).restore().then(active => active || login).catch(() =>
+        router.createUrlTree(['/login'], { queryParams: { unavailable: 1 } }));
+    }],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', title: 'Overview', loadComponent: () => import('./features/dashboard/dashboard').then(m => m.Dashboard) },
       { path: 'accounts', title: 'Accounts', loadComponent: () => import('./features/accounts/accounts').then(m => m.Accounts) },
       { path: 'transactions', title: 'Transactions', loadComponent: () => import('./features/transactions/transactions').then(m => m.Transactions) },
       { path: 'categories', title: 'Categories', loadComponent: () => import('./features/categories/categories').then(m => m.Categories) },
-      { path: 'budgets', title: 'Budgets', loadComponent: () => import('./features/budgets/budgets').then(m => m.Budgets) },
-      { path: 'splits', title: 'Split expenses', loadComponent: () => import('./features/splits/splits').then(m => m.Splits) },
+      { path: 'budgets', title: 'Budgets', loadComponent: () => environment.dataMode === 'mock'
+        ? import('./features/budgets/budgets').then(m => m.Budgets)
+        : import('./shared/unavailable').then(m => m.Unavailable) },
+      { path: 'splits', title: 'Split expenses', loadComponent: () => environment.dataMode === 'mock'
+        ? import('./features/splits/splits').then(m => m.Splits)
+        : import('./shared/unavailable').then(m => m.Unavailable) },
       { path: 'settings', title: 'Settings', loadComponent: () => import('./features/settings/settings').then(m => m.Settings) },
     ],
   },

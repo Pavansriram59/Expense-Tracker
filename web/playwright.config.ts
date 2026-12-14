@@ -11,7 +11,7 @@ export default defineConfig({
     launchOptions: { executablePath: process.env['CHROME_BIN'] || undefined },
   },
   webServer: {
-    command: 'node node_modules/@angular/cli/bin/ng.js serve --host 127.0.0.1 --port ' + port,
+    command: 'node node_modules/@angular/cli/bin/ng.js serve --configuration demo --host 127.0.0.1 --port ' + port,
     url: baseURL,
     timeout: 120000,
   },

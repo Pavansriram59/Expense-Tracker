@@ -1,9 +1,32 @@
-"""Analytics Pydantic schemas placeholder."""
+"""Backend-authoritative dashboard response."""
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
+
+from app.modules.transactions.schemas import TransactionView
 
 
-class AnalyticsBaseSchema(BaseModel):
-    """Base schema for analytics representations."""
+class SpendingCategory(BaseModel):
+    """Personal expense total for one historical category label."""
 
-    model_config = ConfigDict(from_attributes=True)
+    name: str
+    amount: str
+
+
+class MonthTotals(BaseModel):
+    """Confirmed monetary flows for a UTC calendar month."""
+
+    month: str
+    income: str
+    expenses: str
+
+
+class DashboardView(MonthTotals):
+    """Single-currency account and ledger summary."""
+
+    currency: str
+    total_balance: str
+    savings: str
+    categories: list[SpendingCategory]
+    trend: list[MonthTotals]
+    recent_transactions: list[TransactionView]
+    pending_count: int

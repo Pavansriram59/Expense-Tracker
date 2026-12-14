@@ -9,7 +9,7 @@
         </a>
       }
     </nav>
-    <div class="sidebar-footer"><span class="status-dot"></span> Demo workspace</div>
+    <div class="sidebar-footer"><span class="status-dot"></span> {{ store.demo ? 'Demo workspace' : 'Personal workspace' }}</div>
   </aside>
   <div class="workspace">
     <header class="topbar">
@@ -24,12 +24,12 @@
           <span aria-hidden="true">{{ preferences.theme() === 'dark' ? '☀' : '☾' }}</span>
         </button>
         <button mat-button type="button" [matMenuTriggerFor]="profileMenu" aria-label="Profile menu">
-          <span class="avatar">{{ store.data().user.name.charAt(0) }}</span>
-          <span class="profile-name">{{ store.data().user.name }}</span>
+          <span class="avatar">{{ userName().charAt(0) }}</span>
+          <span class="profile-name">{{ userName() }}</span>
         </button>
         <mat-menu #profileMenu="matMenu">
           <a mat-menu-item routerLink="/settings">Profile settings</a>
-          <button mat-menu-item type="button" (click)="signOut()">Sign out</button>
+          <button mat-menu-item type="button" (click)="signOut()" [disabled]="signingOut()">Sign out</button>
         </mat-menu>
       </div>
     </header>
