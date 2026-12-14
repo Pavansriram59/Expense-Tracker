@@ -11,6 +11,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.financetracker.presentation.navigation.FinanceNavigation
 import com.financetracker.presentation.accounts.AccountsRoute
 import com.financetracker.presentation.accounts.AccountsViewModel
+import com.financetracker.presentation.splits.SplitsRoute
+import com.financetracker.presentation.splits.SplitsViewModel
 import com.financetracker.presentation.theme.FinanceTheme
 import com.financetracker.presentation.transactions.LedgerRoute
 import com.financetracker.presentation.transactions.LedgerViewModel
@@ -22,6 +24,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val accountsViewModel: AccountsViewModel by viewModels()
     private val ledgerViewModel: LedgerViewModel by viewModels()
+    private val splitsViewModel: SplitsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,7 +32,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val session by accountsViewModel.activeSession.collectAsStateWithLifecycle()
-            LaunchedEffect(session) { ledgerViewModel.bind(session, accountsViewModel::expireSession) }
+            LaunchedEffect(session) {
+                ledgerViewModel.bind(session, accountsViewModel::expireSession)
+                splitsViewModel.bind(session, accountsViewModel::expireSession)
+            }
             FinanceTheme {
                 when (uiState) {
                     MainUiState.Ready -> FinanceNavigation(
@@ -37,6 +43,12 @@ class MainActivity : ComponentActivity() {
                             LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack)
                         },
                         accountsContent = { AccountsRoute(accountsViewModel) },
+                        splitsContent = { onAccounts, onBack ->
+                            SplitsRoute(splitsViewModel, onAccounts) {
+                                accountsViewModel.refresh()
+                                onBack()
+                            }
+                        },
                     )
                 }
             }

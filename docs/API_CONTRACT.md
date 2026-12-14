@@ -703,3 +703,29 @@ The live status contract intentionally does not return the mailbox address, last
 Angular review uses the existing paginated `GET /transaction-candidates?status=PENDING`, versioned `PATCH /transaction-candidates/{id}` and decision endpoints. The UI shows normalized original source/confidence, and applies corrections only in the draft. Its duplicate hint compares the visible page, while explicit matching queries confirmed transactions from the observation's UTC date with the same type and amount (up to 100 results), checks currency, and requires a selected posting. The backend makes the final compatibility, ownership and version checks. `DUPLICATE` does not post again. A shared expense confirmation posts once and opens a Phase 6 placeholder; no split is persisted.
 
 Synthetic Gmail UI and review are deliberately separate from live API state. They simulate three Gmail candidates, one related SMS candidate, empty results and a provider failure. No Android or FastAPI endpoints were changed.
+
+
+## 13. Phase 06: Split allocation and settlement engine
+
+These authenticated routes supersede the planning examples in Section 6. IDs are UUIDs and money is a fixed-point decimal string with two fractional digits in responses. Only the authenticated owner can read or mutate records; foreign IDs return 404. Currency comes from the linked expense, with no currency conversion.
+
+| Route | Request and response |
+| --- | --- |
+| GET /friends | Friend records: `id`, `name`, `archived`, and `balances` (currency to outstanding amount). Archived friends remain visible in history. |
+| POST /friends | `{name}` creates a friend (201). |
+| PATCH /friends/{id} | `{name?, archived?}` renames, archives, or restores a friend; returns the friend. |
+| GET /splits | All owned active and voided split views. |
+| POST /splits | `{transaction_id, version, allocation}` (201). Version is the observed transaction version. Only active expenses without a split are eligible. |
+| PATCH /splits/{id} | `{version, allocation}` replaces the allocation against the current net gross; version is the observed split version. |
+| GET /settlements | Owned cash event history in chronological order with `id, split_id, friend_id, account_id, currency, amount, kind, reverses_id, created_at`. |
+| POST /settlements | `{split_id, friend_id, account_id, amount}` (201). Partial/full receipt limited to the remaining share. |
+| POST /settlements/{id}/reverse | No body (201). Appends one compensating receipt reversal; retries never subtract cash twice. |
+| POST /splits/{id}/refunds | `{version, amount}` (201). Applies merchant refund to the original expense account; returns the refund cash event. |
+
+`allocation` contains `strategy` (EQUAL, EXACT, PERCENTAGE), `members` (1–100 `{friend_id, value?}` in remainder tie-break order), and optional `personal_value`. Equal accepts no values. Exact requires all amounts including the owner's and an exact sum. Percentage requires all values including the owner's and a sum of 100.00. Equal and percentage apportion whole cents by largest remainder, owner first then members in payload order for ties. Individual zeros are supported for rounding; at least one friend must receive a nonzero share to create or edit a split.
+
+Split views return `id, transaction_id, description, currency, gross_amount, refunded_amount, personal_amount, strategy, version, voided, shares`; shares contain `friend_id, amount, settled_amount, outstanding_amount`. Gross is the canonical posted amount when split (distinct from any pre-existing source observation amount). The owner and friend shares always add up to gross less merchant refunds. Refunds proportionally reduce the current shares using largest remainder, with deterministic ties (owner first, then friend UUID); reject refunds and allocation corrections that would reduce a friend share below their net receipts. Reverse the affected receipt first when correcting a mistaken settlement. Refunds restate that payment's personal spending in its original month; they are not income.
+
+Settlement and refund creation require `Idempotency-Key` (1–128 characters); same key and request replays the same event, differently scoped payloads return 409. Reversals have natural idempotency by original event ID. Receipts require an active owned same-currency account. Linked expense amount/account/date cannot be changed directly. Voiding a linked expense cancels remaining receivables only if there are no net receipts or merchant refunds; voided splits are historical. Wrong kinds, invalid allocations and currency mismatches return 422; stale versions, competing writes, and financial conflicts return 409.
+
+The dashboard reports personal expense in monthly totals, trend and categories, plus `receivables` in its base currency. Cash receipts/refunds and their compensations affect cash positions but not income.

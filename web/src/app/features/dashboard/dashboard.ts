@@ -19,6 +19,7 @@ const statementMonth = '2026-12';
 @Component({
   imports: [RouterLink, MatButtonModule, MatSelectModule, MatInputModule, Chart, StateMessage, RequestStatus],
   templateUrl: './dashboard.html',
+  styleUrl: './dashboard.css',
 })
 export class Dashboard {
   readonly store = inject(FinanceStore);

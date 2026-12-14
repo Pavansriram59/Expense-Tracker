@@ -440,3 +440,20 @@ Revision `0006_email_connections` adds two tables. Disconnect grants before a pr
 ### Phase 5B custom category catalog
 
 The additive `categories` table stores owner-scoped UUIDs, names, case-folded name keys, direction and timestamps. A unique constraint on owner, direction and normalized key prevents duplicate custom names. Default categories are a read-only application catalog. The existing ledger's nullable category label remains an historical snapshot rather than being rewritten or made a foreign key.
+
+
+## 8. Phase 06 physical split ledger
+
+Alembic revision `0010_split_ledger` adds the following tables after the category catalog. This is the implemented schema, superseding the earlier planning tables in Sections 3.6–3.8. Existing ledger and provenance columns are unchanged; historical unsplit expenses still count at their posted amount.
+
+| Table | Persisted fields and invariants |
+| --- | --- |
+| `friends` | UUID, owner FK, name, archived flag, and timestamps. Archival retains history and blocks adding the contact to new allocations. |
+| `split_bills` | UUID, owner FK, unique canonical transaction FK, gross, refunded and personal amounts, strategy, version, and timestamps. Combined refunds and personal amount cannot exceed gross. |
+| `split_bill_members` | Composite key (split ID, friend ID), share amount and net settled amount. A database check enforces `0 <= settled_amount <= amount`. |
+| `split_revisions` | Composite key (split ID, version), JSON snapshot after creation, correction, or refund. Receipts and reversals are audited separately by immutable cash events. |
+| `settlements` | UUID, owner, split, optional friend, account, currency, positive amount, event kind (RECEIPT, REFUND, REVERSAL), unique reversal link, owner-scoped unique request key, request fingerprint, and timestamps. Reversals are negative account effects but keep a positive amount in history. |
+
+All stored money uses `NUMERIC(14,2)`; allocation and apportionment use integer cents. The per-owner ledger lock serializes writes across splits, settlements, refunds and canonical ledger edits. The service checks all foreign references against that owner and applies cash changes and reconciliation in the same database transaction. A rollback migration refuses to discard recorded cash events, since deleting them would orphan their balance effects.
+
+Android uses the existing encrypted, owner-keyed Room ledger cache for confirmed split snapshots; no Room schema change is needed.

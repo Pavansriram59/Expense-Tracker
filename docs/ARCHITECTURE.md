@@ -461,3 +461,10 @@ The ingestion module runs inside the FastAPI process. Its authenticated manual e
 The pending store records the first delivery and its optional import batch in the caller's database transaction. Exact delivery retries reuse the same pending candidate. Reusing a delivery ID with changed facts raises a conflict. The reconciliation predicate compares two observations within an owner's data and suggests review when account, reference, amount, currency and direction agree. It never merges observations or posts payments automatically.
 
 Ledger persistence has a separate interface for posting a reviewed decision idempotently. Phase 01 stops at staging. Phase 2C implements provider authorization. Review decisions, split posting, inbox readers, and cursor workers remain later work.
+
+
+### Phase 06 implemented split flow
+
+FastAPI is authoritative for all allocations and cash effects. Clients select a canonical posted expense and submit allocation rules. The original payment and source facts stay intact; the dashboard reads the split's personal share in place of the gross expense and reports base-currency receivables separately. Receipt, reversal, and merchant refund events update account positions atomically without creating ledger income. The merchant refund reduces the original month's expense and the current friend shares; if that would overpay a friend, FastAPI rejects the change.
+
+Angular reuses the Phase 5A split page, shared editor and request states. Live pending review posts a canonical transaction once, then links to the existing split editor with the resulting transaction ID. Android uses the existing sign-in session, Retrofit, Hilt, encrypted Room cache and Compose navigation. Split reads use the cached confirmed snapshot when offline; writes need a live connection and use server versions or cash request keys. There is no background write queue or provider access in Phase 06.

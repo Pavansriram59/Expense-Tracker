@@ -35,7 +35,7 @@ interface WireCandidate {
 export interface Page<T> { items: T[]; page: number; limit: number; has_more: boolean }
 interface Month { month: string; income: string; expenses: string }
 export interface DashboardResponse extends Month {
-  total_balance: string; savings: string; currency: string; pending_count: number;
+  total_balance: string; savings: string; receivables: string; currency: string; pending_count: number;
   categories: { name: string; amount: string }[]; trend: Month[]; recent_transactions: WireTransaction[];
 }
 export interface LedgerRow extends Transaction {

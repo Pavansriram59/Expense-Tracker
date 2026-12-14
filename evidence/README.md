@@ -9,6 +9,7 @@ Add one row per completed phase. Link its summary and retain earlier entries.
 | 03 | Android Foundation, UI Navigation, and APK Verification | 3A and 3B published on `develop`; 3C APK build verified, device verification outstanding | [Phase 3A](phase-03/SUMMARY.md) · [Phase 3B](phase-03/3b/SUMMARY.md) · [Phase 3C](phase-03/3c/SUMMARY.md) |
 | 04 | Account and Transaction Management | Phase 4A published on `develop`; Phase 4B implemented, awaiting Git approval | [Phase 4A](phase-04/SUMMARY.md) · [Phase 4B](phase-04/4b/SUMMARY.md) |
 | 05 | Angular Application Setup and UI Development | Phases 5A and 5B published; Phase 5C verified locally | [Phase 5A](phase-05/SUMMARY.md) · [Phase 5B](phase-05/5b/SUMMARY.md) · [Phase 5C](phase-05/5c/SUMMARY.md) |
+| 06 | Split Expense Engine and Settlements | Implemented; Android and live browser validation open | [Summary](phase-06/SUMMARY.md) |
 
 ## Evidence map
 

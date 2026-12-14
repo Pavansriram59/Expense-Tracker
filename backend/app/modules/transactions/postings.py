@@ -20,9 +20,9 @@ from app.modules.users.models import User
 BALANCE_LIMIT = Decimal("999999999999.99")
 
 
-async def lock_owner(db: AsyncSession, owner: UUID) -> None:
-    """Serialize ledger writes and idempotency checks within one user's ledger."""
-    await db.execute(select(User.id).where(User.id == owner).with_for_update())
+async def lock_owner(db: AsyncSession, owner: UUID, *, read: bool = False) -> None:
+    """Serialize ledger writes and protect multi-query financial reads."""
+    await db.execute(select(User.id).where(User.id == owner).with_for_update(read=read))
 
 
 def effects(posting: Draft | Transaction) -> dict[UUID, Decimal]:

@@ -39,8 +39,8 @@ def test_services_can_be_instantiated() -> None:
     from app.modules.auth import AuthService
     from app.modules.budgets import BudgetService
     from app.modules.categories import CategoryService
-    from app.modules.settlements import SettlementService
-    from app.modules.split_expenses import SplitExpenseService
+    from app.modules.settlements.service import SettlementService
+    from app.modules.split_expenses.service import SplitExpenseService
     from app.modules.transactions import TransactionService
     from app.modules.users import UserService
 

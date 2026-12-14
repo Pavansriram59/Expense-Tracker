@@ -17,7 +17,13 @@
 <div class="cards">
   <section class="panel stat stat-main"><span class="stat-label">Total balance</span><strong>{{ money(balance()) }}</strong><small class="muted">{{ store.demo ? 'Across ' + store.data().accounts.length + ' accounts' : currency() + ' accounts' }}</small></section>
   <section class="panel stat"><span class="stat-label">Monthly income</span><strong>{{ money(totals().income) }}</strong><small>Posted income</small></section>
-  <section class="panel stat"><span class="stat-label">Monthly expenses</span><strong>{{ money(totals().expense) }}</strong><small>{{ store.demo ? 'Personal share of posted spending' : 'Confirmed expenses only' }}</small></section>
+  <section class="panel stat">
+    <span class="stat-label">Monthly expenses</span><strong>{{ money(totals().expense) }}</strong>
+    <small>Personal share of posted spending</small>
+    @if (!store.demo && request.value()?.receivables; as receivables) {
+      <small><a routerLink="/splits">{{ money(receivables) }} outstanding from friends</a></small>
+    }
+  </section>
   <section class="panel stat"><span class="stat-label">Net savings</span><strong>{{ money(totals().savings) }}</strong><small>Income less expenses</small></section>
 </div>
 
@@ -43,7 +49,7 @@
   </section>
   <section class="panel" aria-labelledby="spending">
     <h2 id="spending">Spending by category</h2>
-    <p class="panel-sub">{{ monthLabel(month()) }} · {{ store.demo ? 'Personal share' : 'Confirmed expenses' }}</p>
+    <p class="panel-sub">{{ monthLabel(month()) }} · Personal share</p>
     @if (categories().length) {
       @defer (on immediate) {
         <app-chart [options]="spending()" />

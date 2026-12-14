@@ -26,6 +26,7 @@ class DashboardView(MonthTotals):
     currency: str
     total_balance: str
     savings: str
+    receivables: str
     categories: list[SpendingCategory]
     trend: list[MonthTotals]
     recent_transactions: list[TransactionView]

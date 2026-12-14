@@ -11,7 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.accounts.models import Account
 from app.modules.analytics.schemas import DashboardView, MonthTotals, SpendingCategory
 from app.modules.ingestion.repository import PendingCandidate
+from app.modules.split_expenses.models import SplitBill
+from app.modules.split_expenses.queries import receivables
 from app.modules.transactions.models import Transaction
+from app.modules.transactions.postings import lock_owner
 from app.modules.transactions.queries import sources_for
 from app.modules.transactions.schemas import TransactionView
 
@@ -32,7 +35,10 @@ async def _monthly(
         *((row.transaction_date < end, label) for end, label in zip(boundaries[1:], labels, strict=True))
     )
     category = case((row.transaction_date >= boundaries[-2], row.category))
-    query = select(bucket, row.transaction_type, category, func.sum(row.amount)).where(
+    amount = func.coalesce(SplitBill.personal_amount, row.amount)
+    query = select(bucket, row.transaction_type, category, func.sum(amount)).outerjoin(
+        SplitBill, (SplitBill.transaction_id == row.id) & (SplitBill.user_id == owner),
+    ).where(
         row.user_id == owner, row.currency == currency, row.voided_at.is_(None),
         row.transaction_type.in_(("INCOME", "EXPENSE")),
         row.transaction_date >= boundaries[0], row.transaction_date < boundaries[-1],
@@ -72,6 +78,9 @@ class AnalyticsService:
 
     async def dashboard(self, db: AsyncSession, owner: UUID, currency: str, month: str) -> DashboardView:
         """Return a fixed-point snapshot for one owner and their base currency."""
+        await lock_owner(db, owner, read=True)
+        outstanding = await receivables(db, owner)
+        owed = sum((amounts.get(currency, Decimal(0)) for amounts in outstanding.values()), Decimal(0))
         balance = await db.scalar(select(func.sum(Account.current_balance)).where(
             Account.user_id == owner, Account.currency == currency,
         ))
@@ -83,6 +92,6 @@ class AnalyticsService:
         savings = Decimal(selected.income) - Decimal(selected.expenses)
         return DashboardView(
             **selected.model_dump(), currency=currency, total_balance=f"{balance or Decimal(0):.2f}",
-            savings=f"{savings:.2f}", categories=categories, trend=trend,
+            savings=f"{savings:.2f}", receivables=f"{owed:.2f}", categories=categories, trend=trend,
             recent_transactions=await _recent(db, owner, currency), pending_count=pending or 0,
         )

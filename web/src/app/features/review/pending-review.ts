@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -28,9 +28,11 @@ export function compatible(candidate: ReviewCandidate, other: LedgerRow): boolea
 @Component({
   imports: [RouterLink, MatButtonModule, RequestStatus, StateMessage],
   templateUrl: './pending-review.html',
+  styleUrl: './pending-review.css',
 })
 export class PendingReview {
   private readonly api = inject(FinanceApi);
+  private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
   private readonly sandbox = inject(GmailDemo);
@@ -84,12 +86,18 @@ export class PendingReview {
       save: async values => {
         const draft = this.draft(row, values, accounts, context.categories);
         if (split && draft.transaction_type !== 'EXPENSE') throw new Error('Only an expense can be shared.');
-        await this.apply(() => {
-          if (this.demo) return this.sandbox.review(row, confirm ? 'confirm' : 'edit', draft);
-          return firstValueFrom(confirm ? this.api.confirm(row.id, row.version, draft)
+        if (this.demo) {
+          this.sandbox.review(row, confirm ? 'confirm' : 'edit', draft);
+          if (split) this.openSplitPlaceholder();
+          return;
+        }
+        let transactionId: string | null = null;
+        await this.apply(async () => {
+          const result = await firstValueFrom(confirm ? this.api.confirm(row.id, row.version, draft)
             : this.api.editCandidate(row.id, row.version, draft));
+          transactionId = result.transaction_id;
         });
-        if (split) this.openSplitPlaceholder();
+        if (split && transactionId) void this.router.navigate(['/splits'], { queryParams: { transaction: transactionId } });
       },
     });
   }
@@ -171,7 +179,8 @@ export class PendingReview {
 
   private reviewMessage(row: ReviewCandidate, confirm: boolean, split: boolean): string {
     const warning = this.duplicate(row) ? 'Possible duplicate: compare the sources or link to an existing posting before confirming. ' : '';
-    if (split) return warning + 'The full payment will post once. Split allocation is not available yet.';
+    if (split) return warning + (this.demo ? 'The synthetic payment will post once.' :
+      'The full payment will post once. The split editor opens next.');
     return warning + (confirm ? 'Confirm to post once to the selected account.' : 'Corrections are saved without posting.');
   }
 

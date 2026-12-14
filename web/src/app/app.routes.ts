@@ -29,9 +29,7 @@ export const routes: Routes = [
       { path: 'budgets', title: 'Budgets', loadComponent: () => environment.dataMode === 'mock'
         ? import('./features/budgets/budgets').then(m => m.Budgets)
         : import('./shared/unavailable').then(m => m.Unavailable) },
-      { path: 'splits', title: 'Split expenses', loadComponent: () => environment.dataMode === 'mock'
-        ? import('./features/splits/splits').then(m => m.Splits)
-        : import('./shared/unavailable').then(m => m.Unavailable) },
+      { path: 'splits', title: 'Split expenses', loadComponent: () => import('./features/splits/splits').then(m => m.Splits) },
       { path: 'settings/gmail/demo', title: 'Connected accounts', data: { synthetic: true }, loadComponent: () => import('./features/settings/connected-accounts').then(m => m.ConnectedAccounts) },
       { path: 'settings/gmail', title: 'Connected accounts', loadComponent: () => import('./features/settings/connected-accounts').then(m => m.ConnectedAccounts) },
       { path: 'settings', title: 'Settings', loadComponent: () => import('./features/settings/settings').then(m => m.Settings) },

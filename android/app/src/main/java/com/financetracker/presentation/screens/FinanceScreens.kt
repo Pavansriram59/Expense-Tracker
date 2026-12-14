@@ -36,7 +36,7 @@ import com.financetracker.presentation.theme.FinanceSpacing
 import com.financetracker.presentation.theme.FinanceTheme
 
 @Composable
-internal fun DashboardScreen(onPending: () -> Unit, previewBalance: String? = null) {
+internal fun DashboardScreen(onPending: () -> Unit, previewBalance: String? = null, onSplits: (() -> Unit)? = null) {
     FinanceScreen(R.string.dashboard) {
         FinanceCard(highlighted = true) {
             Text(stringResource(R.string.balance), style = MaterialTheme.typography.titleMedium)
@@ -51,6 +51,7 @@ internal fun DashboardScreen(onPending: () -> Unit, previewBalance: String? = nu
             Text(stringResource(R.string.import_review_description))
             FinanceButton(stringResource(R.string.pending_transactions), onPending)
         }
+        if (onSplits != null) FinanceButton(stringResource(R.string.split_expenses), onSplits)
     }
 }
 
@@ -86,7 +87,7 @@ internal fun SettingsScreen(
 }
 
 @Composable
-private fun FinanceScreen(
+internal fun FinanceScreen(
     @StringRes title: Int,
     onBack: (() -> Unit)? = null,
     content: @Composable () -> Unit,

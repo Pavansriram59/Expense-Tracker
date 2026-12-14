@@ -52,6 +52,7 @@ private val Tabs = listOf(
 internal fun FinanceNavigation(
     ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, () -> Unit) -> Unit,
     accountsContent: @Composable () -> Unit,
+    splitsContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -86,7 +87,10 @@ internal fun FinanceNavigation(
             enterTransition = { EnterTransition.None },
             exitTransition = { ExitTransition.None },
         ) {
-            composable<Dashboard> { DashboardScreen(onPending = onPending) }
+            composable<Dashboard> {
+                DashboardScreen(onPending = onPending, onSplits = { nav.navigate(SplitExpenses) })
+            }
+            composable<SplitExpenses> { splitsContent(onAccounts, back) }
             composable<Transactions> { ledgerContent(false, onPending, onAccounts, back) }
             composable<Accounts> { accountsContent() }
             composable<Budgets> {

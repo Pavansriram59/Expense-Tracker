@@ -29,4 +29,5 @@
     <string name="pending_empty">Nothing to review</string>
     <string name="pending_description">Future SMS and Gmail imports will appear here for review before they are posted.</string>
     <string name="back">Back</string>
+    <string name="split_expenses">Split expenses</string>
 </resources>

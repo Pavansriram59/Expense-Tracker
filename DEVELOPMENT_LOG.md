@@ -286,3 +286,11 @@ flowchart LR
 - Added a separate synthetic import adapter for testable history, counts, success, empty results and failures. Real Gmail reads and sync history remain Phase 7 work.
 - Added the unified review queue with confidence, separate draft edits, versioned confirm/reject/link decisions, and a shared-expense confirmation placeholder. Android and FastAPI code are unchanged.
 - See [Phase 5C validation and UI evidence](evidence/phase-05/5c/SUMMARY.md). No real Google access or Phase 6 implementation.
+
+
+## 2026-12-14 — Phase 06: Split Expense Engine and Settlements
+
+- Implemented owner-private friends, exact equal/custom/percentage allocations, correction revisions and currency-specific receivables against the existing expense ledger.
+- Recorded partial/full receipts, receipt reversals and merchant refunds as immutable cash events; used fixed-point money, version and replay checks, and the shared owner lock to preserve the original payment and keep repayments out of income.
+- Connected the existing Angular split page and pending-review handoff to FastAPI; added a Compose split workflow backed by the existing encrypted Room cache. No provider work or Phase 07 work is included.
+- See [Phase 06 evidence](evidence/phase-06/SUMMARY.md) for validation and remaining device coverage.

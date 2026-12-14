@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from collections.abc import Mapping
 
 import pytest
 from httpx import AsyncClient, Response
@@ -53,12 +54,12 @@ def draft(account_id: str, kind: str, amount: str, **fields: str) -> dict[str, s
 async def post(
     client: AsyncClient,
     auth: dict[str, str],
-    data: dict[str, str],
+    data: Mapping[str, str | int],
     key: str,
     path: str = TX,
 ) -> Response:
     """Submit a keyed ledger request."""
-    return await client.post(path, headers={**auth, "Idempotency-Key": key}, json=data)
+    return await client.post(path, headers={**auth, "Idempotency-Key": key}, json=dict(data))
 
 
 @pytest.mark.asyncio

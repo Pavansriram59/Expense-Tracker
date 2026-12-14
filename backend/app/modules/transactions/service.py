@@ -14,6 +14,7 @@ from app.core.exceptions import ConflictException
 from app.modules.ingestion.contracts import Facts, SourceMetadata
 from app.modules.ingestion.repository import CandidateRepository
 from app.modules.ingestion.service import ingest, manual
+from app.modules.split_expenses.queries import guard_ledger_change
 from app.modules.transactions.models import LedgerAudit, Transaction
 from app.modules.transactions.postings import apply_effects, lock_owner
 from app.modules.transactions.queries import (
@@ -160,6 +161,12 @@ class TransactionService:
             raise ConflictException(
                 "Type and currency cannot be edited.", code="IMMUTABLE_POSTING"
             )
+        await guard_ledger_change(
+            db, row, financial_change=(
+                row.amount != Decimal(draft.amount) or row.account_id != draft.account_id
+                or row.transaction_date.replace(tzinfo=row.transaction_date.tzinfo or UTC) != draft.transaction_date
+            ),
+        )
         await apply_effects(db, owner, previous=row, replacement=draft)
         for field, value in draft_values(draft).items():
             setattr(row, field, value)
@@ -174,6 +181,7 @@ class TransactionService:
         await lock_owner(db, owner)
         row = await owned_transaction(db, owner, transaction_id)
         if row.voided_at is None:
+            await guard_ledger_change(db, row, void=True)
             await apply_effects(db, owner, previous=row)
             row.voided_at = datetime.now(UTC)
             row.version += 1
