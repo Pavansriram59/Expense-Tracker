@@ -1,0 +1,36 @@
+<div class="page-head">
+  <div><h1>Transactions</h1><p>Browse income, expenses and imported activity.</p></div>
+  <button mat-flat-button (click)="edit()">Add transaction</button>
+</div>
+<section class="panel" aria-label="Transaction history">
+  <div class="toolbar">
+    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Search transactions</mat-label><input matInput #search [value]="query()" (input)="query.set(search.value)"></mat-form-field>
+    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Type</mat-label><mat-select [value]="direction()" (selectionChange)="direction.set($event.value)">
+      <mat-option value="">All types</mat-option><mat-option value="Income">Income</mat-option><mat-option value="Expense">Expense</mat-option>
+    </mat-select></mat-form-field>
+    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Source</mat-label><mat-select [value]="source()" (selectionChange)="source.set($event.value)">
+      <mat-option value="">All sources</mat-option><mat-option value="Manual">Manual</mat-option><mat-option value="SMS">SMS</mat-option><mat-option value="Gmail">Gmail</mat-option>
+    </mat-select></mat-form-field>
+    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Status</mat-label><mat-select [value]="status()" (selectionChange)="status.set($event.value)">
+      <mat-option value="">All statuses</mat-option><mat-option value="Posted">Posted</mat-option><mat-option value="Pending">Pending</mat-option>
+    </mat-select></mat-form-field>
+  </div>
+  @if (rows().length) {
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable transaction table">
+      <table class="ledger"><thead><tr><th>Description</th><th>Date</th><th>Account</th><th>Source</th><th>Status</th><th class="amount">Amount</th><th>Actions</th></tr></thead>
+        <tbody>@for (row of rows(); track row.id) {
+          <tr><td>{{ row.name }}<br><small>{{ categoryName(row.categoryId) }}</small></td><td>{{ row.date }}</td>
+            <td>{{ accountName(row.accountId) }}</td><td><span class="badge">{{ row.source }}</span></td>
+            <td><span class="badge" [class.pending]="row.status === 'Pending'">{{ row.status }}</span></td>
+            <td class="amount" [class.income]="row.direction === 'Income'">{{ row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount) }}</td>
+            <td><div class="flex">
+              <button mat-button (click)="details(row)" [attr.aria-label]="'Details for ' + row.name">Details</button>
+              @if (row.status === 'Pending') { <button mat-button (click)="edit(row, true)" [attr.aria-label]="'Review ' + row.name">Review</button> }
+              @else { <button mat-button (click)="edit(row)" [attr.aria-label]="'Edit ' + row.name">Edit</button> }
+            </div></td>
+          </tr>
+        }</tbody>
+      </table>
+    </div>
+  } @else { <app-state-message title="No matching transactions" message="Try a different search or change the filters." /> }
+</section>

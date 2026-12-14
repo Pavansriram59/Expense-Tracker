@@ -264,3 +264,10 @@ flowchart LR
 - Added `AGENTS.md` with AI coding guidelines and project conventions.
 - Added `.gitignore` for Kotlin/Android, Python/FastAPI, Angular, and IDE files.
 - Added root `README.md`.
+
+## 2026-12-14 — Phase 5A: Angular Application Setup and UI Development
+
+- Added the standalone Angular mock workspace with a responsive navigation shell, light/dark appearance, financial dashboard, and authentication, account, transaction, category, budget, split expense and settings views.
+- Added typed in-memory fixtures behind an injected repository and Signals state. Mock import review excludes unposted data from financial totals; splits preserve the gross payment and track receivables separately.
+- Added focused Jasmine/Karma and Playwright checks. See [Phase 5A results](evidence/phase-05/TEST_RESULTS.md) for observed outcomes and [visual evidence](evidence/phase-05/ARTIFACTS.md) for screenshots.
+- No backend, Android, API, Gmail OAuth or email access changes. Phase 5B was not started.

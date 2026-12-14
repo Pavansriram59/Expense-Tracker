@@ -1,0 +1,81 @@
+<div class="page-head">
+  <div><h1>Split expenses</h1><p>Share a payment without changing the original expense.</p></div>
+  <button mat-flat-button (click)="creating.set(true)" [disabled]="creating()">New split</button>
+</div>
+@if (creating()) {
+  <form class="panel mb-4" (submit)="save($event)">
+    <h2>Allocate a payment</h2>
+    @if (eligible().length) {
+      <div class="toolbar mt-3">
+        <mat-form-field floatLabel="always" appearance="outline"><mat-label>Posted expense</mat-label>
+          <mat-select [value]="selected()" (selectionChange)="selected.set($event.value)">
+            @for (row of eligible(); track row.id) { <mat-option [value]="row.id">{{ row.name }} · {{ inr(row.amount) }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field floatLabel="always" appearance="outline"><mat-label>Split method</mat-label><mat-select [value]="mode()" (selectionChange)="mode.set($event.value)">
+          <mat-option value="Equal">Equal split</mat-option><mat-option value="Custom">Custom amounts</mat-option>
+        </mat-select></mat-form-field>
+      </div>
+      <fieldset>
+        <legend>Friends sharing this payment with you</legend>
+        @for (friend of store.data().friends; track friend.id) {
+          <div class="flex flex-wrap items-center gap-2">
+            <mat-checkbox [checked]="people().includes(friend.id)" (change)="toggle(friend.id, $event.checked)">{{ friend.name }}</mat-checkbox>
+            @if (mode() === 'Custom' && people().includes(friend.id)) {
+              <mat-form-field floatLabel="always" appearance="outline"><mat-label>{{ friend.name }} (INR)</mat-label>
+                <input matInput #share inputmode="decimal" [value]="custom()[friend.id] ?? ''" (input)="amount(friend.id, share.value)">
+              </mat-form-field>
+            }
+          </div>
+        }
+      </fieldset>
+      @if (payment() && people().length && personal() >= 0) {
+        <p class="mt-2">Your share: <strong>{{ inr(personal()) }}</strong></p>
+        @for (share of allocation(); track share.friendId) {
+          <p class="muted">{{ friendName(share.friendId) }}: {{ inr(share.amount) }}</p>
+        }
+      }
+      @if (error()) { <app-state-message kind="error" [title]="error()" /> }
+    } @else { <app-state-message title="No eligible payments" message="Add or post an unsplit expense first." /> }
+    <div class="flex gap-2 mt-3"><button mat-button type="button" (click)="close()">Cancel</button>
+      <button mat-flat-button type="submit" [disabled]="!payment() || !people().length">Save split</button>
+    </div>
+  </form>
+}
+<div class="two-columns">
+  <section class="panel">
+    <h2>Shared payments</h2>
+    @for (row of store.data().splits; track row.id) {
+      <article class="section-gap">
+        <h3>{{ paymentName(row.transactionId) }}</h3>
+        <ul>
+          @for (share of row.shares; track share.friendId) {
+            <li class="flex flex-wrap items-center justify-between gap-1">
+              <span>{{ friendName(share.friendId) }} · {{ inr(store.remaining(row.id, share)) }} due</span>
+              @if (store.remaining(row.id, share) > 0) {
+                <button mat-button (click)="store.settle(row.id, share.friendId)" [attr.aria-label]="'Settle ' + friendName(share.friendId) + ' for ' + paymentName(row.transactionId)">Settle in full</button>
+              } @else { <span class="badge">Settled</span> }
+            </li>
+          }
+        </ul>
+      </article>
+    } @empty { <app-state-message title="No split expenses yet" /> }
+  </section>
+  <section class="panel">
+    <h2>Friends and balances</h2>
+    <dl class="details">@for (friend of store.data().friends; track friend.id) {
+      <div><dt>{{ friend.name }}</dt><dd>{{ inr(outstanding(friend.id)) }} due</dd></div>
+    }</dl>
+  </section>
+</div>
+<section class="panel section-gap">
+  <h2>Settlement history</h2>
+  @if (store.data().settlements.length) {
+    <div class="table-scroll"><table class="ledger">
+      <thead><tr><th>Friend</th><th>Date</th><th class="amount">Received</th></tr></thead>
+      <tbody>@for (row of store.data().settlements.slice().reverse(); track row.id) {
+        <tr><td>{{ friendName(row.friendId) }}</td><td>{{ row.date }}</td><td class="amount">{{ inr(row.amount) }}</td></tr>
+      }</tbody>
+    </table></div>
+  } @else { <app-state-message title="No settlements recorded" /> }
+</section>

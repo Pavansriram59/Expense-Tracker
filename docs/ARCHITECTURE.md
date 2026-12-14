@@ -266,6 +266,12 @@ The Web application is structured for desktop and tablet users who require large
 
 ---
 
+### Phase 5A mock implementation
+
+Feature routes lazily load standalone screens under the main layout. Components use a Signals-backed finance store and shared Material editors/details, with a typed injection token separating the store from the synthetic in-memory repository. Both build configurations select mock mode. This synchronous demo boundary deliberately makes no HTTP calls; Phase 5B will need an asynchronous adapter and real authentication rather than reusing the simulated session guard.
+
+Integer paise represent all demo money. Account balances use gross posted movements and repayments; budgets and monthly analytics use the personal expense after deducting friend shares. Pending imports are excluded until explicitly posted. Repayments reduce receivables and do not count as income. Profile and ledger edits are ephemeral; local storage contains only the theme preference.
+
 ## 5. Offline-First & Bidirectional Synchronization Strategy
 
 To guarantee continuous usability without internet connectivity, the system uses a **Timestamped Delta Synchronization Engine** with client-side UUIDv7 generation.

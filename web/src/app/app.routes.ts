@@ -1,0 +1,25 @@
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
+import { Preferences } from './core/preferences';
+import { Shell } from './core/shell';
+
+export const routes: Routes = [
+  { path: 'login', title: 'Log in | Canopy', data: { mode: 'login' }, loadComponent: () => import('./features/auth/auth').then(m => m.Auth) },
+  { path: 'register', title: 'Create account | Canopy', data: { mode: 'register' }, loadComponent: () => import('./features/auth/auth').then(m => m.Auth) },
+  { path: 'forgot-password', title: 'Reset password | Canopy', data: { mode: 'reset' }, loadComponent: () => import('./features/auth/auth').then(m => m.Auth) },
+  {
+    path: '', component: Shell,
+    canActivate: [() => inject(Preferences).signedIn() || inject(Router).createUrlTree(['/login'])],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      { path: 'dashboard', title: 'Overview', loadComponent: () => import('./features/dashboard/dashboard').then(m => m.Dashboard) },
+      { path: 'accounts', title: 'Accounts', loadComponent: () => import('./features/accounts/accounts').then(m => m.Accounts) },
+      { path: 'transactions', title: 'Transactions', loadComponent: () => import('./features/transactions/transactions').then(m => m.Transactions) },
+      { path: 'categories', title: 'Categories', loadComponent: () => import('./features/categories/categories').then(m => m.Categories) },
+      { path: 'budgets', title: 'Budgets', loadComponent: () => import('./features/budgets/budgets').then(m => m.Budgets) },
+      { path: 'splits', title: 'Split expenses', loadComponent: () => import('./features/splits/splits').then(m => m.Splits) },
+      { path: 'settings', title: 'Settings', loadComponent: () => import('./features/settings/settings').then(m => m.Settings) },
+    ],
+  },
+  { path: '**', redirectTo: 'dashboard' },
+];

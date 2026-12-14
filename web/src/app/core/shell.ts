@@ -1,0 +1,45 @@
+import { Component, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter } from 'rxjs';
+import { MatButtonModule } from '@angular/material/button';
+import { MatMenuModule } from '@angular/material/menu';
+import { FinanceStore } from '../state/finance-store';
+import { Preferences } from './preferences';
+
+const navigation = [
+  { path: 'dashboard', name: 'Overview', icon: '▦' },
+  { path: 'accounts', name: 'Accounts', icon: '▤' },
+  { path: 'transactions', name: 'Transactions', icon: '⇄' },
+  { path: 'categories', name: 'Categories', icon: '◇' },
+  { path: 'budgets', name: 'Budgets', icon: '◔' },
+  { path: 'splits', name: 'Split expenses', icon: '⑂' },
+  { path: 'settings', name: 'Settings', icon: '⚙' },
+];
+
+/** Responsive app navigation and profile actions. */
+@Component({
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatButtonModule, MatMenuModule],
+  templateUrl: './shell.html',
+})
+export class Shell {
+  readonly store = inject(FinanceStore);
+  readonly preferences = inject(Preferences);
+  readonly links = navigation;
+  readonly menuOpen = signal(false);
+  readonly title = signal('Overview');
+  private readonly router = inject(Router);
+
+  constructor() {
+    this.router.events.pipe(filter(event => event instanceof NavigationEnd), takeUntilDestroyed()).subscribe(event => {
+      this.title.set(navigation.find(link => event.urlAfterRedirects.split('?')[0] === '/' + link.path)?.name ?? 'Overview');
+      this.menuOpen.set(false);
+    });
+  }
+
+  /** End the local demo session. */
+  signOut(): void {
+    this.preferences.signedIn.set(false);
+    void this.router.navigateByUrl('/login');
+  }
+}

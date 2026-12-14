@@ -198,3 +198,26 @@ Keep the release private key in a restricted secret store and back it up securel
 
 ## 📄 License
 MIT License. See `LICENSE` for details.
+
+## Web preview — Phase 5A
+
+Run from `web/` with Node 22.12+ (22.x) or Node 24 and npm:
+
+```sh
+npm ci
+npm start
+```
+
+Open http://localhost:4200 and choose **Explore demo**. Sign-in, registration, password reset and provider settings are UI previews, not production services. The synthetic INR ledger and profile changes reset on page refresh. Only the browser theme preference persists. The default statement is December 2026; select another statement month in the overview to inspect historical or newly added periods.
+
+| Choice | Why |
+| --- | --- |
+| Angular 20.3 standalone, Router, Signals and RxJS 7.8 | Within the repository's Angular 18+ baseline; lazy feature routes and local state without a global state library. RxJS handles router events and dialog completion. |
+| TypeScript 5.9, Angular template checks, ESLint 9 | Strict types, templates and static analysis. |
+| Angular Material/CDK 20.2, Tailwind CSS 4.1 + PostCSS | One set of UI controls, dialogs and menus; Tailwind utilities and shared Sass for layouts and the theme. |
+| Apache ECharts 6 | Modular bar and donut charts with a textual alternative. |
+| Jasmine/Karma and Playwright | Ledger invariants and browser-level interaction tests. |
+
+Validation from `web/`: `npm run build`, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run test:e2e`. Install Playwright Chromium with `npx playwright install chromium`, or set `CHROME_BIN` to an installed Chrome executable for both test suites. Browser checks run against a local development server and can save synthetic screenshots (set EVIDENCE_SCREENSHOTS=1) to the Phase 5 evidence directory.
+
+See [Phase 5A evidence](evidence/phase-05/SUMMARY.md). No API requests, Gmail authorization, or email access are implemented.

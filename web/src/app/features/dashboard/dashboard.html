@@ -1,0 +1,71 @@
+<div class="page-head">
+  <div><h1>Financial overview</h1><p>Your balances, spending and cash flow at a glance.</p></div>
+  <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Statement month</mat-label>
+    <mat-select [value]="month()" (selectionChange)="month.set($event.value)">
+      @for (item of months(); track item) { <mat-option [value]="item">{{ monthLabel(item) }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+</div>
+
+<div class="cards">
+  <section class="panel stat stat-main"><span class="stat-label">Total balance</span><strong>{{ inr(balance()) }}</strong><small class="muted">Across {{ store.data().accounts.length }} accounts</small></section>
+  <section class="panel stat"><span class="stat-label">Monthly income</span><strong>{{ inr(totals().income) }}</strong><small>Posted income</small></section>
+  <section class="panel stat"><span class="stat-label">Monthly expenses</span><strong>{{ inr(totals().expense) }}</strong><small>Personal share of posted spending</small></section>
+  <section class="panel stat"><span class="stat-label">Net savings</span><strong>{{ inr(totals().income - totals().expense) }}</strong><small>Income less personal spending</small></section>
+</div>
+
+<div class="two-columns chart-grid section-gap">
+  <section class="panel" aria-labelledby="cash-flow">
+    <h2 id="cash-flow">Income vs. expenses</h2>
+    <p class="panel-sub">Monthly cash flow · INR</p>
+    @defer (on immediate) {
+      <app-chart [options]="cashFlow()" />
+    } @placeholder {
+      <app-state-message kind="loading" title="Loading cash flow" />
+    }
+    <div class="legend"><span>Income</span><span>Expenses</span></div>
+    <details class="section-gap"><summary>View monthly figures</summary>
+      <div class="table-scroll">
+        <table class="ledger"><thead><tr><th>Month</th><th class="amount">Income</th><th class="amount">Expenses</th></tr></thead>
+          <tbody>@for (row of trend(); track row.label) {
+            <tr><td>{{ row.label }}</td><td class="amount">{{ inr(row.income) }}</td><td class="amount">{{ inr(row.expense) }}</td></tr>
+          }</tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+  <section class="panel" aria-labelledby="spending">
+    <h2 id="spending">Spending by category</h2>
+    <p class="panel-sub">{{ monthLabel(month()) }} · Personal share</p>
+    @if (categories().length) {
+      @defer (on immediate) {
+        <app-chart [options]="spending()" />
+      } @placeholder {
+        <app-state-message kind="loading" title="Loading category chart" />
+      }
+      <div class="legend">
+        @for (row of categories(); track row.name) { <span>{{ row.name }} {{ inr(row.value) }}</span> }
+      </div>
+    } @else { <app-state-message title="No posted expenses for this month" /> }
+  </section>
+</div>
+
+<section class="panel section-gap" aria-labelledby="recent">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div><h2 id="recent">Recent transactions</h2><p class="panel-sub">Latest activity across your accounts</p></div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a class="badge pending" routerLink="/transactions" [queryParams]="{status: 'Pending'}">{{ store.pendingCount() }} pending</a>
+      <a mat-button routerLink="/transactions">View all</a>
+    </div>
+  </div>
+  <div class="table-scroll">
+    <table class="ledger"><thead><tr><th>Transaction</th><th>Date</th><th>Source</th><th class="amount">Amount</th></tr></thead>
+      <tbody>@for (row of recent(); track row.id) {
+        <tr><td>{{ row.name }} @if (row.status === 'Pending') { <span class="badge pending">Pending</span> }</td>
+          <td>{{ row.date }}</td><td><span class="badge">{{ row.source }}</span></td>
+          <td class="amount" [class.income]="row.direction === 'Income'">{{ row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount) }}</td></tr>
+      }</tbody>
+    </table>
+  </div>
+</section>

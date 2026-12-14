@@ -1,0 +1,38 @@
+<a class="skip-link" href="#main-content">Skip to content</a>
+<div class="app-shell">
+  <aside class="sidebar" [class.open]="menuOpen()" id="app-navigation">
+    <a class="brand" routerLink="/dashboard"><span aria-hidden="true" class="brand-mark">◒</span><span>Canopy<small>PERSONAL FINANCE</small></span></a>
+    <nav aria-label="Main navigation">
+      @for (link of links; track link.path) {
+        <a [routerLink]="'/' + link.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+          <span aria-hidden="true" class="nav-icon">{{ link.icon }}</span>{{ link.name }}
+        </a>
+      }
+    </nav>
+    <div class="sidebar-footer"><span class="status-dot"></span> Demo workspace</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="flex items-center gap-3">
+        <button type="button" mat-button class="mobile-menu" (click)="menuOpen.set(!menuOpen())"
+          aria-controls="app-navigation" [attr.aria-expanded]="menuOpen()">Menu</button>
+        <span class="topbar-title">{{ title() }}</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button mat-button type="button" class="theme-button" (click)="preferences.toggle()"
+          [attr.aria-label]="preferences.theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'">
+          <span aria-hidden="true">{{ preferences.theme() === 'dark' ? '☀' : '☾' }}</span>
+        </button>
+        <button mat-button type="button" [matMenuTriggerFor]="profileMenu" aria-label="Profile menu">
+          <span class="avatar">{{ store.data().user.name.charAt(0) }}</span>
+          <span class="profile-name">{{ store.data().user.name }}</span>
+        </button>
+        <mat-menu #profileMenu="matMenu">
+          <a mat-menu-item routerLink="/settings">Profile settings</a>
+          <button mat-menu-item type="button" (click)="signOut()">Sign out</button>
+        </mat-menu>
+      </div>
+    </header>
+    <main id="main-content" tabindex="-1" class="page"><router-outlet /></main>
+  </div>
+</div>
