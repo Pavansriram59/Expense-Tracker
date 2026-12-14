@@ -225,3 +225,11 @@ Validation from `web/`: `npm run build`, `npm run typecheck`, `npm run lint`, `n
 For live browser tests, start the disposable PostgreSQL-backed fixture with `python -m tests.web_preview_server` from `backend/` using the configured backend environment in development mode. Then run `npm run test:e2e:live` from `web/`. Use a local test database; the fixture creates a temporary schema and removes it at shutdown.
 
 See [Phase 5A demo evidence](evidence/phase-05/SUMMARY.md), [Phase 5B API evidence](evidence/phase-05/5b/SUMMARY.md), and the [browser API contract](docs/API_CONTRACT.md#11-phase-5b-angular-integration).
+
+### Gmail and transaction review — Phase 5C
+
+Open **Settings → Manage Gmail** for shared connection state or **Transactions → Review imports** for the incoming queue. Live authorization requires the existing server Gmail configuration and Google release gates; set the configured Angular return URL to the same HTTPS application origin plus `/settings/gmail`. Real Google access was not verified. Live sync history, mailbox addresses and import counts are unavailable through the current API.
+
+Choose **Synthetic demo** (or start Angular with `npm start -- --configuration demo`) to connect a fictional mailbox and run **Import now**. Review the ₹250 email, compare the ₹1,200 Gmail/SMS pair, or reject the incorrectly detected alert. Run import again for an empty result, or use **Simulate import failure**. The sandbox makes no Google or Gmail API calls and does not change the live ledger.
+
+See the [Phase 5C evidence](evidence/phase-05/5c/SUMMARY.md) and [Gmail UI contract](docs/API_CONTRACT.md#12-phase-5c-gmail-ui-and-pending-review).

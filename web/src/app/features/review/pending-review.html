@@ -1,0 +1,54 @@
+<div class="page-head">
+  <div><h1>Pending transaction review</h1><p>Check amount, account and source before posting an imported payment.</p></div>
+  <a mat-button [routerLink]="demo ? '/settings/gmail/demo' : '/transactions'">{{ demo ? 'Back to demo imports' : 'Back to transactions' }}</a>
+</div>
+@if (demo) { <p class="badge pending mb-4">Synthetic demo · Decisions stay here and do not affect your ledger</p> }
+<app-request-status [loading]="request.loading() || context.loading()" [error]="request.error() || context.error()"
+  (retry)="request.retry(); context.retry()" />
+@if (demo || request.value()) {
+  <section class="panel" aria-labelledby="pending-list">
+    <h2 id="pending-list">Awaiting review</h2>
+    @if (rows().length) {
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Pending transactions">
+        <table class="ledger">
+          <thead><tr><th scope="col">Payment</th><th scope="col">Date (UTC)</th><th scope="col">Account</th><th scope="col">Source</th><th scope="col">Review</th><th scope="col" class="amount">Amount</th><th scope="col">Actions</th></tr></thead>
+          <tbody>
+            @for (row of rows(); track row.id) {
+              <tr>
+                <td><strong>{{ row.name }}</strong><br><small>{{ row.direction }}</small></td>
+                <td>{{ row.date }}</td><td>{{ accountName(row) }}</td>
+                <td><span class="badge">{{ row.source }}</span></td>
+                <td>
+                  <span class="badge" [class.pending]="row.confidence < 0.8">{{ row.confidence < 0.8 ? 'Needs attention' : 'Pending review' }}</span>
+                  <br><small>Parse confidence {{ (row.confidence * 100).toFixed(0) }}%</small>
+                  @if (duplicate(row)) { <br><span class="badge pending">Possible duplicate</span> }
+                </td>
+                <td class="amount">{{ inr(row.amount, row.currency) }}</td>
+                <td>
+                  <div class="flex flex-wrap gap-1">
+                    <button mat-button (click)="edit(row)" [disabled]="!choices()" [attr.aria-label]="'Edit ' + row.name">Edit</button>
+                    <button mat-button (click)="edit(row, true)" [disabled]="!choices()" [attr.aria-label]="'Confirm ' + row.name">Confirm</button>
+                    <button mat-button (click)="reject(row)" [attr.aria-label]="'Reject ' + row.name">Reject</button>
+                    <button mat-button (click)="findMatch(row)" [attr.aria-label]="'Find match for ' + row.name">Find match</button>
+                    @if (row.direction === 'Expense') {
+                      <button mat-button (click)="edit(row, true, true)" [disabled]="!choices()" [attr.aria-label]="'Confirm shared expense ' + row.name">Confirm shared</button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <app-state-message title="No pending transactions" [message]="demo ? 'Run a synthetic import to explore the queue.' : 'New Gmail or SMS candidates will appear here when the backend receives them.'" />
+    }
+    @if (request.value(); as result) {
+      <div class="flex items-center justify-between section-gap">
+        <button mat-button [disabled]="page() === 1 || request.loading()" (click)="page.set(page() - 1)">Previous</button>
+        <span>Page {{ result.page }}</span>
+        <button mat-button [disabled]="!result.has_more || request.loading()" (click)="page.set(page() + 1)">Next</button>
+      </div>
+    }
+  </section>
+}

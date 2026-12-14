@@ -1,7 +1,7 @@
 /** Monetary values are integer paise, including opening balances. */
 export type Direction = 'Income' | 'Expense';
 export type AccountKind = 'Bank' | 'Cash' | 'Card' | 'Wallet';
-export type Source = 'Manual' | 'SMS' | 'Gmail';
+export type Source = 'Manual' | 'SMS' | 'Gmail' | 'Other import';
 export interface User { name: string; email: string }
 export interface Account { id: string; name: string; kind: AccountKind; opening: number }
 export interface Category { id: string; name: string; direction: Direction; builtIn: boolean }

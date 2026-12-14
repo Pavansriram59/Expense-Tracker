@@ -61,7 +61,8 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div><h2 id="recent">Recent transactions</h2><p class="panel-sub">Latest activity across your accounts</p></div>
     <div class="flex flex-wrap items-center gap-2">
-      <a class="badge pending" routerLink="/transactions" [queryParams]="{status: 'Pending'}">{{ pending() }} pending</a>
+      <a class="badge pending" [routerLink]="store.demo ? '/transactions' : '/transactions/review'"
+        [queryParams]="store.demo ? {status: 'Pending'} : null">{{ pending() }} pending</a>
       <a mat-button routerLink="/transactions">View all</a>
     </div>
   </div>

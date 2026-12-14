@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
@@ -18,7 +18,7 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Searchable transaction ledger with mock manual entry and import review. */
 @Component({
-  imports: [MatButtonModule, MatInputModule, MatSelectModule, StateMessage, RequestStatus],
+  imports: [MatButtonModule, MatInputModule, MatSelectModule, StateMessage, RequestStatus, RouterLink],
   templateUrl: './transactions.html',
 })
 export class Transactions {
@@ -44,15 +44,18 @@ export class Transactions {
 
   constructor() {
     if (this.store.demo) return;
+    if (this.status() === 'Pending') {
+      void inject(Router).navigateByUrl('/transactions/review', { replaceUrl: true });
+      return;
+    }
     this.loadChoices();
     effect(onCleanup => {
       const page = this.page();
-      const pending = this.status() === 'Pending';
       const q = this.query().trim();
       const type = this.direction().toUpperCase();
       const source = this.source().toUpperCase();
       const include_voided = this.status() === 'All history';
-      const timer = setTimeout(() => this.request.load(pending ? this.api.pending(page) : this.api.transactions({
+      const timer = setTimeout(() => this.request.load(this.api.transactions({
         page, include_voided, ...(q ? { q } : {}), ...(type ? { type } : {}), ...(source ? { source } : {}),
       }), true), 200);
       onCleanup(() => clearTimeout(timer));

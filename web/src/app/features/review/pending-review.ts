@@ -1,0 +1,192 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { firstValueFrom, forkJoin } from 'rxjs';
+import { Draft, FinanceApi, LedgerRow, Page, RealAccount, ReviewCandidate } from '../../core/api/finance-api';
+import { apiError, requestState } from '../../core/api/request-state';
+import { GmailDemo } from '../../mocks/gmail-demo';
+import { Category } from '../../models/finance';
+import { inr, paise } from '../../models/money';
+import { Details } from '../../shared/details';
+import { entities, openEditor, options } from '../../shared/editor';
+import { RequestStatus } from '../../shared/request-status';
+import { StateMessage } from '../../shared/state-message';
+import { FinanceStore } from '../../state/finance-store';
+
+type Context = { accounts: RealAccount[]; categories: Category[] };
+
+/** Use the original observation, not the editable amount, for possible matches. */
+export function compatible(candidate: ReviewCandidate, other: LedgerRow): boolean {
+  return candidate.id !== other.id && paise(candidate.observedAmount) === other.amount &&
+    candidate.observedDirection === other.direction && candidate.currency === other.currency;
+}
+
+/** Candidate review for all backend sources, with an isolated synthetic mode. */
+@Component({
+  imports: [RouterLink, MatButtonModule, RequestStatus, StateMessage],
+  templateUrl: './pending-review.html',
+})
+export class PendingReview {
+  private readonly api = inject(FinanceApi);
+  private readonly dialog = inject(MatDialog);
+  private readonly snack = inject(MatSnackBar);
+  private readonly sandbox = inject(GmailDemo);
+  readonly demo = inject(FinanceStore).demo || inject(ActivatedRoute).snapshot.data['synthetic'] === true;
+  readonly inr = inr;
+  readonly page = signal(1);
+  readonly request = requestState<Page<ReviewCandidate>>();
+  readonly context = requestState<Context>();
+  readonly rows = computed(() => this.demo ? this.sandbox.pending() : this.request.value()?.items ?? []);
+  readonly choices = computed(() => this.demo
+    ? { accounts: [this.sandbox.account], categories: this.sandbox.categories } : this.context.value());
+
+  constructor() {
+    if (this.demo) return;
+    this.context.load(forkJoin({ accounts: this.api.accounts(), categories: this.api.categories() }));
+    effect(() => this.request.load(this.api.pending(this.page()), true));
+  }
+
+  /** Show extracted account reference until the reviewer assigns an owned account. */
+  accountName(row: ReviewCandidate): string {
+    return this.choices()?.accounts.find(account => account.id === row.accountId)?.name ??
+      (row.reference ? 'Unassigned · ' + row.reference : 'Not assigned');
+  }
+
+  /** A similar observation on this page is a warning, not a duplicate decision. */
+  duplicate(row: ReviewCandidate): boolean {
+    return this.rows().some(other => row.source !== other.source && compatible(row, {
+      ...other, amount: paise(other.observedAmount), direction: other.observedDirection,
+    }) && row.observedDate.slice(0, 10) === other.observedDate.slice(0, 10))
+      || (this.demo && this.sandbox.posted().some(item => compatible(row, item)));
+  }
+
+  /** Save a corrected draft or confirm a posting. */
+  edit(row: ReviewCandidate, confirm = false, split = false): void {
+    const context = this.choices();
+    if (!context) return;
+    const accounts = context.accounts.filter(item => !item.archived && item.currency === row.currency);
+    openEditor(this.dialog, this.snack, {
+      title: confirm ? 'Confirm ' + row.name : 'Edit ' + row.name,
+      action: confirm ? 'Confirm transaction' : 'Save corrections',
+      message: this.reviewMessage(row, confirm, split),
+      fields: [
+        { key: 'merchant', label: 'Merchant or description', value: row.name },
+        { key: 'date', label: 'Date (UTC)', type: 'date', value: row.date },
+        { key: 'amount', label: 'Amount (' + row.currency + ')', value: (row.amount / 100).toFixed(2) },
+        { key: 'account', label: 'Account', options: entities(accounts), value: row.accountId },
+        { key: 'direction', label: 'Type', options: options(['Income', 'Expense']), value: row.direction },
+        { key: 'category', label: 'Category', optional: true, value: this.categoryValue(context, row),
+          options: this.categoryOptions(context, row) },
+      ],
+      save: async values => {
+        const draft = this.draft(row, values, accounts, context.categories);
+        if (split && draft.transaction_type !== 'EXPENSE') throw new Error('Only an expense can be shared.');
+        await this.apply(() => {
+          if (this.demo) return this.sandbox.review(row, confirm ? 'confirm' : 'edit', draft);
+          return firstValueFrom(confirm ? this.api.confirm(row.id, row.version, draft)
+            : this.api.editCandidate(row.id, row.version, draft));
+        });
+        if (split) this.openSplitPlaceholder();
+      },
+    });
+  }
+
+  /** Reject a misidentified payment without posting it. */
+  reject(row: ReviewCandidate): void {
+    openEditor(this.dialog, this.snack, {
+      title: 'Reject ' + row.name, message: 'This removes the candidate from the pending queue without changing balances.',
+      action: 'Reject transaction', fields: [],
+      save: () => this.apply(() => this.demo ? this.sandbox.review(row, 'reject')
+        : firstValueFrom(this.api.reject(row.id, row.version))),
+    });
+  }
+
+  /** Open the explicitly selected linking flow; never post a second payment. */
+  async findMatch(row: ReviewCandidate): Promise<void> {
+    let candidates: LedgerRow[];
+    try {
+      candidates = this.demo ? this.sandbox.posted() : (await firstValueFrom(this.api.transactions({
+        type: row.observedDirection.toUpperCase(), min_amount: row.observedAmount, max_amount: row.observedAmount,
+        date_from: row.observedDate.slice(0, 10) + 'T00:00:00Z',
+        date_to: row.observedDate.slice(0, 10) + 'T23:59:59.999Z', limit: 100,
+      }))).items;
+    } catch (error) {
+      this.snack.open(apiError(error), 'Dismiss');
+      return;
+    }
+    const matches = candidates.filter(item => compatible(row, item) && (!row.draft || row.accountId === item.accountId));
+    this.openMatchEditor(row, matches);
+  }
+
+  private openMatchEditor(row: ReviewCandidate, matches: LedgerRow[]): void {
+    if (!matches.length) {
+      this.dialog.open(Details, { data: { title: 'No compatible posting found',
+        fields: [{ label: 'Next step', value: 'Only confirmed postings on the original date were searched.' }] } });
+      return;
+    }
+    openEditor(this.dialog, this.snack, {
+      title: 'Link duplicate observation', action: 'Link without posting',
+      message: 'Check the merchant, account and date. Linking preserves this source without changing the balance.',
+      fields: [{ key: 'target', label: 'Confirmed transaction', options: matches.map(item => ({
+        value: item.id, label: [item.name, this.choices()?.accounts.find(account => account.id === item.accountId)?.name,
+          item.date, inr(item.amount, item.currency)].filter(Boolean).join(' · '),
+      })) }],
+      save: values => this.apply(() => this.demo ? this.sandbox.review(row, 'link', undefined, values['target'])
+        : firstValueFrom(this.api.linkDuplicate(row.id, row.version, values['target']!))),
+    });
+  }
+
+  private categoryValue(context: Context, row: ReviewCandidate): string {
+    if (!row.categoryId) return '';
+    return context.categories.find(item => item.name === row.categoryId && item.direction === row.direction)?.id ?? 'historical';
+  }
+
+  private categoryOptions(context: Context, row: ReviewCandidate) {
+    const list = context.categories.map(category => ({ value: category.id, label: category.name + ' · ' + category.direction }));
+    if (this.categoryValue(context, row) === 'historical') list.push({ value: 'historical', label: row.categoryId });
+    return [{ value: '', label: 'Uncategorized' }, ...list];
+  }
+
+  private draft(row: ReviewCandidate, values: Record<string, string>, accounts: RealAccount[], categories: Category[]): Draft {
+    const amount = values['amount'] ?? '';
+    const account = accounts.find(item => item.id === values['account']);
+    const direction = values['direction'];
+    const selected = categories.find(item => item.id === values['category']);
+    const historical = values['category'] === 'historical';
+    const category = historical ? row.categoryId : selected?.name ?? null;
+    if (!account || !(paise(amount) > 0)) throw new Error('Select an account and enter a positive amount with up to two decimals.');
+    if ((selected && selected.direction !== direction) || (historical && row.direction !== direction)) {
+      throw new Error('Choose a category that matches the transaction type.');
+    }
+    return {
+      account_id: account.id, to_account_id: null, amount, currency: account.currency, category,
+      transaction_type: direction === 'Income' ? 'INCOME' : 'EXPENSE',
+      transaction_date: values['date'] === row.date ? row.occurredAt ?? row.observedDate : values['date'] + 'T00:00:00Z',
+      description: values['merchant']!, notes: row.draft?.notes, payment_method: row.draft?.payment_method,
+    };
+  }
+
+  private reviewMessage(row: ReviewCandidate, confirm: boolean, split: boolean): string {
+    const warning = this.duplicate(row) ? 'Possible duplicate: compare the sources or link to an existing posting before confirming. ' : '';
+    if (split) return warning + 'The full payment will post once. Split allocation is not available yet.';
+    return warning + (confirm ? 'Confirm to post once to the selected account.' : 'Corrections are saved without posting.');
+  }
+
+  private async apply(action: () => unknown): Promise<void> {
+    try {
+      await action();
+      if (!this.demo) this.request.retry();
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 409) this.request.retry();
+      throw error;
+    }
+  }
+
+  private openSplitPlaceholder(): void {
+    this.dialog.open(Details, { data: { title: 'Split expense · Phase 6 preview',
+      fields: [{ label: 'Status', value: 'Payment posted. Split allocation and settlement are not available yet.' }] } });
+  }
+}

@@ -38,8 +38,9 @@ export class Shell {
   private readonly router = inject(Router);
 
   constructor() {
-    this.router.events.pipe(filter(event => event instanceof NavigationEnd), takeUntilDestroyed()).subscribe(event => {
-      this.title.set(navigation.find(link => event.urlAfterRedirects.split('?')[0] === '/' + link.path)?.name ?? 'Overview');
+    this.router.events.pipe(filter(event => event instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => {
+      const current = this.router.routerState.snapshot.root.firstChild?.firstChild?.title;
+      this.title.set(current ?? 'Overview');
       this.menuOpen.set(false);
     });
   }

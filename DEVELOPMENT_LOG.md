@@ -279,3 +279,10 @@ flowchart LR
 - Added the owner-scoped category catalog and exact-decimal dashboard aggregate. The backend owns posted balances, excludes pending and voided entries from totals, and excludes transfers from monthly income and expenses.
 - Added Angular HTTP, PostgreSQL API, and live browser integration checks. See [Phase 5B evidence](evidence/phase-05/5b/SUMMARY.md).
 - No Gmail, split settlement, or Phase 5C work was started.
+
+## 2026-12-14 — Phase 5C: Gmail Integration UI and Transaction Review
+
+- Added connected accounts and Gmail authorization/status/disconnect UI against the existing shared backend. Browser callback handling matches an unexpired tab-owned flow and removes the opaque result from the browser URL before Angular routing.
+- Added a separate synthetic import adapter for testable history, counts, success, empty results and failures. Real Gmail reads and sync history remain Phase 7 work.
+- Added the unified review queue with confidence, separate draft edits, versioned confirm/reject/link decisions, and a shared-expense confirmation placeholder. Android and FastAPI code are unchanged.
+- See [Phase 5C validation and UI evidence](evidence/phase-05/5c/SUMMARY.md). No real Google access or Phase 6 implementation.

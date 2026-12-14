@@ -1,0 +1,52 @@
+import { expect, test } from '@playwright/test';
+
+test('OAuth redirect and completion use mocked Google and retain no callback fragment', async ({ page }) => {
+  const flow = crypto.randomUUID();
+  const proof = 'r'.repeat(43);
+  let state = 'disconnected';
+  let completed = 0;
+  const endpoint = '**/api/v1/email-connections/gmail/';
+  await page.route(endpoint + 'status', route => route.fulfill({ json: { provider: 'gmail', status: state, scopes: [] } }));
+  await page.route(endpoint + 'authorize', async route => {
+    expect(route.request().postDataJSON()).toEqual({ platform: 'angular' });
+    await route.fulfill({ json: {
+      flow_id: flow, expires_at: new Date(Date.now() + 60_000).toISOString(),
+      authorization_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=synthetic',
+    } });
+  });
+  await page.route(/^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/, route => route.fulfill({
+    status: 303,
+    headers: { Location: new URL('/settings/gmail', page.url()).href + '#flow_id=' + flow + '&status=authorized&result=' + proof },
+  }));
+  await page.route(endpoint + 'complete', async route => {
+    expect(route.request().postDataJSON()).toEqual({ flow_id: flow, result: proof });
+    expect(page.url()).not.toContain('#');
+    state = 'connected';
+    completed++;
+    await route.fulfill({ json: { provider: 'gmail', status: state, scopes: [] } });
+  });
+  await page.route(endpoint + 'sync', route => route.fulfill({ status: 501, json: { code: 'GMAIL_SYNC_NOT_IMPLEMENTED' } }));
+  await page.route(endpoint + 'disconnect', async route => {
+    state = 'disconnected';
+    await route.fulfill({ status: 204 });
+  });
+
+  await page.goto('/register');
+  await page.getByLabel('Name', { exact: true }).fill('OAuth Fixture');
+  await page.getByLabel('Email').fill('oauth-' + crypto.randomUUID() + '@example.com');
+  await page.getByLabel('Password').fill('Synthetic-fixture-521');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Financial overview' })).toBeVisible();
+  await page.goto('/settings/gmail');
+  await expect(page.getByText('Not connected', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Connect Gmail', exact: true }).click();
+  await expect(page.getByText('Gmail connected.', { exact: true })).toBeVisible();
+  expect(completed).toBe(1);
+  await expect(page).toHaveURL(/\/settings\/gmail$/);
+  expect(await page.evaluate(() => sessionStorage.getItem('canopy-gmail-flow'))).toBeNull();
+  await page.getByRole('button', { name: 'Import now' }).click();
+  await expect(page.getByText('The connection was checked. The server cannot read or import emails yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Disconnect Gmail' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect', exact: true }).click();
+  await expect(page.getByText('Not connected', { exact: true })).toBeVisible();
+});

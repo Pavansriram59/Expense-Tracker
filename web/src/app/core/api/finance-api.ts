@@ -28,7 +28,9 @@ export interface WireTransaction extends Draft {
 }
 interface WireCandidate {
   id: string; version: number; source: WireSource; draft: Draft | null;
-  facts: { amount: string; currency: string; direction: 'debit' | 'credit'; timestamp: string; merchant: string | null };
+  facts: { amount: string; currency: string; direction: 'debit' | 'credit'; timestamp: string;
+    merchant: string | null; account_reference: string | null; parse_confidence: string };
+  transaction_id: string | null;
 }
 export interface Page<T> { items: T[]; page: number; limit: number; has_more: boolean }
 interface Month { month: string; income: string; expenses: string }
@@ -38,6 +40,10 @@ export interface DashboardResponse extends Month {
 }
 export interface LedgerRow extends Transaction {
   version?: number; currency?: string; draft?: Draft; sources?: Source[]; occurredAt?: string;
+}
+export interface ReviewCandidate extends LedgerRow {
+  version: number; currency: string; confidence: number; reference: string | null;
+  observedAmount: string; observedDirection: Direction; observedDate: string;
 }
 export interface RealAccount extends Account { current: number; currency: string; archived: boolean; suffix: string | null }
 
@@ -53,15 +59,17 @@ export function ledgerRow(row: WireTransaction): LedgerRow {
   };
 }
 
-function candidateRow(row: WireCandidate): LedgerRow {
+function candidateRow(row: WireCandidate): ReviewCandidate {
   const draft = row.draft;
   return {
     id: row.id, name: draft?.description ?? row.facts.merchant ?? 'Imported transaction',
     amount: paise(draft?.amount ?? row.facts.amount), accountId: draft?.account_id ?? '', categoryId: draft?.category ?? '',
     direction: draft ? draft.transaction_type === 'INCOME' ? 'Income' : 'Expense' : row.facts.direction === 'credit' ? 'Income' : 'Expense',
-    date: (draft?.transaction_date ?? row.facts.timestamp).slice(0, 10), source: displaySources[row.source],
+    date: (draft?.transaction_date ?? row.facts.timestamp).slice(0, 10), source: displaySources[row.source] ?? 'Other import',
     occurredAt: draft?.transaction_date ?? row.facts.timestamp, status: 'Pending', version: row.version, currency: draft?.currency ?? row.facts.currency,
-    draft: draft ?? undefined,
+    draft: draft ?? undefined, confidence: Number(row.facts.parse_confidence), reference: row.facts.account_reference,
+    observedAmount: row.facts.amount, observedDirection: row.facts.direction === 'credit' ? 'Income' : 'Expense',
+    observedDate: row.facts.timestamp,
   };
 }
 
@@ -134,9 +142,22 @@ export class FinanceApi {
   void(id: string) { return this.http.delete<WireTransaction>(apiRoot + '/transactions/' + id); }
   /** Explicitly confirm a reviewed candidate. */
   confirm(id: string, version: number, draft: Draft) {
-    return this.http.post<WireCandidate>(apiRoot + '/transaction-candidates/' + id + '/decisions', {
-      version, action: 'CONFIRM', draft,
-    });
+    return this.decide(id, { version, action: 'CONFIRM', draft });
+  }
+  /** Save reviewed corrections separately from posting. */
+  editCandidate(id: string, version: number, draft: Draft) {
+    return this.http.patch<WireCandidate>(apiRoot + '/transaction-candidates/' + id, { version, draft });
+  }
+  /** Dismiss an incorrectly detected payment without affecting balances. */
+  reject(id: string, version: number) {
+    return this.decide(id, { version, action: 'REJECT' });
+  }
+  /** Attach an observation to a compatible confirmed posting without posting again. */
+  linkDuplicate(id: string, version: number, transaction_id: string) {
+    return this.decide(id, { version, action: 'DUPLICATE', transaction_id });
+  }
+  private decide(id: string, body: { version: number; action: 'CONFIRM' | 'REJECT' | 'DUPLICATE'; draft?: Draft; transaction_id?: string }) {
+    return this.http.post<WireCandidate>(apiRoot + '/transaction-candidates/' + id + '/decisions', body);
   }
   /** Load authoritative monthly and account totals. */
   dashboard(month: string) {

@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatInputModule } from '@angular/material/input';
@@ -11,7 +12,7 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Profile, theme, and provider placeholders for the synthetic workspace. */
 @Component({
-  imports: [ReactiveFormsModule, MatButtonModule, MatInputModule, MatRadioModule, StateMessage],
+  imports: [ReactiveFormsModule, MatButtonModule, MatInputModule, MatRadioModule, StateMessage, RouterLink],
   template: `
     <div class="page-head"><div><h1>Settings</h1><p>Manage your profile, preferences and connections.</p></div></div>
     <div class="two-columns">
@@ -32,11 +33,11 @@ import { StateMessage } from '../../shared/state-message';
         </mat-radio-group>
       </section>
       <section class="panel">
-        <h2>Connected accounts</h2><p class="panel-sub">Bank connections are not available.</p>
-      </section>
-      <section class="panel">
-        <div class="flex flex-wrap items-center justify-between gap-2"><h2>Gmail</h2><span class="badge">{{ store.data().gmail.status }}</span></div>
-        <p class="panel-sub">This preview does not request permissions or access email.</p>
+        <h2>Connected accounts</h2>
+        <p class="panel-sub">Manage optional Gmail access and import review.</p>
+        @if (store.demo) { <span class="badge">Not connected</span> }
+        <a mat-button class="section-gap" routerLink="/settings/gmail">Manage Gmail</a>
+        @if (!store.demo) { <a mat-button class="section-gap" routerLink="/settings/gmail/demo">Synthetic demo</a> }
       </section>
     </div>
   `,

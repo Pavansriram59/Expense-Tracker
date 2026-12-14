@@ -1,6 +1,7 @@
 <div class="page-head">
   <div><h1>Transactions</h1><p>Browse income, expenses and imported activity.</p></div>
   <div class="flex flex-wrap gap-2">
+    <a mat-button [routerLink]="store.demo ? '/transactions/review/demo' : '/transactions/review'">Review imports</a>
     @if (!store.demo) { <button mat-stroked-button (click)="transfer()" [disabled]="!choices.value()?.accounts?.length">Transfer funds</button> }
     <button mat-flat-button (click)="edit()" [disabled]="!store.demo && !choices.value()?.accounts?.length">Add transaction</button>
   </div>
@@ -22,7 +23,7 @@
       <mat-option value="">{{ store.demo ? 'All statuses' : 'Posted' }}</mat-option>
       @if (store.demo) { <mat-option value="Posted">Posted</mat-option> }
       @else { <mat-option value="All history">Include voided</mat-option> }
-      <mat-option value="Pending">Pending</mat-option>
+      @if (store.demo) { <mat-option value="Pending">Pending</mat-option> }
     </mat-select></mat-form-field>
   </div>
   <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
