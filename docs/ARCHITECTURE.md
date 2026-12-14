@@ -151,7 +151,13 @@ Route and tab state belong to the navigation controller. The Hilt activity ViewM
 
 Navigation Compose provides typed routes and back-stack handling; Compose tooling enables light, dark, and large-text previews. Material icons supply familiar navigation affordances. AndroidX Test and Compose UI Test provide instrumentation coverage of routes, back navigation, and theme changes.
 
-### 2.3 SMS Ingestion Subsystem (On-Device)
+### 2.3 Phase 4A Accounts
+
+The Android Accounts tab signs in through the existing FastAPI auth endpoints and resolves the authenticated owner through `/users/me`. The access token remains in memory; a restart or rejected session requires signing in again. The Room observer is scoped to that owner and stopped on sign-out. The UI reads cached positions, including archived accounts, and asks the API to create, edit or archive them before updating Room. Offline reads work after sign-in; writes need connectivity and are not queued or treated as successful locally.
+
+Room schema v2 adds a cache that encrypts account details and money fields with AES-GCM using an Android Keystore key. Only the owner and account UUIDs remain outside the ciphertext, and they are bound as authenticated data. This is encrypted account-payload storage, not the planned whole-database SQLCipher migration. Android uses signed integer minor units, the API exchanges fixed-point strings, and PostgreSQL stores exact decimals. Card debt is shown separately from asset balances. The only new Android dependency, Kotlin Coroutines Test, is JVM test-only and controls the ViewModel scheduler.
+
+### 2.4 SMS Ingestion Subsystem (On-Device)
 The SMS subsystem operates autonomously without requiring backend network availability:
 
 ```mermaid

@@ -163,6 +163,24 @@ Limits share state across backend instances and apply per client address, across
 
 ## 3. Account Endpoints
 
+### Phase 4A implemented contract
+
+This contract supersedes the planning examples below. All five operations require a bearer token and scope queries to its user. Unknown IDs and other users' IDs both return `404 ACCOUNT_NOT_FOUND`.
+
+| Method and path | Request and response |
+| --- | --- |
+| `POST /accounts` | Accepts `name`, `account_type`, optional `currency` (defaults to INR), optional `opening_balance` (defaults to `"0.00"`), and optional `account_number_suffix`. Returns `201` with a server-generated UUIDv4 and a complete account. |
+| `GET /accounts` | Returns all owned accounts, including archived accounts, in creation order. |
+| `GET /accounts/{id}` | Returns the owned account, including if archived. |
+| `PATCH /accounts/{id}` | Accepts `name` and/or `account_number_suffix` (nullable to clear). Returns the updated account; archived accounts return `409 ACCOUNT_ARCHIVED`. Type, currency and opening balance are immutable to preserve interpretation of historical amounts. |
+| `POST /accounts/{id}/archive` | Sets `archived_at`, preserving balance and history. Returns the complete account. Repeating the request returns the same archived state. |
+
+Responses include `id`, `user_id`, `name`, `account_type`, `currency`, `opening_balance`, `current_balance`, `account_number_suffix`, `created_at`, `updated_at`, and `archived_at`. Names are trimmed and 1–100 characters. Types are `BANK`, `CASH`, `CREDIT_CARD`, and `UPI_WALLET` (displayed as Digital Wallet). Currency accepts three ASCII letters and is normalized to uppercase. The reference accepts exactly four ASCII digits, never a full account number. Amounts are decimal strings with up to 12 integer digits and at most two fractional digits. Opening positions must be nonnegative for assets and nonpositive for cards. Invalid requests return `422 VALIDATION_ERROR`. Current balance starts at opening balance; requests cannot set current balance directly.
+
+Transaction and transfer examples are planning only. Future income increases asset balances; expenses decrease asset balances or increase card debt (more negative); transfers change both positions atomically without recording income or expense. Paying a card reduces cash and increases its signed position toward zero. Opening positions never count as income.
+
+### Earlier planning examples (not Phase 4A contracts)
+
 ### `GET /accounts` 🔒
 List all active financial accounts for the authenticated user.
 

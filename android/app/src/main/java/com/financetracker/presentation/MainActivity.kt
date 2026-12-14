@@ -8,6 +8,8 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.financetracker.presentation.navigation.FinanceNavigation
+import com.financetracker.presentation.accounts.AccountsRoute
+import com.financetracker.presentation.accounts.AccountsViewModel
 import com.financetracker.presentation.theme.FinanceTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -15,6 +17,7 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private val accountsViewModel: AccountsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,7 +26,7 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             FinanceTheme {
                 when (uiState) {
-                    MainUiState.Ready -> FinanceNavigation()
+                    MainUiState.Ready -> FinanceNavigation { AccountsRoute(accountsViewModel) }
                 }
             }
         }

@@ -24,6 +24,14 @@
 
 ---
 
+## 2026-12-13 — Phase 4A Account Management
+
+- Added authenticated FastAPI account creation, listing, detail, metadata editing and idempotent archiving, with a PostgreSQL migration and owner-scoped queries.
+- Added Android sign-in for Accounts, encrypted Room caching and Compose account forms. Mutations require the API; cached positions can be read after sign-in. Card balances remain separate from cash.
+- Defined immutable opening positions, fixed-point money, and the expected impact of future transactions and transfers without implementing either. [Phase evidence](evidence/phase-04/SUMMARY.md)
+
+---
+
 ## 2026-12-13 — Phase 3C Android APK Build and Verification
 
 - Retained separate debug and release identities, public backend URL overrides, and unsigned-by-default release builds. No new app permissions or credentials were added.

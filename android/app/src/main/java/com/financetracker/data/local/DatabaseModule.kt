@@ -2,6 +2,8 @@ package com.financetracker.data.local
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -15,5 +17,14 @@ internal object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FinanceDatabase =
-        Room.databaseBuilder(context, FinanceDatabase::class.java, "finance-tracker.db").build()
+        Room.databaseBuilder(context, FinanceDatabase::class.java, "finance-tracker.db")
+            .addMigrations(object : Migration(1, 2) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS cached_accounts " +
+                            "(owner TEXT NOT NULL, id TEXT NOT NULL, ciphertext BLOB NOT NULL, PRIMARY KEY(owner, id))",
+                    )
+                }
+            })
+            .build()
 }

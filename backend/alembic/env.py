@@ -18,6 +18,7 @@ from app.core.config import get_settings
 from app.db.base import Base
 
 # Explicitly register all domain models for migration autogenerate support
+import app.modules.accounts.models  # noqa: F401
 import app.modules.auth.models  # noqa: F401
 import app.modules.email_connections.models  # noqa: F401
 import app.modules.ingestion.repository  # noqa: F401

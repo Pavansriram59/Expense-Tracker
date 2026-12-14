@@ -1,6 +1,7 @@
 package com.financetracker.presentation
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
@@ -24,7 +25,7 @@ class FinanceNavigationTest {
 
     @Test
     fun visitsEveryTabAndReturnsFromPendingTransactions() {
-        compose.setContent { FinanceTheme(darkTheme = false) { FinanceNavigation() } }
+        compose.setContent { FinanceTheme(darkTheme = false) { FinanceNavigation { Text("Accounts test route") } } }
 
         compose.onNodeWithText("Total balance").assertIsDisplayed()
         selectTab("Transactions", "No transactions yet")
@@ -32,7 +33,7 @@ class FinanceNavigationTest {
         compose.onNodeWithText("Nothing to review").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("No transactions yet").assertIsDisplayed()
-        selectTab("Accounts", "No accounts yet")
+        selectTab("Accounts", "Accounts test route")
         selectTab("Budgets", "No budgets yet")
         selectTab("Profile", "View the status of optional connections used to import transactions.")
         selectTab("Dashboard", "Total balance")
@@ -42,7 +43,7 @@ class FinanceNavigationTest {
 
     @Test
     fun followsConnectedAccountsFlowAndRestoresProfile() {
-        compose.setContent { FinanceTheme(darkTheme = true) { FinanceNavigation() } }
+        compose.setContent { FinanceTheme(darkTheme = true) { FinanceNavigation { Text("Accounts test route") } } }
 
         click("Profile")
         click("Connected Accounts")
@@ -66,7 +67,7 @@ class FinanceNavigationTest {
             FinanceTheme(darkTheme = dark.value) {
                 val color = MaterialTheme.colorScheme.surface
                 SideEffect { surface = color }
-                FinanceNavigation()
+                FinanceNavigation { Text("Accounts test route") }
             }
         }
 
@@ -74,7 +75,7 @@ class FinanceNavigationTest {
         val lightSurface = compose.runOnIdle { surface }
         compose.runOnIdle { dark.value = true }
         assertNotEquals(lightSurface, compose.runOnIdle { surface })
-        compose.onNodeWithText("No accounts yet").assertIsDisplayed()
+        compose.onNodeWithText("Accounts test route").assertIsDisplayed()
     }
 
     private fun selectTab(tab: String, content: String) {

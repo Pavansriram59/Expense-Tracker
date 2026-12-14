@@ -18,8 +18,6 @@
     <string name="import_review_description">Review imported payments before they appear in your ledger.</string>
     <string name="transactions_empty">No transactions yet</string>
     <string name="transactions_description">Confirmed transactions will appear here.</string>
-    <string name="accounts_empty">No accounts yet</string>
-    <string name="accounts_description">Your financial accounts and balances will appear here.</string>
     <string name="budgets_empty">No budgets yet</string>
     <string name="budgets_description">Your budgets and spending progress will appear here.</string>
     <string name="connected_accounts_hint">View the status of optional connections used to import transactions.</string>

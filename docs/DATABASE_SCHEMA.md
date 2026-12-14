@@ -111,6 +111,8 @@ The primary key is an HMAC of the route action, client address, and window. Each
 ---
 
 ### 3.3 `accounts`
+
+**Phase 4A physical schema (revision `0007_financial_accounts`):** UUIDv4 `id`, indexed owner `user_id` referencing `users`, `name`, `account_type` (four values listed below), three-letter `currency`, optional four-digit `account_number_suffix`, `opening_balance` and `current_balance` as `NUMERIC(14, 2)`, UTC `created_at` and `updated_at`, and nullable UTC `archived_at`. Unlisted presentation and credit-limit fields in the blueprint below are not implemented. The database constrains the type and opening balance sign. Current balance is initialized from opening balance, with card debt stored as a negative position; future postings will update current balance independently. Archive retains the row.
 Financial containers representing real-world bank accounts, cards, and wallets.
 
 | Column | Type | Constraints | Description |
@@ -339,7 +341,9 @@ Tracks entity deletions so offline devices can synchronize deletions regardless 
 
 ## 4. Local Android Schema
 
-Phase 3A exports [Room schema version 1](../android/app/schemas/com.financetracker.data.local.FinanceDatabase/1.json). Room requires at least one entity, so the only application table is the empty `schema_anchor` table with an integer primary key and no DAO. The app shell does not open the database. No credentials, SMS, or financial data are stored. The baseline uses platform SQLite; implement and verify the documented SQLCipher/Keystore setup before storing sensitive data. Use explicit versioned migrations when evolving the schema; destructive fallback is not enabled.
+Phase 4A adds `cached_accounts(owner TEXT, id TEXT, ciphertext BLOB)` with primary key `(owner, id)` in [Room schema version 2](../android/app/schemas/com.financetracker.data.local.FinanceDatabase/2.json). The additive migration keeps the v1 schema anchor. The AES-GCM payload contains the account metadata and exact decimal strings; Android converts these to signed minor units when reading. An Android Keystore key encrypts the payload and authenticates it against the owner and account identifiers. No login or refresh token is stored in Room. Android 12+ extraction rules exclude database files from cloud backup and device transfer.
+
+In [Room schema version 1](../android/app/schemas/com.financetracker.data.local.FinanceDatabase/1.json), the only application table was the empty `schema_anchor` table. The shell did not open the database or store data. Version 2 retains platform SQLite and encrypts account payloads as described above; it does not implement the planned whole-database SQLCipher configuration. Destructive fallback is not enabled.
 
 ### Planned `sms_inbox_logs` table (device-only)
 This table exists **exclusively on the Android client** in the encrypted Room database to support parser audits, synthetic test validation, and duplicate rejection.

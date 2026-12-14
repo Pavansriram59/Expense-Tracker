@@ -49,7 +49,7 @@ private val Tabs = listOf(
 )
 
 @Composable
-internal fun FinanceNavigation() {
+internal fun FinanceNavigation(accountsContent: @Composable () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
@@ -80,9 +80,7 @@ internal fun FinanceNavigation() {
                 PlaceholderScreen(R.string.transactions, R.string.transactions_empty, R.string.transactions_description,
                     action = R.string.pending_transactions, onAction = { nav.navigate(PendingTransactions) })
             }
-            composable<Accounts> {
-                PlaceholderScreen(R.string.accounts, R.string.accounts_empty, R.string.accounts_description)
-            }
+            composable<Accounts> { accountsContent() }
             composable<Budgets> {
                 PlaceholderScreen(R.string.budgets, R.string.budgets_empty, R.string.budgets_description)
             }

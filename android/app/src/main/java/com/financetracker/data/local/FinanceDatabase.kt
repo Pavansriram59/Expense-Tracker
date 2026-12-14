@@ -9,5 +9,7 @@ import androidx.room.RoomDatabase
 @Entity(tableName = "schema_anchor")
 internal data class SchemaAnchor(@PrimaryKey val id: Int)
 
-@Database(entities = [SchemaAnchor::class], version = 1, exportSchema = true)
-internal abstract class FinanceDatabase : RoomDatabase()
+@Database(entities = [SchemaAnchor::class, CachedAccount::class], version = 2, exportSchema = true)
+internal abstract class FinanceDatabase : RoomDatabase() {
+    abstract fun cachedAccounts(): CachedAccountDao
+}
