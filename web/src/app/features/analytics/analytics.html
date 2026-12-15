@@ -1,0 +1,72 @@
+<div class="page-head">
+  <div><h1>Analytics</h1><p>Compare confirmed income and personal spending.</p></div>
+</div>
+<form class="flex flex-wrap items-start gap-3" (submit)="$event.preventDefault(); apply(start.value, end.value)">
+  <mat-form-field floatLabel="always" appearance="outline">
+    <mat-label>From (UTC)</mat-label><input matInput type="date" #start
+      [value]="editedStart() ?? request.value()?.date_from ?? ''" (input)="editedStart.set(start.value)">
+  </mat-form-field>
+  <mat-form-field floatLabel="always" appearance="outline">
+    <mat-label>Through (UTC)</mat-label><input matInput type="date" #end
+      [value]="editedEnd() ?? request.value()?.date_to ?? ''" (input)="editedEnd.set(end.value)">
+  </mat-form-field>
+  <button mat-stroked-button type="submit">Apply dates</button>
+</form>
+@if (filterError()) { <p class="form-error" role="alert">{{ filterError() }}</p> }
+<app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
+@if (request.value(); as report) {
+  <p class="panel-sub">{{ report.date_from }} through {{ report.date_to }} · {{ report.currency }}</p>
+  <div class="cards">
+    <section class="panel stat"><span>Income</span><strong>{{ money(report.income, report.currency) }}</strong></section>
+    <section class="panel stat"><span>Expenses</span><strong>{{ money(report.expenses, report.currency) }}</strong></section>
+    <section class="panel stat"><span>Net savings</span><strong>{{ money(report.savings, report.currency) }}</strong></section>
+  </div>
+  <div class="two-columns section-gap">
+    <section class="panel">
+      <h2>Monthly comparison</h2>
+      @if (report.income !== '0.00' || report.expenses !== '0.00') {
+        @defer (on immediate) { <app-chart [options]="trend()" /> }
+        <div class="legend"><span>Income</span><span>Expenses</span></div>
+      } @else { <app-state-message title="No posted activity in this range" /> }
+      <details><summary>Monthly figures</summary>
+        <div class="table-scroll"><table class="ledger">
+          <thead><tr><th>Month</th><th>Income</th><th>Expenses</th></tr></thead>
+          <tbody>@for (row of report.trend; track row.month) {
+            <tr><td>{{ row.month }}</td><td>{{ money(row.income, report.currency) }}</td><td>{{ money(row.expenses, report.currency) }}</td></tr>
+          }</tbody>
+        </table></div>
+      </details>
+    </section>
+    <section class="panel">
+      <h2>Spending by category</h2>
+      <ul class="report-list">
+        @for (row of report.categories; track row.name) {
+          <li><span>{{ row.name }}</span><strong>{{ money(row.amount, report.currency) }}</strong></li>
+        } @empty { <li>No category spending in this range.</li> }
+      </ul>
+    </section>
+  </div>
+  <div class="two-columns section-gap">
+    <section class="panel">
+      <h2>Budget vs. actual</h2>
+      <p class="panel-sub">Spending in this date range against full monthly limits.</p>
+      <ul class="report-list">
+        @for (budget of report.budgets; track budget.id) {
+          <li><span>{{ budget.month }} · {{ budget.category }}</span>
+            <strong>{{ money(budget.spent, report.currency) }} / {{ money(budget.limit_amount, report.currency) }}</strong></li>
+        } @empty { <li>No budgets in this range.</li> }
+      </ul>
+      <a mat-button routerLink="/budgets">Manage budgets</a>
+    </section>
+    <section class="panel">
+      <h2>Savings goals</h2>
+      <p class="panel-sub">Current progress.</p>
+      <ul class="report-list">
+        @for (goal of report.goals; track goal.id) {
+          <li><span>{{ goal.name }}</span><strong>{{ money(goal.contributed, report.currency) }} / {{ money(goal.target_amount, report.currency) }}</strong></li>
+        } @empty { <li>No savings goals in {{ report.currency }}.</li> }
+      </ul>
+      <a mat-button routerLink="/savings-goals">Manage goals</a>
+    </section>
+  </div>
+}

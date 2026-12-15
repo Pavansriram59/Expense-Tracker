@@ -1,0 +1,2 @@
+.report-list { display: grid; gap: .75rem; margin: 1rem 0; padding: 0; list-style: none; }
+.report-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }

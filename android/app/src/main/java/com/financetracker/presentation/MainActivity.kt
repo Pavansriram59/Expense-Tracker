@@ -11,6 +11,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.financetracker.presentation.navigation.FinanceNavigation
 import com.financetracker.presentation.accounts.AccountsRoute
 import com.financetracker.presentation.accounts.AccountsViewModel
+import com.financetracker.presentation.planning.AnalyticsRoute
+import com.financetracker.presentation.planning.BudgetsRoute
+import com.financetracker.presentation.planning.GoalsRoute
+import com.financetracker.presentation.planning.HistoryRoute
+import com.financetracker.presentation.planning.PlanningDashboardRoute
+import com.financetracker.presentation.planning.PlanningViewModel
 import com.financetracker.presentation.splits.SplitsRoute
 import com.financetracker.presentation.splits.SplitsViewModel
 import com.financetracker.presentation.theme.FinanceTheme
@@ -25,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private val accountsViewModel: AccountsViewModel by viewModels()
     private val ledgerViewModel: LedgerViewModel by viewModels()
     private val splitsViewModel: SplitsViewModel by viewModels()
+    private val planningViewModel: PlanningViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +42,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(session) {
                 ledgerViewModel.bind(session, accountsViewModel::expireSession)
                 splitsViewModel.bind(session, accountsViewModel::expireSession)
+                planningViewModel.bind(session, accountsViewModel::expireSession)
             }
             FinanceTheme {
                 when (uiState) {
@@ -43,6 +51,17 @@ class MainActivity : ComponentActivity() {
                             LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit)
                         },
                         accountsContent = { AccountsRoute(accountsViewModel) },
+                        dashboardContent = { pending, splits, accounts, analytics ->
+                            PlanningDashboardRoute(planningViewModel, pending, splits, accounts, analytics)
+                        },
+                        budgetsContent = { accounts, goals -> BudgetsRoute(planningViewModel, accounts, goals) },
+                        goalsContent = { accounts, back, history ->
+                            GoalsRoute(planningViewModel, accounts, back) { history(it.id, it.currency) }
+                        },
+                        historyContent = { id, currency, accounts, back ->
+                            HistoryRoute(planningViewModel, id, currency, accounts, back)
+                        },
+                        analyticsContent = { accounts, back -> AnalyticsRoute(planningViewModel, accounts, back) },
                         splitsContent = { transactionId, onAccounts, onBack ->
                             SplitsRoute(splitsViewModel, onAccounts, transactionId) {
                                 accountsViewModel.refresh()

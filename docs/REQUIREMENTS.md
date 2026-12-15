@@ -88,12 +88,14 @@ The **Personal Finance Tracker** is a privacy-first, offline-first personal fina
   - Settlement history ledger maintaining full auditability.
 
 ### FR-5: Budgets & Spending Safeguards
+- **Phase 08A:** Category limits cover individual UTC calendar months. Users can configure or disable a warning threshold per budget and see remaining limits and overspending in both clients. This phase does not send notifications or implement rollover, weekly or global budgets.
 - **FR-5.1 Granular Budgets:** Monthly and weekly spending targets per category, parent category, or global overall spending.
 - **FR-5.2 Threshold Notifications:** Proactive alerts at 50%, 80%, and 100% of budget consumption.
 - **FR-5.3 Rollover Budgets:** Optional configuration to roll over unspent budget or deficit to the subsequent period.
 - **FR-5.4 Personal vs Gross Budgeting:** Budgets calculate against the user's **personal expense**, excluding split amounts owed by friends.
 
 ### FR-6: Savings Goals
+- **Phase 08A:** Targets have a name, amount, fixed currency, and optional deadline. Users enter contributions as virtual allocations, not account movements. Both clients show contribution history, current progress, remaining target, and completion.
 - **FR-6.1 Goal Definitions:** Title, target amount, target date, priority, and linked savings account or virtual vault.
 - **FR-6.2 Contribution Tracking:** Manual deposits or automated allocations linked to specific income or savings transactions.
 - **FR-6.3 Progress Metrics:** Visual completion percentages, required monthly savings rate to hit target date, and projection warnings if off-track.
@@ -104,6 +106,7 @@ The **Personal Finance Tracker** is a privacy-first, offline-first personal fina
 - **FR-7.3 Execution Modes:** Manual confirmation prompt vs auto-posting on due date.
 
 ### FR-8: Dashboard & Financial Analytics
+- **Phase 08A:** The backend supplies base-currency monthly totals, category spending, trends, budget comparisons and savings snapshots. Both clients support inclusive UTC date filters; neither recalculates totals from local transactions.
 - **FR-8.1 Real-Time Net Worth & Liquid Balance:** Total liquid funds across all bank/cash/wallet accounts minus credit card payables.
 - **FR-8.2 Cash Flow Velocity:** Income vs. Personal Expenses for current month with previous period comparison.
 - **FR-8.3 Categorical Breakdown:** Interactive Donut/Pie charts with drill-down into subcategories and merchant frequency.

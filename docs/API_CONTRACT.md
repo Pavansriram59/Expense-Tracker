@@ -475,52 +475,49 @@ Record a debt settlement between the user and a friend.
 
 ---
 
-## 7. Budgets & Goals Endpoints
+## 7. Budgets & Goals Endpoints (Phase 08A)
 
-### `GET /budgets` 🔒
-Retrieve active category budgets and calculated real-time spending progress.
+The following authenticated `/api/v1` endpoints are available.
+Amounts are positive decimal strings with at most 12 integral and two fractional digits on input,
+and fixed-point strings on output. IDs are UUIDs; foreign and unknown IDs return `404`.
 
-**Response `200 OK`**
-```json
-[
-  {
-    "id": "018d42b1-df00-7000-8000-000000000060",
-    "category_id": "018d42b1-8c00-7000-8000-000000000010",
-    "category_name": "Food & Dining",
-    "amount": "15000.00",
-    "period": "MONTHLY",
-    "spent_amount": "9250.00",
-    "remaining_amount": "5750.00",
-    "percentage_used": 61.67,
-    "alert_threshold_percent": 80,
-    "is_alert_triggered": false
-  }
-]
-```
+| Method and path | Contract |
+| --- | --- |
+| `GET /budgets?month=YYYY-MM` | List owned budgets for the selected UTC month (current if omitted), including budgets in previously used base currencies. |
+| `POST /budgets` | Create (`201`) with `month`, `category` (trimmed ledger category label, 1–80 characters), `limit_amount`, and optional `threshold_percent` (integer 1–100, default 80; null disables the warning). Currency is the owner's base currency at creation. |
+| `GET /budgets/{id}` | Read an owned budget and current progress. |
+| `PUT /budgets/{id}` | Replace month, category, limit and threshold, retaining currency. Duplicate owner/currency/month/category returns `409`. |
+| `DELETE /budgets/{id}` | Delete the limit (`204`), never affecting the ledger. |
+| `GET /savings-goals` | List owned goals with current progress across goal currencies. |
+| `POST /savings-goals` | Create (`201`) with `name` (trimmed, 1–100 characters), `target_amount` and optional `target_date` (`YYYY-MM-DD` or null). Currency is fixed at creation from the owner's base currency. |
+| `GET /savings-goals/{id}` | Read one goal and current progress. |
+| `PUT /savings-goals/{id}` | Replace name, target and optional date, retaining currency and contributions. |
+| `DELETE /savings-goals/{id}` | Delete the goal and its contribution history (`204`), without changing account or ledger balances. |
+| `GET /savings-goals/{id}/contributions` | Contribution history, newest first, with `id`, `amount`, and UTC `created_at`. |
+| `POST /savings-goals/{id}/contributions` | Record `{amount}` (`201`); requires `Idempotency-Key` of length 1–128. An identical key and normalized amount within the same goal replay the contribution; changed amounts return `409`. |
 
----
-
-### `GET /goals` 🔒
-List all active savings goals and current progression.
-
-**Response `200 OK`**
-```json
-[
-  {
-    "id": "018d42b1-ef00-7000-8000-000000000070",
-    "name": "Japan Vacation Fund",
-    "target_amount": "150000.00",
-    "current_amount": "45000.00",
-    "progress_percent": 30.00,
-    "target_date": "2027-04-01",
-    "status": "ACTIVE"
-  }
-]
-```
-
----
+Budget views add `id`, `currency`, `spent`, `remaining`, `overspent_amount`, `utilization_percent` (fixed-point percentage string),
+`threshold_reached` and `overspent`. Remaining never goes below zero; spending equal to the limit is not overspending.
+Threshold comparisons use exact amounts before percentage rounding. Alerts are in-app status, not push notifications.
+Budget categories match the exact historical ledger label; renaming catalog entries does not rewrite prior postings or budgets.
+Goal views add `id`, `currency`, `contributed`, `remaining`, `progress_percent` (fixed-point percentage string) and `completed`.
+Contributions can exceed the target; they represent allocations only, not expenses, income, or account movements.
 
 ## 8. Analytics & Dashboard Endpoints
+
+**Phase 08A:** `GET /api/v1/analytics/report?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`
+returns `currency`, `date_from`, `date_to`, `income`, `expenses`, `savings`, `categories`, `trend`, `budgets`,
+and `goals`. Dates are inclusive UTC calendar dates, supplied together or omitted together (latest six calendar
+months including the current month). The range can touch at most 24 calendar months and must use years 1900–9998.
+The trend includes zero-activity months and contains the selected portion of each month. Budget comparisons show
+the full monthly limit against spending in the requested date range (partial months can differ from budget-list progress).
+Savings goals are current snapshots, not historical reconstructions. Analytics and dashboard use the caller's base currency;
+other currencies are not converted. The existing dashboard API retains its response and month selector.
+
+Every financial projection reads confirmed canonical income and expense postings once. Multiple SMS/Gmail observations
+do not multiply money; unposted candidates, transfers, voided entries, and settlement receipts/reversals are excluded.
+For a split, use its current personal share (already reduced by recorded merchant refunds), attributed to the original
+payment date. A pending refund/reversal observation alone does not adjust totals.
 
 The example below is an earlier proposal, not the implemented schema. See [Phase 5B](#11-phase-5b-angular-integration) for the live contract.
 

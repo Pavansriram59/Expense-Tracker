@@ -54,6 +54,13 @@ internal fun FinanceNavigation(
     ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, () -> Unit, (String) -> Unit) -> Unit,
     accountsContent: @Composable () -> Unit,
     splitsContent: @Composable (String?, () -> Unit, () -> Unit) -> Unit = { _, _, _ -> },
+    dashboardContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit =
+        { pending, splits, _, _ -> DashboardScreen(onPending = pending, onSplits = splits) },
+    budgetsContent: @Composable (() -> Unit, () -> Unit) -> Unit =
+        { _, _ -> PlaceholderScreen(R.string.budgets, R.string.budgets_empty, R.string.budgets_description) },
+    goalsContent: @Composable (() -> Unit, () -> Unit, (String, String) -> Unit) -> Unit = { _, _, _ -> },
+    historyContent: @Composable (String, String, () -> Unit, () -> Unit) -> Unit = { _, _, _, _ -> },
+    analyticsContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -90,14 +97,22 @@ internal fun FinanceNavigation(
             exitTransition = { ExitTransition.None },
         ) {
             composable<Dashboard> {
-                DashboardScreen(onPending = onPending, onSplits = { nav.navigate(SplitExpenses()) })
+                dashboardContent(onPending, { nav.navigate(SplitExpenses()) }, onAccounts, { nav.navigate(Analytics) })
             }
             composable<SplitExpenses> { splitsContent(it.toRoute<SplitExpenses>().transactionId, onAccounts, back) }
             composable<Transactions> { ledgerContent(false, onPending, onAccounts, back, onSplit) }
             composable<Accounts> { accountsContent() }
             composable<Budgets> {
-                PlaceholderScreen(R.string.budgets, R.string.budgets_empty, R.string.budgets_description)
+                budgetsContent(onAccounts) { nav.navigate(SavingsGoals) }
             }
+            composable<SavingsGoals> {
+                goalsContent(onAccounts, back) { id, currency -> nav.navigate(ContributionHistory(id, currency)) }
+            }
+            composable<ContributionHistory> {
+                val history = it.toRoute<ContributionHistory>()
+                historyContent(history.goalId, history.currency, onAccounts, back)
+            }
+            composable<Analytics> { analyticsContent(onAccounts, back) }
             composable<Profile> {
                 SettingsScreen(R.string.profile, R.string.connected_accounts, R.string.connected_accounts_hint,
                     onAction = { nav.navigate(ConnectedAccounts) })

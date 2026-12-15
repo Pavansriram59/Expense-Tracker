@@ -36,16 +36,22 @@ import com.financetracker.presentation.theme.FinanceSpacing
 import com.financetracker.presentation.theme.FinanceTheme
 
 @Composable
-internal fun DashboardScreen(onPending: () -> Unit, previewBalance: String? = null, onSplits: (() -> Unit)? = null) {
+internal fun DashboardScreen(
+    onPending: () -> Unit, previewBalance: String? = null, onSplits: (() -> Unit)? = null,
+    liveBalance: String? = null, summary: @Composable () -> Unit = {},
+) {
     FinanceScreen(R.string.dashboard) {
         FinanceCard(highlighted = true) {
             Text(stringResource(R.string.balance), style = MaterialTheme.typography.titleMedium)
             Text(
-                previewBalance ?: stringResource(R.string.balance_unavailable),
+                liveBalance ?: previewBalance ?: stringResource(R.string.balance_unavailable),
                 style = MaterialTheme.typography.headlineMedium,
             )
-            Text(stringResource(if (previewBalance == null) R.string.balance_description else R.string.preview_only))
+            if (liveBalance == null) {
+                Text(stringResource(if (previewBalance == null) R.string.balance_description else R.string.preview_only))
+            }
         }
+        summary()
         FinanceCard {
             Text(stringResource(R.string.import_review), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.import_review_description))

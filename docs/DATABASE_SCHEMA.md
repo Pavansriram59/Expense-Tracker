@@ -259,6 +259,13 @@ Immutable ledger records of money returned by or paid to friends.
 ---
 
 ### 3.9 `budgets`
+
+**Phase 08A physical schema (revision `0013_financial_planning`):** UUID, owner FK,
+UTC calendar month (`YYYY-MM`), historical ledger category label, fixed currency, positive
+`NUMERIC(14,2)` limit, nullable integer threshold (1–100), and UTC timestamps. An owner can
+hold at most one budget for a given month, currency, and category label. Progress and overspending
+are computed from canonical entries on read; neither is persisted. The blueprint below includes
+future budget types and fields not implemented in Phase 08A.
 Spending ceiling targets evaluated against personal expenses.
 
 | Column | Type | Constraints | Description |
@@ -279,6 +286,13 @@ Spending ceiling targets evaluated against personal expenses.
 ---
 
 ### 3.10 `savings_goals` & `savings_contributions`
+
+**Phase 08A physical schema:** `savings_goals` stores UUID, owner FK, name, fixed currency,
+positive `NUMERIC(14,2)` target, nullable target date, and UTC timestamps.
+`savings_contributions` stores UUID, goal FK with cascade delete, positive `NUMERIC(14,2)` amount,
+UTC creation time, and a key unique within that goal. A contribution does not reference a ledger
+transaction or mutate balances. Totals, completion, and progress are derived on read. The blueprint
+below includes additional fields not implemented in Phase 08A.
 Long-term savings target tracking with allocated contribution history.
 
 #### `savings_goals`

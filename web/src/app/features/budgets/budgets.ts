@@ -1,73 +1,121 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Budget } from '../../models/finance';
-import { inr, paise } from '../../models/money';
+import { firstValueFrom } from 'rxjs';
+import { FinanceApi } from '../../core/api/finance-api';
+import { BudgetView, PlanningApi } from '../../core/api/planning-api';
+import { requestState } from '../../core/api/request-state';
+import { BrowserSession } from '../../core/api/session';
+import { Category } from '../../models/finance';
+import { decimalCurrency, paise } from '../../models/money';
 import { statementMonth } from '../../mocks/fixtures';
 import { FinanceStore } from '../../state/finance-store';
-import { entities, openEditor } from '../../shared/editor';
+import { openEditor } from '../../shared/editor';
+import { RequestStatus } from '../../shared/request-status';
 import { StateMessage } from '../../shared/state-message';
 
-/** Monthly expense category limits and spending progress. */
+/** Monthly category limits and server-owned spending progress. */
 @Component({
-  imports: [MatButtonModule, StateMessage],
-  template: `
-    <div class="page-head">
-      <div><h1>Budgets</h1><p>Track personal spending against monthly category limits.</p></div>
-      <button mat-flat-button (click)="create()">Create budget</button>
-    </div>
-    <div class="cards">
-      @for (row of store.data().budgets; track row.id) {
-        @let used = spending(row);
-        @let name = categoryName(row.categoryId);
-        <article class="panel stat">
-          <div class="progress-text"><h2>{{ name }}</h2><span class="badge" [class.pending]="used >= row.limit * 0.8">{{ used >= row.limit ? 'Limit reached' : used >= row.limit * 0.8 ? 'Near limit' : 'On track' }}</span></div>
-          <small>{{ row.month }}</small>
-          <div class="progress-text"><span>{{ inr(used) }} spent</span><span>{{ inr(row.limit) }} limit</span></div>
-          <progress [value]="used" [max]="row.limit" [attr.aria-label]="name + ' budget used'"></progress>
-          <small>{{ used <= row.limit ? inr(row.limit - used) + ' remaining' : inr(used - row.limit) + ' over budget' }}</small>
-        </article>
-      } @empty { <app-state-message title="No budgets yet" message="Create a monthly spending limit." /> }
-    </div>
-  `,
+  imports: [MatButtonModule, MatInputModule, RouterLink, RequestStatus, StateMessage],
+  templateUrl: './budgets.html',
+  styleUrl: './budgets.css',
 })
 export class Budgets {
   readonly store = inject(FinanceStore);
-  readonly inr = inr;
+  private readonly api = inject(PlanningApi);
+  private readonly finance = inject(FinanceApi);
+  private readonly session = inject(BrowserSession);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
+  readonly request = requestState<BudgetView[]>();
+  readonly catalog = requestState<Category[]>();
+  readonly month = signal(this.store.demo ? statementMonth : new Date().toISOString().slice(0, 7));
+  readonly money = decimalCurrency;
+  readonly percentage = Number;
+  readonly rows = computed(() => this.store.demo ? this.demoRows() : this.request.value() ?? []);
 
-  /** Read the budget category name. */
-  categoryName(id: string): string { return this.store.data().categories.find(item => item.id === id)?.name ?? 'Category'; }
-
-  /** Sum posted personal expenses for one budget's month. */
-  spending(budget: Budget): number {
-    return this.store.posted().filter(row => row.direction === 'Expense' && row.categoryId === budget.categoryId && row.date.startsWith(budget.month))
-      .reduce((sum, row) => sum + this.store.personalAmount(row), 0);
+  constructor() {
+    if (!this.store.demo) {
+      this.request.load(this.api.budgets(this.month()));
+      this.catalog.load(this.finance.categories());
+    }
   }
 
-  /** Create one limit per expense category and month. */
-  create(): void {
+  /** Reload budget progress for the selected month. */
+  selectMonth(month: string): void {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+    this.month.set(month);
+    if (!this.store.demo) this.request.load(this.api.budgets(month), true);
+  }
+
+  /** Create a limit or edit its month, category, amount and alert threshold. */
+  edit(row?: BudgetView): void {
+    const catalog = (this.store.demo ? this.store.data().categories : this.catalog.value() ?? [])
+      .filter(item => item.direction === 'Expense');
+    const options = catalog.map(item => ({ value: this.store.demo ? item.id : item.name, label: item.name }));
+    if (row && !options.some(option => option.value === row.category)) options.push({ value: row.category, label: row.category });
+    const currency = row?.currency ?? (this.store.demo ? 'INR' : this.session.profile()?.base_currency ?? '');
     openEditor(this.dialog, this.snack, {
-      title: 'Create budget',
+      title: row ? 'Edit budget' : 'Create budget',
       fields: [
-        { key: 'category', label: 'Category', options: entities(this.store.data().categories.filter(item => item.direction === 'Expense')) },
-        { key: 'month', label: 'Month', type: 'month', value: statementMonth },
-        { key: 'limit', label: 'Limit (INR)', type: 'text' },
+        { key: 'category', label: 'Category', value: row?.category, options: options.length ? options : undefined },
+        { key: 'month', label: 'Month', type: 'month', value: row?.month ?? this.month() },
+        { key: 'limit', label: currency ? 'Limit (' + currency + ')' : 'Limit amount', value: row?.limit_amount },
+        ...(!this.store.demo ? [{ key: 'threshold', label: 'Threshold % (blank disables)', type: 'number',
+          optional: true, value: row ? row.threshold_percent?.toString() ?? '' : '80' }] : []),
       ],
-      save: value => {
-        const limit = paise(value['limit'] ?? '');
+      save: async value => {
         const month = value['month']!;
-        const categoryId = value['category']!;
-        if (!Number.isSafeInteger(limit) || limit <= 0 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-          throw new Error('Enter a valid month and a positive INR limit with up to two decimals.');
-        }
-        if (this.store.data().budgets.some(item => item.month === month && item.categoryId === categoryId)) {
-          throw new Error('A budget already exists for this category and month.');
-        }
-        this.store.save('budgets', { id: crypto.randomUUID(), categoryId, month, limit });
+        const category = value['category']!;
+        const amount = value['limit']!;
+        if (this.store.demo) this.saveDemo(category, month, amount);
+        else await firstValueFrom(this.api.saveBudget({
+          month, category, limit_amount: amount,
+          threshold_percent: value['threshold'] ? Number(value['threshold']) : null,
+        }, row?.id));
+        this.selectMonth(month);
       },
+    });
+  }
+
+  /** Delete a limit without changing any expense. */
+  remove(row: BudgetView): void {
+    openEditor(this.dialog, this.snack, {
+      title: 'Delete budget?', message: 'Posted expenses will not change.', action: 'Delete', fields: [],
+      save: async () => {
+        await firstValueFrom(this.api.deleteBudget(row.id));
+        this.request.load(this.api.budgets(this.month()));
+      },
+    });
+  }
+
+  private saveDemo(category: string, month: string, amount: string): void {
+    const limit = paise(amount);
+    if (!Number.isSafeInteger(limit) || limit <= 0 || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      throw new Error('Enter a valid month and a positive INR limit with up to two decimals.');
+    }
+    if (this.store.data().budgets.some(item => item.month === month && item.categoryId === category)) {
+      throw new Error('A budget already exists for this category and month.');
+    }
+    this.store.save('budgets', { id: crypto.randomUUID(), categoryId: category, month, limit });
+  }
+
+  private demoRows(): BudgetView[] {
+    return this.store.data().budgets.map(row => {
+      const spent = this.store.posted().filter(item => item.direction === 'Expense' &&
+        item.categoryId === row.categoryId && item.date.startsWith(row.month))
+        .reduce((sum, item) => sum + this.store.personalAmount(item), 0);
+      const decimal = (number: number) => (number / 100).toFixed(2);
+      return {
+        id: row.id, month: row.month, category: this.store.data().categories.find(item => item.id === row.categoryId)?.name ?? 'Category',
+        limit_amount: decimal(row.limit), currency: 'INR', threshold_percent: 80, spent: decimal(spent),
+        remaining: decimal(Math.max(0, row.limit - spent)), overspent_amount: decimal(Math.max(0, spent - row.limit)),
+        utilization_percent: (spent * 100 / row.limit).toFixed(2), threshold_reached: spent >= row.limit * 0.8,
+        overspent: spent > row.limit,
+      };
     });
   }
 }

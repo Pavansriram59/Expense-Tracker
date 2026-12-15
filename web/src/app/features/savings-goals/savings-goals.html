@@ -1,0 +1,34 @@
+<div class="page-head">
+  <div><h1>Savings goals</h1><p>Track allocations without changing your account balances.</p></div>
+  <button mat-flat-button (click)="edit()">Create savings goal</button>
+</div>
+<app-request-status [loading]="goals.loading()" [error]="goals.error()" (retry)="goals.retry()" />
+@if (goals.value(); as items) {
+  <div class="cards">
+    @for (goal of items; track goal.id) {
+      <article class="panel stat">
+        <div class="progress-text"><h2>{{ goal.name }}</h2>@if (goal.completed) { <span class="badge">Complete</span> }</div>
+        @if (goal.target_date) { <small>Target date: {{ goal.target_date }}</small> }
+        <p>{{ money(goal.contributed, goal.currency) }} of {{ money(goal.target_amount, goal.currency) }}</p>
+        <progress [value]="percentage(goal.progress_percent)" max="100" [attr.aria-label]="goal.name + ' progress'"></progress>
+        <small>{{ goal.progress_percent }}% saved · {{ money(goal.remaining, goal.currency) }} remaining</small>
+        <div class="flex flex-wrap gap-2">
+          <button mat-stroked-button (click)="contribute(goal)">Contribute</button>
+          <button mat-button [attr.aria-expanded]="historyId() === goal.id" (click)="toggleHistory(goal)">History</button>
+          <button mat-button (click)="edit(goal)">Edit</button>
+          <button mat-button (click)="remove(goal)">Delete</button>
+        </div>
+        @if (historyId() === goal.id) {
+          <app-request-status [loading]="history.loading()" [error]="history.error()" (retry)="history.retry()" />
+          @if (history.value(); as entries) {
+            <ul aria-label="Contribution history">
+              @for (entry of entries; track entry.id) {
+                <li>{{ entry.created_at | date:'mediumDate':'UTC' }} · {{ money(entry.amount, goal.currency) }}</li>
+              } @empty { <li>No contributions yet.</li> }
+            </ul>
+          }
+        }
+      </article>
+    } @empty { <app-state-message title="No savings goals yet" /> }
+  </div>
+}

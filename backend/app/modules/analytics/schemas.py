@@ -1,7 +1,11 @@
 """Backend-authoritative dashboard response."""
 
+from datetime import date
+
 from pydantic import BaseModel
 
+from app.modules.budgets.schemas import BudgetView
+from app.modules.savings_goals.schemas import GoalView
 from app.modules.transactions.schemas import TransactionView
 
 
@@ -31,3 +35,18 @@ class DashboardView(MonthTotals):
     trend: list[MonthTotals]
     recent_transactions: list[TransactionView]
     pending_count: int
+
+
+class FinancialReport(BaseModel):
+    """Base-currency financial activity for an inclusive UTC date range."""
+
+    currency: str
+    date_from: date
+    date_to: date
+    income: str
+    expenses: str
+    savings: str
+    categories: list[SpendingCategory]
+    trend: list[MonthTotals]
+    budgets: list[BudgetView]
+    goals: list[GoalView]

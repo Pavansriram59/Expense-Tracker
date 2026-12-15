@@ -26,9 +26,9 @@ export const routes: Routes = [
       { path: 'transactions/review', title: 'Pending review', loadComponent: () => import('./features/review/pending-review').then(m => m.PendingReview) },
       { path: 'transactions', title: 'Transactions', loadComponent: () => import('./features/transactions/transactions').then(m => m.Transactions) },
       { path: 'categories', title: 'Categories', loadComponent: () => import('./features/categories/categories').then(m => m.Categories) },
-      { path: 'budgets', title: 'Budgets', loadComponent: () => environment.dataMode === 'mock'
-        ? import('./features/budgets/budgets').then(m => m.Budgets)
-        : import('./shared/unavailable').then(m => m.Unavailable) },
+      { path: 'budgets', title: 'Budgets', loadComponent: () => import('./features/budgets/budgets').then(m => m.Budgets) },
+      { path: 'savings-goals', title: 'Savings goals', loadComponent: () => import('./features/savings-goals/savings-goals').then(m => m.SavingsGoals) },
+      { path: 'analytics', title: 'Analytics', loadComponent: () => import('./features/analytics/analytics').then(m => m.Analytics) },
       { path: 'splits', title: 'Split expenses', loadComponent: () => import('./features/splits/splits').then(m => m.Splits) },
       { path: 'settings/gmail/demo', title: 'Connected accounts', data: { synthetic: true }, loadComponent: () => import('./features/settings/connected-accounts').then(m => m.ConnectedAccounts) },
       { path: 'settings/gmail', title: 'Connected accounts', loadComponent: () => import('./features/settings/connected-accounts').then(m => m.ConnectedAccounts) },
