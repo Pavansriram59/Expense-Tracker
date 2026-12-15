@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     )
 
     GMAIL_OAUTH_ENABLED: bool = False
+    GMAIL_IMPORT_ENABLED: bool = False
     GOOGLE_OAUTH_CLIENT_ID: str = ""
     GOOGLE_OAUTH_CLIENT_SECRET: SecretStr = SecretStr("")
     GOOGLE_OAUTH_REDIRECT_URI: str = ""

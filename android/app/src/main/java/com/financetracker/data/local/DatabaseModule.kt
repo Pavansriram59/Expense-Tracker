@@ -34,5 +34,14 @@ internal object DatabaseModule {
                     )
                 }
             })
+            .addMigrations(object : Migration(3, 4) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS cached_sms_candidates " +
+                            "(owner TEXT NOT NULL, id TEXT NOT NULL, ciphertext BLOB NOT NULL, " +
+                            "candidateId TEXT, PRIMARY KEY(owner, id))",
+                    )
+                }
+            })
             .build()
 }

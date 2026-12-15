@@ -164,26 +164,18 @@ The FastAPI service serializes financial mutations per owner and locks affected 
 Android shares the existing in-memory Accounts session. The Transactions and Pending Transactions screens load paged owner-scoped results into an encrypted Room cache and read those snapshots by page and filter. The UI can read cached data after sign-in with no network; mutations are server-first and cached snapshots refresh on demand. The screen retains the posting key for retries while the form is open. There is no background sync or persisted outbox, no SMS or Gmail provider access, and no split processing in this phase.
 
 ### 2.5 SMS Ingestion Subsystem (On-Device)
-The SMS subsystem operates autonomously without requiring backend network availability:
+
+Phase 07A supports an explicitly invoked, offline-capable scan and a separate normalized submission. There is no SMS broadcast receiver, background scan, notification, or new screen.
 
 ```mermaid
 flowchart TD
-    SMS["Incoming SMS Broadcast"] --> REC["SmsBroadcastReceiver"]
-    REC --> FILTER{"Financial Sender Filter\n(e.g., AD-HDFCBK, VM-ICICIB)"}
-    FILTER -- "Not Bank SMS" --> DISCARD["Discard Immediately"]
-    FILTER -- "Financial SMS" --> PARSER["Bank Regex & Pattern Engine"]
-    
-    PARSER --> EXTRACT["Extract: Amount, Merchant/VPA,\nType (Debit/Credit), Last 4 digits, Date, Ref"]
-    EXTRACT --> DEDUP{"Deduplication Check\n(Hash in local sms_inbox_logs)"}
-    DEDUP -- "Duplicate" --> DISCARD
-    DEDUP -- "New Transaction" --> INSERT["Insert into Room with status:\nPENDING_REVIEW"]
-    
-    INSERT --> NOTIF["Post System Notification\n'Spent ₹450 at Swiggy. Confirm or Split?'"]
-    NOTIF --> USER_REV["User Review Screen in Compose"]
-    USER_REV --> CONFIRM{"User Action"}
-    CONFIRM -- "Confirm" --> COMMIT["Update status: CONFIRMED\nDebit Account Balance"]
-    CONFIRM -- "Split" --> SPLIT["Open Split Flow\nCalculate Friend Receivables"]
-    CONFIRM -- "Ignore" --> IGNORE["Update status: IGNORED"]
+    Sms["Device SMS inbox"] --> Permission{"Eligible distribution and granted READ_SMS?"}
+    Permission -- "No" --> Manual["Inbox unavailable; existing manual entry still works"]
+    Permission -- "Yes" --> Parser["Bounded local scan and financial alert parser"]
+    Parser -- "Skipped or malformed" --> Discard["Discard text"]
+    Parser -- "Normalized facts" --> Room["Encrypted Room queue, unique per owner and device delivery"]
+    Room -- "Explicit authenticated submission" --> Candidate["FastAPI pending candidate"]
+    Candidate --> Review["Existing review; no import posts to the ledger"]
 ```
 
 ---
@@ -429,7 +421,7 @@ Phase 2C uses a backend-owned Google web OAuth client with PKCE S256 and offline
 
 The planned importer needs message bodies for transaction amounts and bank references, so the implementation requests `gmail.readonly`, the read-only restricted Gmail scope. `openid` supplies a stable Google subject for duplicate detection. The implementation does not request email, profile, write, send, or full mailbox scopes. Confirm that the planned financial use case meets Gmail's approved-use and Limited Use policies before launch. Restricted-scope verification and the security assessment for server handling of restricted data apply unless Google confirms an exception. Public approval remains unverified and live integration defaults to disabled. [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Workspace user data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy) · [Restricted-scope verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification)
 
-AWS KMS encrypts each access credential, refresh credential, and transient callback code with context specific to its record and purpose. PostgreSQL holds ciphertext and provider-subject digests. Requests serialize connection changes per application account. A provider subject can belong to one account per provider. Disconnect first disables local use in a committed transaction and then tries revocation. A failed attempt retains only the encrypted refresh credential for retry and surfaces `revocation_pending`. Users can also revoke permissions in their Google account. The sync endpoint checks authorization and can refresh expired access, then returns `501` until Phase 7. [AWS KMS encryption context](https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html) · [Google OAuth best practices](https://developers.google.com/identity/protocols/oauth2/resources/best-practices) · [Manage Google connections](https://myaccount.google.com/connections)
+AWS KMS encrypts each access credential, refresh credential, and transient callback code with context specific to its record and purpose. PostgreSQL holds ciphertext and provider-subject digests. Requests serialize connection changes per application account. A provider subject can belong to one account per provider. Disconnect first disables local use in a committed transaction and then tries revocation. A failed attempt retains only the encrypted refresh credential for retry and surfaces `revocation_pending`. Users can also revoke permissions in their Google account. Phase 07A uses this same grant for imports behind the additional default-off `GMAIL_IMPORT_ENABLED` flag. [AWS KMS encryption context](https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html) · [Google OAuth best practices](https://developers.google.com/identity/protocols/oauth2/resources/best-practices) · [Manage Google connections](https://myaccount.google.com/connections)
 
 #### Deployment and client redirects
 
@@ -448,7 +440,7 @@ Angular initiates with `platform=angular` and opens the authorization URL in the
 
 Keep callback query strings, OAuth bodies, and redirect headers out of proxy and tracing logs. Restrict KMS access to the backend workload. A new authorization prunes expired flow records in bounded batches. A production retention schedule should also purge abandoned flows during periods of inactivity.
 
-### 9.3 Background and historical imports
+### 9.3 Future background and incremental imports
 
 Run resumable background jobs per connection. Serialize writes per connection and checkpoint Gmail history only after the corresponding candidates are durable. A user-selected backfill window has its own batch and progress. Establish a history watermark before backfill and replay subsequent changes so alerts arriving during the scan are captured. On an expired Gmail history cursor or provider HTTP 404, rebuild from a bounded rescan and report any coverage gap. Retry transient failures with backoff, jitter, and provider retry hints. Cancelled batches preserve durable results and never advance a cursor past unprocessed changes. Surface last success, progress, failure, and reauthorization state on both clients. [Gmail synchronization](https://developers.google.com/workspace/gmail/api/guides/sync)
 
@@ -468,3 +460,10 @@ Ledger persistence has a separate interface for posting a reviewed decision idem
 FastAPI is authoritative for all allocations and cash effects. Clients select a canonical posted expense and submit allocation rules. The original payment and source facts stay intact; the dashboard reads the split's personal share in place of the gross expense and reports base-currency receivables separately. Receipt, reversal, and merchant refund events update account positions atomically without creating ledger income. The merchant refund reduces the original month's expense and the current friend shares; if that would overpay a friend, FastAPI rejects the change.
 
 Angular reuses the Phase 5A split page, shared editor and request states. Live pending review posts a canonical transaction once, then links to the existing split editor with the resulting transaction ID. Android uses the existing sign-in session, Retrofit, Hilt, encrypted Room cache and Compose navigation. Split reads use the cached confirmed snapshot when offline; writes need a live connection and use server versions or cash request keys. There is no background write queue or provider access in Phase 06.
+
+### 9.5 Phase 07A historical Gmail and on-device SMS adapters
+
+- **Gmail:** FastAPI checks the app session and locks the owner for each import slice, serializing changes with OAuth and disconnect. The adapter uses only the official Gmail API over HTTPS, refreshes expiring access through the existing KMS-backed connection, and renews once on provider authorization rejection. Each request handles one bounded page. Gmail delivery time filters the UTC search window; it is not used as transaction time. A checkpoint retains progress, unprocessed opaque IDs and counts. On transient failures a caller can retry the saved position after the server deadline; repeated per-message failures are counted and later messages still run. Permanent listing failures stop that batch without discarding staged results. There is no incremental history worker, cancellation, live client orchestration, attachment reading, or scheduled mailbox polling.
+- **Android:** The provider adapter checks device capability and OS permission before reading and handles permission loss. The shipping manifest does not declare SMS permissions. The parser and permission fallback work independently of a live inbox. Stable local inbox positions deduplicate inserts into the owner-keyed encrypted Room queue. The optional explicit submission uses existing bearer authentication, a random delivery UUID and an opaque owner/device namespace. Inbox IDs, timestamps used only for pagination, senders and message bodies do not leave the device. Manual entry is unchanged.
+- **Formats:** Both adapters share synthetic contract cases for English bank, UPI and card alerts; explicit INR/Rs/₹, USD, EUR/€ and GBP/£ amounts; simple Indian or Western digit grouping; ISO timestamps with an explicit offset; and day-first timestamps explicitly marked IST. They extract bounded merchant and transaction reference hints and at most four account/card digits. The Gmail adapter reads inline UTF-8 text or simplified HTML in memory; Gmail keyword matches are not proof of origin. These are conservative template heuristics, not institution verification, and may miss localized, multi-transaction, attachment-only or unsupported layouts. Ambiguous/missing money cannot be staged; optional fields and uncertain adjustments are preserved for review. Refund and reversal observations are not ordinary income and cannot use the standard posting path.
+- **Verification:** Gmail reads are covered with synthetic bank email and mocked Gmail/KMS responses; live Google access, restricted-scope verification and any required security assessment are not verified. Device inbox behavior is permission-gated and is not a claim of Play eligibility. No Phase 07B reconciliation or Phase 08 work is included.

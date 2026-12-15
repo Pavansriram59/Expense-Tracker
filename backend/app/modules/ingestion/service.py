@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
 
-from .contracts import Facts, PendingStore, SourceAdapter, SourceMetadata, normalize
+from .contracts import ObservationFacts, PendingStore, SourceAdapter, SourceMetadata, normalize
 
 
 @dataclass(frozen=True)
@@ -13,7 +13,7 @@ class StructuredAdapter:
 
     source: str
 
-    def parse(self, value: tuple[Facts, Decimal]) -> tuple[Facts, Decimal]:
+    def parse(self, value: tuple[ObservationFacts, Decimal]) -> tuple[ObservationFacts, Decimal]:
         """Pass minimized structured data to the common normalizer."""
         return value
 

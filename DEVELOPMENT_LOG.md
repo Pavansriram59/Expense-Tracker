@@ -294,3 +294,11 @@ flowchart LR
 - Recorded partial/full receipts, receipt reversals and merchant refunds as immutable cash events; used fixed-point money, version and replay checks, and the shared owner lock to preserve the original payment and keep repayments out of income.
 - Connected the existing Angular split page and pending-review handoff to FastAPI; added a Compose split workflow backed by the existing encrypted Room cache. No provider work or Phase 07 work is included.
 - See [Phase 06 evidence](evidence/phase-06/SUMMARY.md) for validation and remaining device coverage.
+
+## 2026-12-15 — Phase 07A: Gmail and Android SMS Ingestion Pipelines
+
+- Added opt-in Gmail historical import using the existing OAuth grant, with UTC date windows, durable page checkpoints, bounded retries, and per-mailbox message deduplication. An email-only ₹250 payment is covered by a synthetic integration test.
+- Added a local Android SMS parser and encrypted Room queue for eligible devices. Permission denial leaves manual entry available. The existing authenticated candidate endpoint receives only normalized fields and opaque delivery metadata.
+- Preserved the existing pending review and ledger boundary. Unknown facts remain unknown; refunds and reversals are classified separately and cannot be posted as ordinary income. Candidate readers tolerate missing timestamps without redesigning the workflow.
+- Fixed the existing Android split-screen session-expiry callback signature to restore compilation; allocation and settlement behavior did not change.
+- See [Phase 07A evidence](evidence/phase-07/7a/SUMMARY.md) for observed checks and limitations. No real Gmail mailbox, SMS permission release, cross-source reconciliation, or later phase work.

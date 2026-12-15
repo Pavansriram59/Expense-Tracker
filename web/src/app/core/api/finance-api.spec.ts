@@ -38,6 +38,23 @@ describe('FastAPI finance adapter', () => {
     await result;
   });
 
+  it('preserves adjustment type and leaves an unknown imported time blank', async () => {
+    const result = firstValueFrom(api.pending(1));
+    http.expectOne(request => request.url === '/api/v1/transaction-candidates').flush({
+      items: [{
+        id: 'synthetic-refund', version: 1, source: 'GMAIL', draft: null, transaction_id: null,
+        facts: { amount: '25.00', currency: 'INR', direction: 'credit', timestamp: null,
+          kind: 'refund', merchant: null, account_reference: null, parse_confidence: '0.55' },
+      }],
+      page: 1, limit: 25, has_more: false,
+    });
+    const candidate = (await result).items[0];
+    expect(candidate?.observationKind).toBe('refund');
+    expect(candidate?.direction).not.toBe('Income');
+    expect(candidate?.date).toBe('');
+    expect(candidate?.occurredAt).toBeUndefined();
+  });
+
   it('keeps an empty result distinct from loading and retries failures', () => {
     const status = TestBed.runInInjectionContext(() => requestState<DashboardResponse>());
     const dashboard = api.dashboard('2026-12');

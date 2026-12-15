@@ -457,3 +457,9 @@ Alembic revision `0010_split_ledger` adds the following tables after the categor
 All stored money uses `NUMERIC(14,2)`; allocation and apportionment use integer cents. The per-owner ledger lock serializes writes across splits, settlements, refunds and canonical ledger edits. The service checks all foreign references against that owner and applies cash changes and reconciliation in the same database transaction. A rollback migration refuses to discard recorded cash events, since deleting them would orphan their balance effects.
 
 Android uses the existing encrypted, owner-keyed Room ledger cache for confirmed split snapshots; no Room schema change is needed.
+
+## 9. Phase 07A ingestion progress
+
+Revision `0011_gmail_import_batches` creates `gmail_import_batches`, keyed by owner UUID and client batch UUID. It stores the server-only mailbox digest, immutable UTC delivery dates, provider pagination checkpoint, unprocessed opaque IDs for one page, retry state, counters and timestamps. No OAuth credentials or message bodies are stored there. Existing `transaction_candidates` retains its owner/source/namespace/delivery uniqueness and first-import UUID; its JSON facts add optional `kind` (legacy default `payment`) and permit unknown imported timestamp/direction. Existing ledger tables are unchanged.
+
+Room migration 3→4 adds `cached_sms_candidates`, keyed by owner and opaque local delivery key. It stores encrypted normalized payloads and an optional backend candidate receipt. The insert ignores an existing local key; a lost backend response can be retried with the original delivery UUID. No raw SMS, sender or plaintext transaction facts are persisted.

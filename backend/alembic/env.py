@@ -22,6 +22,7 @@ import app.modules.accounts.models  # noqa: F401
 import app.modules.auth.models  # noqa: F401
 import app.modules.categories.models  # noqa: F401
 import app.modules.email_connections.models  # noqa: F401
+import app.modules.ingestion.gmail_batches  # noqa: F401
 import app.modules.ingestion.repository  # noqa: F401
 import app.modules.settlements.models  # noqa: F401
 import app.modules.split_expenses.models  # noqa: F401

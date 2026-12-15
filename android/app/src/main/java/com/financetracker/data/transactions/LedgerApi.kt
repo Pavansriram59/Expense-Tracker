@@ -81,10 +81,13 @@ internal data class WirePosting(
 @Serializable
 internal data class WireFacts(
     val amount: String,
-    val direction: String,
+    val direction: String? = null,
     val currency: String,
-    val timestamp: String,
+    val timestamp: String? = null,
     val merchant: String? = null,
+    val kind: String = "payment",
+    @SerialName("account_reference") val accountReference: String? = null,
+    @SerialName("external_reference") val externalReference: String? = null,
 )
 
 @Serializable
@@ -97,9 +100,13 @@ internal data class WireCandidate(
     val facts: WireFacts,
 ) {
     fun toDomain() = Candidate(id, version, source, status, draft?.toDomain() ?: PostingDraft(
-        kind = if (facts.direction == "credit") LedgerKind.INCOME else LedgerKind.EXPENSE,
-        amount = facts.amount, currency = facts.currency, date = facts.timestamp,
-        description = facts.merchant.orEmpty(),
+        kind = if (facts.kind == "payment" && facts.direction == "credit") LedgerKind.INCOME else LedgerKind.EXPENSE,
+        amount = facts.amount, currency = facts.currency, date = facts.timestamp.orEmpty(),
+        description = when (facts.kind) {
+            "refund" -> listOfNotNull("Refund", facts.merchant).joinToString(": ")
+            "reversal" -> listOfNotNull("Reversal", facts.merchant).joinToString(": ")
+            else -> facts.merchant.orEmpty()
+        },
     ))
 }
 

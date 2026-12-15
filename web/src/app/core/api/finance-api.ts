@@ -28,7 +28,8 @@ export interface WireTransaction extends Draft {
 }
 interface WireCandidate {
   id: string; version: number; source: WireSource; draft: Draft | null;
-  facts: { amount: string; currency: string; direction: 'debit' | 'credit'; timestamp: string;
+  facts: { amount: string; currency: string; direction: 'debit' | 'credit' | null; timestamp: string | null;
+    kind?: 'payment' | 'refund' | 'reversal';
     merchant: string | null; account_reference: string | null; parse_confidence: string };
   transaction_id: string | null;
 }
@@ -44,6 +45,8 @@ export interface LedgerRow extends Transaction {
 export interface ReviewCandidate extends LedgerRow {
   version: number; currency: string; confidence: number; reference: string | null;
   observedAmount: string; observedDirection: Direction; observedDate: string;
+  observationKind?: 'payment' | 'refund' | 'reversal';
+  unknownDirection?: boolean;
 }
 export interface RealAccount extends Account { current: number; currency: string; archived: boolean; suffix: string | null }
 
@@ -61,15 +64,18 @@ export function ledgerRow(row: WireTransaction): LedgerRow {
 
 function candidateRow(row: WireCandidate): ReviewCandidate {
   const draft = row.draft;
+  const date = draft?.transaction_date ?? row.facts.timestamp ?? '';
+  const observationKind = row.facts.kind ?? 'payment';
+  const observedDirection = observationKind === 'payment' && row.facts.direction === 'credit' ? 'Income' : 'Expense';
   return {
     id: row.id, name: draft?.description ?? row.facts.merchant ?? 'Imported transaction',
     amount: paise(draft?.amount ?? row.facts.amount), accountId: draft?.account_id ?? '', categoryId: draft?.category ?? '',
-    direction: draft ? draft.transaction_type === 'INCOME' ? 'Income' : 'Expense' : row.facts.direction === 'credit' ? 'Income' : 'Expense',
-    date: (draft?.transaction_date ?? row.facts.timestamp).slice(0, 10), source: displaySources[row.source] ?? 'Other import',
-    occurredAt: draft?.transaction_date ?? row.facts.timestamp, status: 'Pending', version: row.version, currency: draft?.currency ?? row.facts.currency,
+    direction: draft ? draft.transaction_type === 'INCOME' ? 'Income' : 'Expense' : observedDirection,
+    date: date.slice(0, 10), source: displaySources[row.source] ?? 'Other import',
+    occurredAt: date || undefined, status: 'Pending', version: row.version, currency: draft?.currency ?? row.facts.currency,
     draft: draft ?? undefined, confidence: Number(row.facts.parse_confidence), reference: row.facts.account_reference,
-    observedAmount: row.facts.amount, observedDirection: row.facts.direction === 'credit' ? 'Income' : 'Expense',
-    observedDate: row.facts.timestamp,
+    observedAmount: row.facts.amount, observedDirection, observedDate: row.facts.timestamp ?? '',
+    observationKind, unknownDirection: row.facts.direction === null,
   };
 }
 

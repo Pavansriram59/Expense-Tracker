@@ -47,6 +47,13 @@ class CandidateRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
+    async def contains(self, owner: UUID, source: str, metadata: SourceMetadata) -> bool:
+        """Find a previously observed provider delivery without fetching its raw content."""
+        existing = await self.db.scalar(select(PendingCandidate.id).filter_by(
+            owner_id=owner, source=source, namespace=metadata.namespace, delivery_id=metadata.delivery_id,
+        ))
+        return existing is not None
+
     async def stage(
         self, owner: UUID, metadata: SourceMetadata, item: NormalizedTransaction
     ) -> UUID:

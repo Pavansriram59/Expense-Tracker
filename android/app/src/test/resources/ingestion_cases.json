@@ -1,0 +1,20 @@
+[
+  {"body":"INR 250.00 debited from A/c XX4321 at SYNTHETIC MART on 2026-02-01T10:30:00+05:30. UPI Ref 123456789012.","amount":"250.00","direction":"debit","kind":"payment","merchant":"SYNTHETIC MART","account":"4321","reference":"123456789012","timestamp":"2026-02-01T05:00:00Z"},
+  {"body":"Rs. 800 debited from A/c *3312 to DEMO SHOP. UPI Ref 987654321012.","amount":"800.00","direction":"debit","kind":"payment","merchant":"DEMO SHOP","account":"3312","reference":"987654321012","timestamp":null},
+  {"body":"Your credit card ending 0912 was charged USD 1,200.45 at SAMPLE BOOKS. Available limit USD 2000.","amount":"1200.45","currency":"USD","direction":"debit","kind":"payment","merchant":"SAMPLE BOOKS","account":"0912","reference":null,"timestamp":null},
+  {"body":"INR 150.00 credited to account ending 6543 from DEMO PAYER on 01/02/2026 10:30 IST. Ref ABC12345.","amount":"150.00","direction":"credit","kind":"payment","merchant":"DEMO PAYER","account":"6543","reference":"ABC12345","timestamp":"2026-02-01T05:00:00Z"},
+  {"body":"Refund of INR 99.00 credited to card XX0912 from SAMPLE BOOKS. Ref TEST9876.","amount":"99.00","direction":"credit","kind":"refund","merchant":"SAMPLE BOOKS","account":"0912","reference":"TEST9876","timestamp":null},
+  {"body":"UPI debit of INR 150.00 reversed. Ref UPI12345.","amount":"150.00","direction":null,"kind":"reversal","merchant":null,"account":null,"reference":"UPI12345","timestamp":null},
+  {"body":"UPI transaction of INR 150.00 was reversed and credited to A/c XX6543. Ref UPI12345.","amount":"150.00","direction":"credit","kind":"reversal","merchant":null,"account":"6543","reference":"UPI12345","timestamp":null},
+  {"body":"INR 2,50,000 debited from account 900000004321 to SAMPLE HOLDER.","amount":"250000.00","direction":"debit","kind":"payment","merchant":"SAMPLE HOLDER","account":"4321","reference":null,"timestamp":null},
+  {"body":"INR 88.00 debited from A/c XX9090 on 01/02/2026.","amount":"88.00","direction":"debit","kind":"payment","merchant":null,"account":"9090","reference":null,"timestamp":null},
+  {"body":"UPI payment of INR 250 failed. No amount debited from A/c XX4321.","result":"skipped"},
+  {"body":"OTP 123456 for your card transaction of INR 250. Do not share.","result":"skipped"},
+  {"body":"Credit card statement ready. Amount due INR 250.","result":"skipped"},
+  {"body":"UPI payment of INR 250 is pending; you will receive a notice when debited.","result":"skipped"},
+  {"body":"UPI refund of INR 99 initiated. It will be credited in 3 days.","result":"skipped"},
+  {"body":"INR 10,00.000 debited from A/c XX4321.","result":"failed"},
+  {"body":"UPI payment debited from A/c XX4321. Ref ABC12345.","result":"failed"},
+  {"body":"INR 100 debited and INR 200 debited from account XX4321.","result":"failed"},
+  {"body":"Lunch tomorrow?","result":"skipped"}
+]

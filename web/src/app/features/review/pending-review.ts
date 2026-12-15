@@ -59,16 +59,27 @@ export class PendingReview {
 
   /** A similar observation on this page is a warning, not a duplicate decision. */
   duplicate(row: ReviewCandidate): boolean {
-    return this.rows().some(other => row.source !== other.source && compatible(row, {
+    if (!this.canFindMatch(row)) return false;
+    return this.rows().some(other => this.canFindMatch(other) && row.source !== other.source && compatible(row, {
       ...other, amount: paise(other.observedAmount), direction: other.observedDirection,
     }) && row.observedDate.slice(0, 10) === other.observedDate.slice(0, 10))
       || (this.demo && this.sandbox.posted().some(item => compatible(row, item)));
   }
 
+  /** Only dated payments with a known direction can use the existing linking flow. */
+  canFindMatch(row: ReviewCandidate): boolean {
+    return !this.adjustment(row) && !row.unknownDirection && !!row.observedDate;
+  }
+
+  /** Imported adjustments cannot use the standard payment editor. */
+  adjustment(row: ReviewCandidate): boolean {
+    return row.observationKind === 'refund' || row.observationKind === 'reversal';
+  }
+
   /** Save a corrected draft or confirm a posting. */
   edit(row: ReviewCandidate, confirm = false, split = false): void {
     const context = this.choices();
-    if (!context) return;
+    if (!context || this.adjustment(row)) return;
     const accounts = context.accounts.filter(item => !item.archived && item.currency === row.currency);
     openEditor(this.dialog, this.snack, {
       title: confirm ? 'Confirm ' + row.name : 'Edit ' + row.name,
@@ -79,7 +90,8 @@ export class PendingReview {
         { key: 'date', label: 'Date (UTC)', type: 'date', value: row.date },
         { key: 'amount', label: 'Amount (' + row.currency + ')', value: (row.amount / 100).toFixed(2) },
         { key: 'account', label: 'Account', options: entities(accounts), value: row.accountId },
-        { key: 'direction', label: 'Type', options: options(['Income', 'Expense']), value: row.direction },
+        { key: 'direction', label: 'Type', options: options(['Income', 'Expense']),
+          value: row.unknownDirection && !row.draft ? '' : row.direction },
         { key: 'category', label: 'Category', optional: true, value: this.categoryValue(context, row),
           options: this.categoryOptions(context, row) },
       ],
@@ -114,6 +126,7 @@ export class PendingReview {
 
   /** Open the explicitly selected linking flow; never post a second payment. */
   async findMatch(row: ReviewCandidate): Promise<void> {
+    if (!this.canFindMatch(row)) return;
     let candidates: LedgerRow[];
     try {
       candidates = this.demo ? this.sandbox.posted() : (await firstValueFrom(this.api.transactions({

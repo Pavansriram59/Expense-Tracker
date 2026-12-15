@@ -38,11 +38,11 @@ internal class SplitsViewModel @Inject constructor(private val repository: Split
     private var session: AccountSession? = null
     private var observer: Job? = null
     private var operation: Job? = null
-    private var expireSession: () -> Unit = {}
+    private var expireSession: (AccountSession) -> Unit = {}
     private val pendingKeys = mutableMapOf<SplitChange, String>()
 
     /** Clear prior owner data and observe the active owner's encrypted snapshots. */
-    fun bind(active: AccountSession?, expire: () -> Unit) {
+    fun bind(active: AccountSession?, expire: (AccountSession) -> Unit) {
         expireSession = expire
         if (session === active) return
         observer?.cancel()
@@ -103,7 +103,7 @@ internal class SplitsViewModel @Inject constructor(private val repository: Split
             } catch (error: CancellationException) {
                 throw error
             } catch (_: SessionExpired) {
-                expireSession()
+                expireSession(active)
                 bind(null, expireSession)
                 return@launch
             } catch (error: SplitFailure) {

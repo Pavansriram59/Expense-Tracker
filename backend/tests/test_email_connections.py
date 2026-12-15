@@ -4,7 +4,7 @@ import asyncio
 import base64
 import hashlib
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
@@ -59,9 +59,12 @@ class GoogleMock:
         self.revoke_error = False
         self.reduced_scopes = False
         self.rotate_refresh = False
+        self.mailbox: Callable[[Request], Response] = lambda _: Response(200, json={})
 
     def respond(self, request: Request) -> Response:
         assert request.url.scheme == "https"
+        if request.url.host == "gmail.googleapis.com":
+            return self.mailbox(request)
         assert not request.url.query
         if request.url.path == "/v1/userinfo":
             assert request.url.host == "openidconnect.googleapis.com"
@@ -97,13 +100,15 @@ class GoogleMock:
         return Response(200, json=payload)
 
 
-@pytest_asyncio.fixture
+@pytest_asyncio.fixture(name="gmail")
 async def gmail(test_engine: AsyncEngine) -> AsyncIterator[tuple[AsyncClient, GoogleMock]]:
     """Use the actual app and database with mocked Google HTTP responses and KMS."""
     app = create_app()
     sessions = async_sessionmaker(test_engine, expire_on_commit=False)
     google = GoogleMock()
-    settings = Settings(GMAIL_ANGULAR_RETURN_URL=RETURN_WEB, GMAIL_ANDROID_RETURN_URL=RETURN_ANDROID)
+    settings = Settings(
+        GMAIL_IMPORT_ENABLED=True, GMAIL_ANGULAR_RETURN_URL=RETURN_WEB, GMAIL_ANDROID_RETURN_URL=RETURN_ANDROID,
+    )
 
     async def database() -> AsyncIterator[AsyncSession]:
         async with sessions() as db:
@@ -186,6 +191,8 @@ async def test_feature_defaults_to_disabled(client: AsyncClient, test_settings: 
     test_settings.GMAIL_OAUTH_ENABLED = False
     response = await client.get(f"{BASE}/status", headers=await identity(client))
     assert response.status_code == 503 and response.json()["code"] == "GMAIL_DISABLED"
+    sync = await client.post(f"{BASE}/sync")
+    assert sync.status_code == 503 and sync.json()["code"] == "GMAIL_IMPORT_DISABLED"
 
 
 async def test_link_encrypts_credentials_and_keeps_app_session(
@@ -211,7 +218,7 @@ async def test_link_encrypts_credentials_and_keeps_app_session(
     assert (await client.post(f"{BASE}/complete", headers=headers, json=payload)).status_code == 404
     assert (await client.get("/api/v1/users/me", headers=headers)).status_code == 200
     sync = await client.post(f"{BASE}/sync", headers=headers)
-    assert sync.status_code == 501 and sync.json()["code"] == "GMAIL_SYNC_NOT_IMPLEMENTED"
+    assert sync.status_code == 200 and sync.json()["status"] == "completed"
     assert google.calls == ["authorization_code"]
 
 
@@ -291,10 +298,11 @@ async def test_expired_access_refresh(
     sync = await client.post(f"{BASE}/sync", headers=headers)
     await db_session.refresh(stored)
     if revoked:
-        assert sync.status_code == 409 and sync.json()["code"] == "PROVIDER_REAUTH_REQUIRED"
+        assert sync.status_code == 200 and sync.json()["status"] == "reauthorization_required"
+        assert sync.json()["error_code"] == "PROVIDER_REAUTH_REQUIRED"
         assert stored.access_ciphertext is None and stored.status == "reauthorization_required"
     else:
-        assert sync.status_code == 501
+        assert sync.status_code == 200 and sync.json()["status"] == "completed"
         assert stored.access_ciphertext != old_access and stored.refresh_ciphertext != old_refresh
     assert google.calls == ["authorization_code", "refresh_token"]
 

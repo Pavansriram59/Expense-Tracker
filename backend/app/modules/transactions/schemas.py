@@ -16,7 +16,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.modules.ingestion.contracts import Facts, NormalizedTransaction, Reference
+from app.modules.ingestion.contracts import NormalizedTransaction, ObservationFacts, Reference
 
 Kind = Literal["INCOME", "EXPENSE", "TRANSFER"]
 SourceKind = Literal["MANUAL", "SMS", "GMAIL"]
@@ -160,7 +160,21 @@ class CandidateCreate(BaseModel):
     confidence: Annotated[
         str, StringConstraints(pattern=r"^(0(\.[0-9]{1,6})?|1(\.0{1,6})?)$")
     ]
-    facts: Facts
+    facts: ObservationFacts
+
+    @model_validator(mode="after")
+    def complete_manual_observation(self) -> Self:
+        """Keep manual delivery requirements and reject full account IDs from the SMS adapter."""
+        if self.source == "MANUAL" and (
+            self.facts.direction is None or self.facts.timestamp is None or self.facts.kind != "payment"
+        ):
+            raise ValueError("Manual observations require a payment direction and timestamp.")
+        account = self.facts.account_reference
+        if self.source == "SMS" and account is not None and (
+            len(account) != 4 or not account.isascii() or not account.isdigit()
+        ):
+            raise ValueError("SMS account references must contain only the last four digits.")
+        return self
 
 
 class Decision(BaseModel):

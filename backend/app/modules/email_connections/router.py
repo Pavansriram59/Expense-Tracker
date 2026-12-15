@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from typing import Annotated
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, Response
@@ -14,6 +15,9 @@ from app.core.exceptions import AppException
 from app.db.session import get_db
 from app.modules.auth.rate_limit import rate_limit
 from app.modules.auth.schemas import AuthErrorResponse
+from app.modules.ingestion.gmail_api import GmailApi
+from app.modules.ingestion.gmail_batches import GmailImportRequest, GmailImportStatus
+from app.modules.ingestion.gmail_import import GmailImports
 
 from .flows import EmailAuthorization
 from .providers import GoogleOAuthProvider
@@ -58,6 +62,20 @@ def get_authorization(
 ) -> EmailAuthorization:
     """Construct the session-bound OAuth flow service."""
     return EmailAuthorization(settings, connections)
+
+
+def require_import_enabled(settings: Settings = Depends(get_settings)) -> None:
+    """Keep restricted-scope Gmail reads off until explicitly released."""
+    if not settings.GMAIL_IMPORT_ENABLED:
+        raise AppException("Gmail message import is disabled.", "GMAIL_IMPORT_DISABLED", 503)
+
+
+def get_imports(
+    connections: EmailConnections = Depends(get_connections),
+    provider: GoogleOAuthProvider = Depends(get_email_provider),
+) -> GmailImports:
+    """Reuse the existing secure provider HTTP transport for mailbox reads."""
+    return GmailImports(connections, GmailApi(provider.http))
 
 
 Principal = Annotated[AuthenticatedUser, Depends(get_authenticated_user)]
@@ -134,11 +152,23 @@ async def disconnect(
 
 
 @router.post(
-    "/sync", status_code=501, response_model=AuthErrorResponse,
-    dependencies=[Depends(rate_limit("gmail_sync", 20, 60))],
+    "/sync", dependencies=[Depends(require_import_enabled), Depends(rate_limit("gmail_sync", 20, 60))],
     responses={401: _ERROR, 409: _ERROR, 429: _ERROR, 503: _ERROR},
 )
-async def request_sync(principal: Principal, db: Database, connections: Connections) -> None:
-    """Validate provider authorization and report the deferred Phase 7 import."""
-    await connections.refresh_if_needed(db, principal.user.id)
-    raise AppException("Gmail synchronization is scheduled for Phase 7.", "GMAIL_SYNC_NOT_IMPLEMENTED", 501)
+async def request_sync(
+    response: Response, principal: Principal, db: Database,
+    imports: Annotated[GmailImports, Depends(get_imports)],
+    payload: GmailImportRequest | None = None,
+) -> GmailImportStatus:
+    """Start or advance one bounded slice and return its owner-private progress."""
+    response.headers.update(_PRIVATE_HEADERS)
+    return await imports.advance(db, principal.user.id, payload)
+
+
+@router.get("/sync/{batch_id}", responses={401: _ERROR, 404: _ERROR})
+async def import_status(
+    batch_id: UUID, response: Response, principal: Principal, db: Database,
+) -> GmailImportStatus:
+    """Read saved progress without opening credentials or contacting Gmail."""
+    response.headers.update(_PRIVATE_HEADERS)
+    return await GmailImports.status(db, principal.user.id, batch_id)

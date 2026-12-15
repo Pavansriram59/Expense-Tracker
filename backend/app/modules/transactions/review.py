@@ -42,7 +42,7 @@ async def stage(
     db: AsyncSession, owner: UUID, request: CandidateCreate
 ) -> CandidateView:
     """Stage minimized facts with the shared source adapter and scoped delivery key."""
-    if request.namespace == "ledger":
+    if request.namespace == "ledger" or request.namespace.startswith("gmail:"):
         raise ValidationException("Reserved source namespace.")
     candidate_id = await ingest(
         owner,
@@ -90,6 +90,7 @@ async def edit_candidate(
     await lock_owner(db, owner)
     row = await owned_candidate(db, owner, candidate_id)
     pending(row, request.version)
+    require_payment(NormalizedTransaction.model_validate(row.facts))
     await validate_review_draft(db, owner, request.draft)
     row.reviewed_draft = request.draft.model_dump(mode="json")
     row.version += 1
@@ -101,6 +102,8 @@ async def confirm(
     db: AsyncSession, row: PendingCandidate, chosen: Draft | None
 ) -> None:
     """Post the reviewed position while retaining the originally observed amount."""
+    facts = NormalizedTransaction.model_validate(row.facts)
+    require_payment(facts)
     if chosen is None:
         if row.reviewed_draft is None:
             raise ValidationException(
@@ -108,8 +111,7 @@ async def confirm(
             )
         chosen = Draft.model_validate(row.reviewed_draft)
     await validate_review_draft(db, row.owner_id, chosen)
-    original = NormalizedTransaction.model_validate(row.facts).amount
-    posting = await new_transaction(db, row.owner_id, chosen, original)
+    posting = await new_transaction(db, row.owner_id, chosen, facts.amount)
     row.reviewed_draft = chosen.model_dump(mode="json")
     row.transaction_id = posting.id
     row.status = "CONFIRMED"
@@ -120,6 +122,9 @@ async def attach(db: AsyncSession, row: PendingCandidate, target_id: UUID) -> No
     """Attach an explicitly selected compatible observation without posting it again."""
     target = await owned_transaction(db, row.owner_id, target_id)
     facts = NormalizedTransaction.model_validate(row.facts)
+    require_payment(facts)
+    if facts.direction is None:
+        raise ValidationException("An observation without a direction cannot be attached.")
     kind = "INCOME" if facts.direction == "credit" else "EXPENSE"
     reviewed = (
         Draft.model_validate(row.reviewed_draft)
@@ -140,6 +145,15 @@ async def attach(db: AsyncSession, row: PendingCandidate, target_id: UUID) -> No
     row.status = "DUPLICATE"
     target.version += 1
     await append_revision(db, target, "ATTACH_SOURCE", row.id)
+
+
+def require_payment(facts: NormalizedTransaction) -> None:
+    """Keep adjustments out of the ordinary income/expense posting path."""
+    if facts.kind != "payment":
+        raise ValidationException(
+            "Refunds and reversals cannot be posted or attached as ordinary transactions.",
+            code="ADJUSTMENT_REVIEW_REQUIRED",
+        )
 
 
 async def decide(

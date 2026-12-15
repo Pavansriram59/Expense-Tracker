@@ -127,28 +127,28 @@ class EmailConnections:
         account.access_ciphertext = access
         account.access_expires_at = now() + timedelta(seconds=tokens.expires_in)
 
-    async def refresh_if_needed(self, db: AsyncSession, user_id: UUID) -> None:
-        """Refresh expired access securely and expire grants rejected by the provider."""
-        await lock_owner(db, user_id)
-        account = await self.account(db, user_id)
-        if account is None or account.status != "connected":
-            raise ProviderReauthRequired()
+    async def authorized_access(self, account: ConnectedEmailAccount, *, force: bool = False) -> str:
+        """Open or renew access under the caller's owner lock and transaction."""
         try:
             if not account.refresh_ciphertext or expired(account.refresh_expires_at):
                 raise ProviderReauthRequired()
-            if not account.access_ciphertext or expired(account.access_expires_at, margin=30):
+            if force or not account.access_ciphertext or expired(account.access_expires_at, margin=30):
                 credential = await self.vault.open(
                     account.refresh_ciphertext, self._binding(account, "refresh"),
                 )
                 tokens = await self.provider.refresh(credential)
                 await self._save_tokens(account, tokens)
-                await db.commit()
+                return tokens.access
+            return await self.vault.open(account.access_ciphertext, self._binding(account, "access"))
         except ProviderReauthRequired:
-            account.status = "reauthorization_required"
-            account.access_ciphertext = None
-            account.access_expires_at = None
-            await db.commit()
+            self.invalidate_access(account)
             raise
+
+    def invalidate_access(self, account: ConnectedEmailAccount) -> None:
+        """Disable mailbox reads after a rejected grant; retain refresh only for revocation."""
+        account.status = "reauthorization_required"
+        account.access_ciphertext = None
+        account.access_expires_at = None
 
     async def disconnect(self, db: AsyncSession, user_id: UUID) -> bool:
         """Disable local access immediately and try to revoke the Google grant."""

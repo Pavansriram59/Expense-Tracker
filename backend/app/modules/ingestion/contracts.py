@@ -20,8 +20,8 @@ Reference = Annotated[
 Source = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
 
 
-class Facts(BaseModel):
-    """Minimized facts shared by manual, SMS and email sources."""
+class ObservationFacts(BaseModel):
+    """Minimized transaction facts; unknown imported direction and time stay null."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
@@ -31,8 +31,9 @@ class Facts(BaseModel):
             strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z]{3}$"
         ),
     ]
-    direction: Literal["debit", "credit"]
-    timestamp: AwareDatetime
+    direction: Literal["debit", "credit"] | None = None
+    timestamp: AwareDatetime | None = None
+    kind: Literal["payment", "refund", "reversal"] = "payment"
     account_reference: Reference | None = None
     merchant: Reference | None = None
     external_reference: Reference | None = None
@@ -47,12 +48,20 @@ class Facts(BaseModel):
 
     @field_validator("timestamp")
     @classmethod
-    def utc_timestamp(cls, value: datetime) -> datetime:
+    def utc_timestamp(cls, value: datetime | None) -> datetime | None:
         """Preserve the instant in UTC."""
-        return value.astimezone(UTC)
+        return value.astimezone(UTC) if value is not None else None
 
 
-class NormalizedTransaction(Facts):
+class Facts(ObservationFacts):
+    """Complete manual input, preserving its required direction and timestamp."""
+
+    direction: Literal["debit", "credit"]
+    timestamp: AwareDatetime
+    kind: Literal["payment"] = "payment"
+
+
+class NormalizedTransaction(ObservationFacts):
     """Canonical observation before reconciliation or posting."""
 
     source: Source
@@ -76,7 +85,7 @@ class SourceAdapter[Input](Protocol):
         """Stable source key recorded on each observation."""
         ...
 
-    def parse(self, value: Input) -> tuple[Facts, Decimal]: ...
+    def parse(self, value: Input) -> tuple[ObservationFacts, Decimal]: ...
 
 
 def normalize[Input](
@@ -93,6 +102,8 @@ def possible_match(left: NormalizedTransaction, right: NormalizedTransaction) ->
     """Suggest review only for matching references and compatible payment facts."""
     return bool(
         left.external_reference
+        and left.kind == right.kind == "payment"
+        and left.direction is not None
         and left.external_reference == right.external_reference
         and left.account_reference
         and left.account_reference == right.account_reference
