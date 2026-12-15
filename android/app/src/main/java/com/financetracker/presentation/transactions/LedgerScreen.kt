@@ -37,9 +37,16 @@ import com.financetracker.presentation.theme.FinanceSpacing
 @Composable
 internal fun LedgerRoute(
     model: LedgerViewModel, pending: Boolean, onPending: () -> Unit, onAccounts: () -> Unit, onBack: () -> Unit,
+    onSplit: (String) -> Unit,
 ) {
     LaunchedEffect(pending) { model.showQueue(pending) }
     val state by model.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.splitTarget, state.busy) {
+        if (!state.busy) state.splitTarget?.let { id ->
+            model.consumeSplitTarget()
+            onSplit(id)
+        }
+    }
     val panel = if (state.pending == pending) state.panel else LedgerPanel.List
     BackHandler(panel != LedgerPanel.List, onBack = model::closePanel)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -102,6 +109,7 @@ private fun LedgerList(state: LedgerState, model: LedgerViewModel, onPending: ()
             }
         }
     } else {
+        TextButton(onClick = model::importSms, enabled = !state.busy) { Text("Import SMS") }
         LedgerSelect(
             label = "Review state", selected = state.status, enabled = !state.busy,
             options = listOf("PENDING", "CONFIRMED", "REJECTED", "DUPLICATE").map { it to it.lowercase() },
@@ -110,7 +118,7 @@ private fun LedgerList(state: LedgerState, model: LedgerViewModel, onPending: ()
         state.candidates.forEach { candidate ->
             FinanceCard {
                 Text(candidate.draft.description.ifBlank { "Imported transaction" }, style = MaterialTheme.typography.titleMedium)
-                SourceBadges(listOf(candidate.source))
+                SourceBadges(candidate.sources)
                 Text("${candidate.draft.currency} ${candidate.draft.amount} · ${candidate.status.lowercase()}")
                 TextButton(onClick = { model.openCandidate(candidate) }, enabled = !state.busy) { Text("Review details") }
             }

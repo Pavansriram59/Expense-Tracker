@@ -25,10 +25,10 @@ from app.modules.transactions.queries import (
 from app.modules.transactions.schemas import Draft, RevisionDraft, TransactionView
 
 
-def fingerprint(data: BaseModel) -> str:
+def fingerprint(data: BaseModel, *, exclude: set[str] | None = None) -> str:
     """Hash normalized wire values for safe retries without retaining duplicate content."""
     return hashlib.sha256(
-        json.dumps(data.model_dump(mode="json"), sort_keys=True).encode()
+        json.dumps(data.model_dump(mode="json", exclude=exclude), sort_keys=True).encode()
     ).hexdigest()
 
 

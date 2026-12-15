@@ -15,6 +15,7 @@ import com.financetracker.domain.splits.SplitChange
 import com.financetracker.domain.splits.SplitFailure
 import com.financetracker.domain.splits.SplitRepository
 import com.financetracker.domain.splits.SplitWorkspace
+import com.financetracker.domain.transactions.LedgerKind
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -77,6 +78,15 @@ internal class RoomSplitRepository @Inject constructor(
         snapshot.forOwner(session.owner)
         val payload = Json.encodeToString(WireWorkspace.serializer(), snapshot).encodeToByteArray()
         dao.upsert(CachedLedgerPage(session.owner, WORKSPACE, cipher.encrypt(session.owner, WORKSPACE, payload)))
+    }
+
+    override suspend fun expense(session: AccountSession, transactionId: String): Expense {
+        val row = authenticated { ledger.get(session.token, transactionId) }
+        val posting = row.forOwner(session.owner)
+        if (posting.kind != LedgerKind.EXPENSE || posting.voided) {
+            throw SplitFailure("Only an active posted expense can be shared.")
+        }
+        return Expense(row.id, row.description ?: "Posted expense", row.currency, row.amount, row.version)
     }
 
     private suspend fun load(token: String, page: Int): WireWorkspace = coroutineScope {

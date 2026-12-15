@@ -2,6 +2,7 @@ package com.financetracker.data.transactions
 
 import com.financetracker.domain.accounts.toMinorUnits
 import com.financetracker.domain.transactions.Candidate
+import com.financetracker.domain.transactions.CandidateMatch
 import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.domain.transactions.Posting
@@ -98,6 +99,8 @@ internal data class WireCandidate(
     val status: String,
     val draft: WireDraft? = null,
     val facts: WireFacts,
+    val sources: List<WireSource> = emptyList(),
+    @SerialName("transaction_id") val transactionId: String? = null,
 ) {
     fun toDomain() = Candidate(id, version, source, status, draft?.toDomain() ?: PostingDraft(
         kind = if (facts.kind == "payment" && facts.direction == "credit") LedgerKind.INCOME else LedgerKind.EXPENSE,
@@ -107,7 +110,7 @@ internal data class WireCandidate(
             "reversal" -> listOfNotNull("Reversal", facts.merchant).joinToString(": ")
             else -> facts.merchant.orEmpty()
         },
-    ))
+    ), sources.map { it.source }.distinct().ifEmpty { listOf(source) }, facts.kind)
 }
 
 @Serializable
@@ -117,7 +120,21 @@ internal data class WirePage<T>(val items: List<T>, @SerialName("has_more") val 
 internal data class WireRevision(val version: Int, val draft: WireDraft)
 
 @Serializable
-internal data class WireDecision(val version: Int, val action: String, val draft: WireDraft? = null)
+internal data class WireDecision(
+    val version: Int, val action: String, val draft: WireDraft? = null,
+    @SerialName("transaction_id") val transactionId: String? = null,
+    @SerialName("other_candidate_id") val otherCandidateId: String? = null,
+    @SerialName("allow_separate") val allowSeparate: Boolean = false,
+)
+
+@Serializable
+internal data class WireCandidateMatch(
+    @SerialName("candidate_id") val candidateId: String,
+    @SerialName("transaction_id") val transactionId: String?,
+    val source: String, val merchant: String?, val timestamp: String?, val reasons: List<String>,
+) {
+    fun toDomain() = CandidateMatch(candidateId, transactionId, source, merchant, timestamp, reasons)
+}
 
 internal fun LedgerFilter.toQuery(page: Int): Map<String, String> = buildMap {
     put("page", page.toString())
@@ -171,4 +188,9 @@ internal interface LedgerApi {
     suspend fun decide(
         @Header("Authorization") bearer: String, @Path("id") id: String, @Body decision: WireDecision,
     ): WireCandidate
+
+    @GET("transaction-candidates/{id}/matches")
+    suspend fun matches(
+        @Header("Authorization") bearer: String, @Path("id") id: String,
+    ): List<WireCandidateMatch>
 }

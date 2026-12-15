@@ -10,6 +10,13 @@ export interface GmailStatus {
   scopes: string[];
 }
 export interface GmailAuthorization { flow_id: string; authorization_url: string; expires_at: string }
+export interface GmailImportRequest { batch_id: string; date_from?: string; date_to?: string }
+export interface GmailBatch {
+  batch_id: string; date_from: string; date_to: string; created_at: string; updated_at: string;
+  status: 'running' | 'retry_wait' | 'reauthorization_required' | 'completed' | 'completed_with_errors' | 'failed';
+  staged: number; duplicates: number; skipped: number; failed: number;
+  error_code: string | null; retry_at: string | null;
+}
 
 /** The API never receives provider tokens from Angular or exposes them to it. */
 @Injectable({ providedIn: 'root' })
@@ -34,6 +41,12 @@ export class GmailApi {
     );
   }
 
-  /** Ask the backend to validate the connection and start an import if supported. */
-  sync() { return this.http.post<void>(endpoint + '/sync', null); }
+  /** Start or resume a historical import using the same caller-generated batch ID. */
+  sync(request?: GmailImportRequest) { return this.http.post<GmailBatch>(endpoint + '/sync', request ?? null); }
+
+  /** Read recent owner-private import results without contacting Google. */
+  imports() { return this.http.get<GmailBatch[]>(endpoint + '/sync'); }
+
+  /** Read a durable checkpoint after a caller loses an import response. */
+  batch(id: string) { return this.http.get<GmailBatch>(endpoint + '/sync/' + id); }
 }

@@ -5,19 +5,21 @@ from datetime import UTC, timedelta
 from hashlib import sha256
 from uuid import UUID, uuid4
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException, NotFoundException, ValidationException
 from app.modules.email_connections.models import ConnectedEmailAccount
 from app.modules.email_connections.providers import ProviderReauthRequired, ProviderUnavailable
 from app.modules.email_connections.service import EmailConnections, lock_owner, now
+from app.modules.transactions.reconciliation import stage_observation
 
 from .contracts import SourceMetadata
 from .gmail_api import GmailApi, GmailFailure, GmailUnauthorized, day_epoch, message_text
 from .gmail_batches import GmailImportBatch, GmailImportRequest, GmailImportStatus
 from .gmail_parser import parse_bank_alert
 from .repository import CandidateRepository
-from .service import gmail, ingest
+from .service import gmail
 
 _MAX_ATTEMPTS = 3
 _TERMINAL = {"completed", "completed_with_errors", "failed"}
@@ -74,6 +76,14 @@ class GmailImports:
         if batch is None:
             raise NotFoundException("Gmail batch not found.", "GMAIL_BATCH_NOT_FOUND")
         return GmailImportStatus.model_validate(batch)
+
+    @staticmethod
+    async def recent(db: AsyncSession, owner: UUID) -> list[GmailImportStatus]:
+        """List recent owner-private batches without retrieving provider credentials."""
+        query = select(GmailImportBatch).where(GmailImportBatch.owner_id == owner).order_by(
+            GmailImportBatch.created_at.desc(), GmailImportBatch.batch_id.desc(),
+        ).limit(10)
+        return [GmailImportStatus.model_validate(row) for row in await db.scalars(query)]
 
     async def advance(
         self, db: AsyncSession, owner: UUID, request: GmailImportRequest | None,
@@ -186,7 +196,9 @@ class GmailImports:
             return
         result = parse_bank_alert(message_text(message))
         if result.facts is not None:
-            await ingest(batch.owner_id, gmail, (result.facts, result.confidence), metadata, repository)
+            await stage_observation(
+                repository.db, batch.owner_id, gmail, (result.facts, result.confidence), metadata, repository,
+            )
             batch.staged += 1
         elif result.outcome == "failed":
             batch.failed += 1

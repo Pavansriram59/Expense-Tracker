@@ -1,12 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { EMPTY, catchError, firstValueFrom } from 'rxjs';
-import { GmailApi, GmailStatus } from '../../core/api/gmail-api';
+import { catchError, firstValueFrom, timer } from 'rxjs';
+import { GmailApi, GmailBatch, GmailImportRequest, GmailStatus } from '../../core/api/gmail-api';
 import { GMAIL_RETURN, googleConsentUrl, rememberGmailFlow } from '../../core/api/gmail-return';
 import { apiError, requestState } from '../../core/api/request-state';
 import { GmailDemo } from '../../mocks/gmail-demo';
@@ -33,9 +34,15 @@ export class ConnectedAccounts {
   private readonly api = inject(GmailApi);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
   readonly sandbox = inject(GmailDemo);
   readonly demo = inject(FinanceStore).demo || inject(ActivatedRoute).snapshot.data['synthetic'] === true;
   readonly request = requestState<GmailStatus>();
+  readonly history = requestState<GmailBatch[]>();
+  readonly progress = signal<GmailBatch | null>(null);
+  readonly dateFrom = signal('');
+  readonly dateTo = signal('');
+  readonly activeImport = signal<GmailImportRequest | undefined>(undefined);
   private readonly current = signal<GmailStatus | null>(null);
   readonly connection = computed(() => this.current() ?? this.request.value());
   readonly statusText = computed(() => this.demo ? (this.sandbox.connected() ? 'Connected' : 'Not connected')
@@ -44,12 +51,20 @@ export class ConnectedAccounts {
   readonly busy = signal(false);
   readonly message = signal('');
   readonly error = signal('');
-  readonly lastSync = computed(() => this.sandbox.imports().find(entry => entry.status !== 'Failed')?.at);
+  readonly lastSync = computed(() => this.demo
+    ? this.sandbox.imports().find(entry => entry.status !== 'Failed')?.at
+    : this.history.value()?.find(batch =>
+      batch.status === 'completed' || batch.status === 'completed_with_errors')?.updated_at);
+  readonly batchLabels: Record<GmailBatch['status'], string> = {
+    running: 'In progress', retry_wait: 'Waiting to retry', reauthorization_required: 'Reconnect required',
+    completed: 'Complete', completed_with_errors: 'Complete with skipped failures', failed: 'Failed',
+  };
   readonly reviewRoute = this.demo ? '/transactions/review/demo' : '/transactions/review';
 
   constructor() {
     const callback = inject(GMAIL_RETURN)();
     if (this.demo) return;
+    this.loadHistory();
     if (callback.kind === 'authorized') {
       void this.perform(async () => {
         this.current.set(await firstValueFrom(this.api.complete(callback.flowId, callback.result)));
@@ -105,7 +120,7 @@ export class ConnectedAccounts {
     });
   }
 
-  /** Request import; report the backend's known Phase 7 contract gap accurately. */
+  /** Start a live import or retry the exact in-flight request after a network error. */
   async sync(simulateFailure = false): Promise<void> {
     if (this.demo) {
       const entry = this.sandbox.sync(simulateFailure);
@@ -113,14 +128,55 @@ export class ConnectedAccounts {
       this.message.set(entry.error ? '' : entry.imported ? 'Synthetic import complete.' : 'No new transactions.');
       return;
     }
+    if (this.busy()) return;
+    const date_from = this.dateFrom(), date_to = this.dateTo();
+    if (!this.activeImport() && (!!date_from !== !!date_to || (date_from && date_from >= date_to))) {
+      this.error.set('Choose both dates, with the end date after the start date.');
+      return;
+    }
+    const request = this.activeImport() ?? { batch_id: crypto.randomUUID(),
+      ...(date_from && date_to ? { date_from, date_to } : {}) };
+    await this.advance(request);
+  }
+
+  /** Resume persisted progress, or restart a terminal failure with its original date range. */
+  async resume(batch: GmailBatch): Promise<void> {
+    if (this.busy()) return;
+    if (batch.status === 'failed') {
+      await this.advance({ batch_id: crypto.randomUUID(), date_from: batch.date_from, date_to: batch.date_to });
+    } else {
+      await this.perform(async () => {
+        const fresh = await firstValueFrom(this.api.batch(batch.batch_id).pipe(takeUntilDestroyed(this.destroyRef)));
+        this.progress.set(fresh);
+      });
+      if (this.progress()?.batch_id === batch.batch_id) await this.advance({ batch_id: batch.batch_id });
+    }
+  }
+
+  /** Reload only owner-scoped history. */
+  loadHistory(): void {
+    this.history.load(this.api.imports(), true);
+  }
+
+  private async advance(request: GmailImportRequest): Promise<void> {
+    this.activeImport.set(request);
     await this.perform(async () => {
-      await firstValueFrom(this.api.sync().pipe(catchError(error => {
-        if (!isCode(error, 'GMAIL_SYNC_NOT_IMPLEMENTED')) throw error;
-        this.message.set('The connection was checked. The server cannot read or import emails yet.');
-        return EMPTY;
-      })), { defaultValue: undefined });
-      this.load();
-    }, true);
+      let batch: GmailBatch;
+      do {
+        batch = await firstValueFrom(this.api.sync(request).pipe(takeUntilDestroyed(this.destroyRef)));
+        this.progress.set(batch);
+        if (batch.status === 'running') {
+          // The backend permits 20 slices per minute; avoid a browser polling burst.
+          await firstValueFrom(timer(3200).pipe(takeUntilDestroyed(this.destroyRef)));
+        }
+      } while (batch.status === 'running' && !this.destroyRef.destroyed);
+      this.activeImport.set(undefined);
+      if (batch.status === 'completed' || batch.status === 'completed_with_errors') {
+        this.message.set('Import complete. Review the pending transactions.');
+      }
+      if (batch.status === 'reauthorization_required') this.load();
+      this.loadHistory();
+    });
   }
 
   private async perform(task: () => Promise<void>, reloadOnError = false): Promise<void> {
@@ -130,7 +186,14 @@ export class ConnectedAccounts {
     this.message.set('');
     try { await task(); }
     catch (error) {
-      this.error.set(apiError(error));
+      if (this.destroyRef.destroyed) return;
+      if (isCode(error, 'GMAIL_IMPORT_DISABLED')) {
+        this.activeImport.set(undefined);
+        this.error.set('Gmail import is not enabled on this server.');
+      } else {
+        if (error instanceof HttpErrorResponse && [409, 422].includes(error.status)) this.activeImport.set(undefined);
+        this.error.set(apiError(error));
+      }
       if (reloadOnError) this.load();
     } finally { this.busy.set(false); }
   }

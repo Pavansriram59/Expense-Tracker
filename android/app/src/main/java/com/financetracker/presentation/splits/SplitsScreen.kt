@@ -45,13 +45,23 @@ private sealed interface Editor {
 }
 
 @Composable
-internal fun SplitsRoute(model: SplitsViewModel, onAccounts: () -> Unit, onBack: () -> Unit) {
+internal fun SplitsRoute(model: SplitsViewModel, onAccounts: () -> Unit, transactionId: String?, onBack: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     var editor by remember(state.signedIn) { mutableStateOf<Editor?>(null) }
     val busy = state.status == SplitStatus.Working
     val error = (state.status as? SplitStatus.Failed)?.message
     val data = state.data
+    var handoffHandled by remember(transactionId, state.signedIn) { mutableStateOf(false) }
     LaunchedEffect(Unit) { model.refresh() }
+    LaunchedEffect(transactionId, state.signedIn) { model.prepareExpense(transactionId) }
+    LaunchedEffect(data, state.requestedExpense) {
+        val expense = state.requestedExpense
+        if (!handoffHandled && data != null && expense?.id == transactionId && expense != null) {
+            val existing = data.bills.firstOrNull { it.transactionId == expense.id }
+            editor = if (existing == null) Editor.Allocation(expense = expense) else Editor.Allocation(bill = existing)
+            handoffHandled = true
+        }
+    }
     LaunchedEffect(state.status) { if (state.status is SplitStatus.Saved) editor = null }
 
     FinanceScreen(R.string.split_expenses, onBack) {
@@ -60,6 +70,10 @@ internal fun SplitsRoute(model: SplitsViewModel, onAccounts: () -> Unit, onBack:
             TextButton(onClick = onAccounts) { Text("Open accounts") }
         } else {
             TextButton(onClick = { model.refresh() }, enabled = !busy) { Text("Refresh") }
+            state.requestError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { model.prepareExpense(transactionId) }) { Text("Retry payment lookup") }
+            }
             if (busy) Text("Updating…")
             (state.status as? SplitStatus.Saved)?.let {
                 Text(if (it.refreshFailed) "Saved, but refresh failed. Refresh before making another change." else "Saved.")

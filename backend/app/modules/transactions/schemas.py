@@ -121,6 +121,24 @@ class TransactionFilters(BaseModel):
         return self
 
 
+class ReconciliationLink(BaseModel):
+    """Stored explanation for linked provenance, without personal identifiers."""
+
+    method: Literal["AUTOMATIC", "USER"]
+    reasons: list[str]
+
+
+class CandidateMatch(BaseModel):
+    """One current review suggestion, not a permission to post."""
+
+    candidate_id: UUID
+    transaction_id: UUID | None
+    source: SourceKind
+    merchant: str | None
+    timestamp: AwareDatetime | None
+    reasons: list[str]
+
+
 class SourceView(BaseModel):
     """Minimized, original observation linked to a ledger entry."""
 
@@ -130,6 +148,8 @@ class SourceView(BaseModel):
     message_id: str
     import_batch_id: UUID | None
     transaction_id: UUID | None
+    primary_candidate_id: UUID | None = None
+    reconciliation: ReconciliationLink | None = None
     facts: NormalizedTransaction
     created_at: datetime
     updated_at: datetime
@@ -147,6 +167,7 @@ class CandidateView(SourceView):
     status: CandidateStatus
     draft: Draft | None
     version: int
+    sources: list[SourceView] = Field(default_factory=list)
 
 
 class CandidateCreate(BaseModel):
@@ -182,17 +203,21 @@ class Decision(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     version: Annotated[int, Field(strict=True, ge=1)]
-    action: Literal["CONFIRM", "REJECT", "DUPLICATE"]
+    action: Literal["CONFIRM", "REJECT", "DUPLICATE", "LINK_CANDIDATE"]
     draft: Draft | None = None
     transaction_id: UUID | None = None
+    other_candidate_id: UUID | None = None
+    allow_separate: bool = False
 
     @model_validator(mode="after")
     def valid_target(self) -> Self:
         """Disallow parameters belonging to a different action."""
         if (self.action == "DUPLICATE") != (self.transaction_id is not None):
             raise ValueError("Only duplicate decisions require a transaction ID.")
-        if self.action != "CONFIRM" and self.draft is not None:
-            raise ValueError("Only confirmation may include an inline draft.")
+        if (self.action == "LINK_CANDIDATE") != (self.other_candidate_id is not None):
+            raise ValueError("Only a pending link requires another candidate ID.")
+        if self.action != "CONFIRM" and (self.draft is not None or self.allow_separate):
+            raise ValueError("Only confirmation may include a draft or separate-payment approval.")
         return self
 
 

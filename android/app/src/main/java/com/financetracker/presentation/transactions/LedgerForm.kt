@@ -2,6 +2,7 @@ package com.financetracker.presentation.transactions
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
@@ -22,6 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerKind
+import com.financetracker.domain.transactions.Candidate
+import com.financetracker.domain.transactions.CandidateMatch
+import com.financetracker.domain.transactions.PostingDraft
 import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.theme.FinanceSpacing
 
@@ -30,13 +34,14 @@ internal fun LedgerEditor(state: LedgerState, panel: LedgerPanel.Editor, model: 
     var draft by remember(panel) { mutableStateOf(panel.draft) }
     var reject by remember(panel) { mutableStateOf(false) }
     val candidate = panel.candidate
-    val enabled = !state.busy && (candidate == null || candidate.status == "PENDING")
+    val enabled = !state.busy && (candidate == null ||
+        (candidate.status == "PENDING" && candidate.observationKind == "payment"))
     val selection = state.accounts.filter {
         it.archivedAt == null && (panel.posting == null || it.currency == draft.currency) &&
             (draft.kind != LedgerKind.TRANSFER || it.type != com.financetracker.domain.accounts.AccountType.CREDIT_CARD)
     }
     if (candidate != null) {
-        SourceBadges(listOf(candidate.source))
+        SourceBadges(candidate.sources)
         Text(candidate.status.lowercase().replaceFirstChar(Char::uppercaseChar))
         LedgerSelect("Type", draft.kind, enabled, listOf(LedgerKind.INCOME, LedgerKind.EXPENSE).map { it to it.label }) {
             draft = draft.copy(kind = it)
@@ -66,16 +71,65 @@ internal fun LedgerEditor(state: LedgerState, panel: LedgerPanel.Editor, model: 
     if (candidate == null) {
         Button(onClick = { model.save(draft) }, enabled = enabled) { Text("Save transaction") }
     } else if (candidate.status == "PENDING") {
-        Button(onClick = { model.save(draft, confirm = true) }, enabled = enabled) { Text("Confirm and post") }
-        TextButton(onClick = { model.save(draft) }, enabled = enabled) { Text("Save review without posting") }
-        TextButton(onClick = { reject = true }, enabled = enabled) { Text("Reject") }
+        if (candidate.observationKind == "payment") {
+            Button(onClick = { model.save(draft, confirm = true) }, enabled = enabled) { Text("Confirm and post") }
+            if (draft.kind == LedgerKind.EXPENSE) {
+                TextButton(onClick = { model.save(draft, confirm = true, shared = true) }, enabled = enabled) {
+                    Text("Confirm shared expense")
+                }
+            }
+            TextButton(onClick = { model.findMatches(candidate) }, enabled = enabled) { Text("Find possible matches") }
+            TextButton(onClick = { model.save(draft) }, enabled = enabled) { Text("Save review without posting") }
+        }
+        TextButton(onClick = { reject = true }, enabled = !state.busy) { Text("Reject") }
         if (reject) LedgerConfirmation(
             "Reject candidate?", "Nothing will be posted to the ledger.", { reject = false },
             { reject = false; model.reject(candidate) },
         )
+        state.candidateMatches?.let { matches ->
+            CandidateMatchDialog(candidate, matches, draft, model)
+        }
     }
 }
 
+@Composable
+private fun CandidateMatchDialog(
+    candidate: Candidate, matches: List<CandidateMatch>, draft: PostingDraft, model: LedgerViewModel,
+) {
+    var selected by remember(matches) { mutableStateOf<CandidateMatch?>(null) }
+    AlertDialog(
+        onDismissRequest = model::closeMatches,
+        title = { Text("Possible duplicates") },
+        text = {
+            Column {
+                if (matches.isEmpty()) Text("No matching SMS or Gmail observations were found.")
+                else {
+                    Text("Link only if both observations describe the same payment.")
+                    LedgerSelect("Observation", selected, true, matches.map {
+                        it to listOfNotNull(it.source, it.merchant, it.timestamp,
+                            if (it.transactionId != null) "Posted" else "Pending").joinToString(" · ")
+                    }) { selected = it }
+                    selected?.let { match -> Text(match.reasons.joinToString(", ") { it.lowercase().replace('_', ' ') }) }
+                    TextButton(onClick = { model.closeMatches(); model.save(draft, confirm = true, separate = true) }) {
+                        Text("Confirm as separate payment")
+                    }
+                    if (draft.kind == LedgerKind.EXPENSE) {
+                        TextButton(onClick = {
+                            model.closeMatches()
+                            model.save(draft, confirm = true, shared = true, separate = true)
+                        }) { Text("Confirm separately and split") }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = selected != null, onClick = {
+                selected?.let { model.closeMatches(); model.link(candidate, it) }
+            }) { Text("Link without posting") }
+        },
+        dismissButton = { TextButton(onClick = model::closeMatches) { Text("Close") } },
+    )
+}
 @Composable
 internal fun LedgerFilters(state: LedgerState, onApply: (LedgerFilter) -> Unit) {
     var filter by remember(state.filter) { mutableStateOf(state.filter) }

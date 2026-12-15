@@ -2,6 +2,7 @@ package com.financetracker.data.ingestion
 
 import com.financetracker.data.transactions.WireCandidate
 import com.financetracker.data.transactions.WireFacts
+import com.financetracker.data.transactions.WireSource
 import com.financetracker.domain.ingestion.SmsAlertParser
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
@@ -51,7 +52,9 @@ class SmsIngestionTest {
         assertFalse(json.toString().contains("body"))
 
         val candidate = WireCandidate("synthetic-id", 1, "GMAIL", "PENDING",
-            facts = WireFacts(amount = "250.00", currency = "INR", kind = "reversal"))
+            facts = WireFacts(amount = "250.00", currency = "INR", kind = "reversal"),
+            sources = listOf(WireSource("GMAIL"), WireSource("SMS"), WireSource("SMS")))
         assertEquals("", candidate.toDomain().draft.date)
+        assertEquals(listOf("GMAIL", "SMS"), candidate.toDomain().sources)
     }
 }

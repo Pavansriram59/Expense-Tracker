@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom, forkJoin } from 'rxjs';
-import { Draft, FinanceApi, LedgerRow, Page, RealAccount, ReviewCandidate } from '../../core/api/finance-api';
+import { CandidateMatch, Draft, FinanceApi, LedgerRow, Page, RealAccount, ReviewCandidate } from '../../core/api/finance-api';
 import { apiError, requestState } from '../../core/api/request-state';
 import { GmailDemo } from '../../mocks/gmail-demo';
 import { Category } from '../../models/finance';
@@ -57,18 +57,18 @@ export class PendingReview {
       (row.reference ? 'Unassigned · ' + row.reference : 'Not assigned');
   }
 
-  /** A similar observation on this page is a warning, not a duplicate decision. */
+  /** A local hint is used only in the explicitly synthetic demo. */
   duplicate(row: ReviewCandidate): boolean {
-    if (!this.canFindMatch(row)) return false;
+    if (!this.demo || !this.canFindMatch(row)) return false;
     return this.rows().some(other => this.canFindMatch(other) && row.source !== other.source && compatible(row, {
       ...other, amount: paise(other.observedAmount), direction: other.observedDirection,
     }) && row.observedDate.slice(0, 10) === other.observedDate.slice(0, 10))
       || (this.demo && this.sandbox.posted().some(item => compatible(row, item)));
   }
 
-  /** Only dated payments with a known direction can use the existing linking flow. */
+  /** Missing time does not rule out a server-side reference match. */
   canFindMatch(row: ReviewCandidate): boolean {
-    return !this.adjustment(row) && !row.unknownDirection && !!row.observedDate;
+    return !this.adjustment(row) && !row.unknownDirection && (this.demo ? !!row.observedDate : row.source !== 'Manual');
   }
 
   /** Imported adjustments cannot use the standard payment editor. */
@@ -77,14 +77,21 @@ export class PendingReview {
   }
 
   /** Save a corrected draft or confirm a posting. */
-  edit(row: ReviewCandidate, confirm = false, split = false): void {
+  async edit(row: ReviewCandidate, confirm = false, split = false): Promise<void> {
     const context = this.choices();
     if (!context || this.adjustment(row)) return;
+    let separate = false;
+    if (!this.demo && confirm && this.canFindMatch(row)) {
+      const matches = await this.readMatches(row);
+      if (!matches) return;
+      separate = matches.length > 0;
+    }
     const accounts = context.accounts.filter(item => !item.archived && item.currency === row.currency);
     openEditor(this.dialog, this.snack, {
       title: confirm ? 'Confirm ' + row.name : 'Edit ' + row.name,
-      action: confirm ? 'Confirm transaction' : 'Save corrections',
-      message: this.reviewMessage(row, confirm, split),
+      action: separate ? 'Confirm as separate payment' : confirm ? 'Confirm transaction' : 'Save corrections',
+      message: (separate ? 'Possible duplicate: use Find match to compare the observations, or explicitly post this separately. ' : '') +
+        this.reviewMessage(row, confirm, split),
       fields: [
         { key: 'merchant', label: 'Merchant or description', value: row.name },
         { key: 'date', label: 'Date (UTC)', type: 'date', value: row.date },
@@ -105,7 +112,7 @@ export class PendingReview {
         }
         let transactionId: string | null = null;
         await this.apply(async () => {
-          const result = await firstValueFrom(confirm ? this.api.confirm(row.id, row.version, draft)
+          const result = await firstValueFrom(confirm ? this.api.confirm(row.id, row.version, draft, separate)
             : this.api.editCandidate(row.id, row.version, draft));
           transactionId = result.transaction_id;
         });
@@ -127,22 +134,45 @@ export class PendingReview {
   /** Open the explicitly selected linking flow; never post a second payment. */
   async findMatch(row: ReviewCandidate): Promise<void> {
     if (!this.canFindMatch(row)) return;
-    let candidates: LedgerRow[];
-    try {
-      candidates = this.demo ? this.sandbox.posted() : (await firstValueFrom(this.api.transactions({
-        type: row.observedDirection.toUpperCase(), min_amount: row.observedAmount, max_amount: row.observedAmount,
-        date_from: row.observedDate.slice(0, 10) + 'T00:00:00Z',
-        date_to: row.observedDate.slice(0, 10) + 'T23:59:59.999Z', limit: 100,
-      }))).items;
-    } catch (error) {
-      this.snack.open(apiError(error), 'Dismiss');
+    if (this.demo) {
+      this.openDemoMatchEditor(row, this.sandbox.posted().filter(item => compatible(row, item)));
       return;
     }
-    const matches = candidates.filter(item => compatible(row, item) && (!row.draft || row.accountId === item.accountId));
-    this.openMatchEditor(row, matches);
+    const matches = await this.readMatches(row);
+    if (!matches) return;
+    if (!matches.length) {
+      this.snack.open('No matching Gmail or SMS observations found.', 'Dismiss');
+      return;
+    }
+    openEditor(this.dialog, this.snack, {
+      title: 'Review possible duplicates', action: 'Link without posting',
+      message: 'Select the same payment only. Linking keeps both sources without debiting the account again.',
+      fields: [{ key: 'target', label: 'Matching observation', options: matches.map(item => ({
+        value: item.candidate_id,
+        label: [item.source, item.merchant, item.timestamp?.slice(0, 16), item.transaction_id ? 'Posted' : 'Pending',
+          item.reasons.map(reason => reason.toLowerCase().replaceAll('_', ' ')).join(', ')]
+          .filter(Boolean).join(' · '),
+      })) }],
+      save: values => this.apply(() => {
+        const selected = matches.find(item => item.candidate_id === values['target']);
+        if (!selected) throw new Error('Select a matching observation.');
+        return firstValueFrom(selected.transaction_id
+          ? this.api.linkDuplicate(row.id, row.version, selected.transaction_id)
+          : this.api.linkCandidate(row.id, row.version, selected.candidate_id));
+      }),
+    });
   }
 
-  private openMatchEditor(row: ReviewCandidate, matches: LedgerRow[]): void {
+  private async readMatches(row: ReviewCandidate): Promise<CandidateMatch[] | null> {
+    try {
+      return await firstValueFrom(this.api.matches(row.id));
+    } catch (error) {
+      this.snack.open(apiError(error), 'Dismiss');
+      return null;
+    }
+  }
+
+  private openDemoMatchEditor(row: ReviewCandidate, matches: LedgerRow[]): void {
     if (!matches.length) {
       this.dialog.open(Details, { data: { title: 'No compatible posting found',
         fields: [{ label: 'Next step', value: 'Only confirmed postings on the original date were searched.' }] } });
@@ -155,8 +185,7 @@ export class PendingReview {
         value: item.id, label: [item.name, this.choices()?.accounts.find(account => account.id === item.accountId)?.name,
           item.date, inr(item.amount, item.currency)].filter(Boolean).join(' · '),
       })) }],
-      save: values => this.apply(() => this.demo ? this.sandbox.review(row, 'link', undefined, values['target'])
-        : firstValueFrom(this.api.linkDuplicate(row.id, row.version, values['target']!))),
+      save: values => this.apply(() => this.sandbox.review(row, 'link', undefined, values['target'])),
     });
   }
 

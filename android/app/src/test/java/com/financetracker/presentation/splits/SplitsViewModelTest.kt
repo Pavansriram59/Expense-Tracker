@@ -31,6 +31,9 @@ class SplitsViewModelTest {
         try {
             model.bind(AccountSession("owner", "synthetic")) {}
             advanceUntilIdle()
+            model.prepareExpense("confirmed-payment")
+            advanceUntilIdle()
+            assertEquals("confirmed-payment", model.state.value.requestedExpense?.id)
             val receipt = SplitChange.Receipt("bill", "friend", "bank", "1.01")
             model.save(receipt)
             advanceUntilIdle()
@@ -66,5 +69,8 @@ class SplitsViewModelTest {
             keys += key
             if (keys.size == 1) throw IOException("Synthetic response loss.")
         }
+
+        override suspend fun expense(session: AccountSession, transactionId: String) =
+            com.financetracker.domain.splits.Expense(transactionId, "Synthetic expense", "INR", "10.00", 1)
     }
 }

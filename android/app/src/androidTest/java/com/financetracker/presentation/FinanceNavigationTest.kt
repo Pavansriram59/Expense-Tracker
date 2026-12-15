@@ -95,7 +95,7 @@ class FinanceNavigationTest {
 @Composable
 private fun TestNavigation() {
     FinanceNavigation(
-        ledgerContent = { pending, onPending, _, onBack ->
+        ledgerContent = { pending, onPending, _, onBack, _ ->
             if (pending) {
                 PlaceholderScreen(R.string.pending_transactions, R.string.pending_empty, R.string.pending_description,
                     onBack = onBack)

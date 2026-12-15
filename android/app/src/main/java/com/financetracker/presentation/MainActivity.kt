@@ -39,12 +39,12 @@ class MainActivity : ComponentActivity() {
             FinanceTheme {
                 when (uiState) {
                     MainUiState.Ready -> FinanceNavigation(
-                        ledgerContent = { pending, onPending, onAccounts, onBack ->
-                            LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack)
+                        ledgerContent = { pending, onPending, onAccounts, onBack, onSplit ->
+                            LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit)
                         },
                         accountsContent = { AccountsRoute(accountsViewModel) },
-                        splitsContent = { onAccounts, onBack ->
-                            SplitsRoute(splitsViewModel, onAccounts) {
+                        splitsContent = { transactionId, onAccounts, onBack ->
+                            SplitsRoute(splitsViewModel, onAccounts, transactionId) {
                                 accountsViewModel.refresh()
                                 onBack()
                             }

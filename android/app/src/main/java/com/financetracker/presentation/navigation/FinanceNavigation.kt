@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.toRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -50,9 +51,9 @@ private val Tabs = listOf(
 
 @Composable
 internal fun FinanceNavigation(
-    ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, () -> Unit) -> Unit,
+    ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, () -> Unit, (String) -> Unit) -> Unit,
     accountsContent: @Composable () -> Unit,
-    splitsContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
+    splitsContent: @Composable (String?, () -> Unit, () -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -65,6 +66,7 @@ internal fun FinanceNavigation(
         }
     }
     val onPending: () -> Unit = { nav.navigate(PendingTransactions) }
+    val onSplit: (String) -> Unit = { nav.navigate(SplitExpenses(it)) }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
@@ -88,10 +90,10 @@ internal fun FinanceNavigation(
             exitTransition = { ExitTransition.None },
         ) {
             composable<Dashboard> {
-                DashboardScreen(onPending = onPending, onSplits = { nav.navigate(SplitExpenses) })
+                DashboardScreen(onPending = onPending, onSplits = { nav.navigate(SplitExpenses()) })
             }
-            composable<SplitExpenses> { splitsContent(onAccounts, back) }
-            composable<Transactions> { ledgerContent(false, onPending, onAccounts, back) }
+            composable<SplitExpenses> { splitsContent(it.toRoute<SplitExpenses>().transactionId, onAccounts, back) }
+            composable<Transactions> { ledgerContent(false, onPending, onAccounts, back, onSplit) }
             composable<Accounts> { accountsContent() }
             composable<Budgets> {
                 PlaceholderScreen(R.string.budgets, R.string.budgets_empty, R.string.budgets_description)
@@ -111,7 +113,7 @@ internal fun FinanceNavigation(
             composable<Synchronization> {
                 PlaceholderScreen(R.string.synchronization, R.string.sync_idle, R.string.sync_description, onBack = back)
             }
-            composable<PendingTransactions> { ledgerContent(true, onPending, onAccounts, back) }
+            composable<PendingTransactions> { ledgerContent(true, onPending, onAccounts, back, onSplit) }
         }
     }
 }

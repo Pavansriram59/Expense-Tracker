@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import NotFoundException
 from app.modules.ingestion.repository import PendingCandidate
 from app.modules.transactions.models import LedgerAudit, Transaction
+from app.modules.transactions.postings import lock_owner
 from app.modules.transactions.schemas import (
     AuditView,
     CandidateView,
@@ -33,19 +34,40 @@ def source_view(row: PendingCandidate) -> SourceView:
         import_batch_id=row.import_batch_id,
         facts=row.facts,
         transaction_id=row.transaction_id,
+        primary_candidate_id=row.primary_candidate_id,
+        reconciliation=row.reconciliation,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
 
 
-def candidate_view(row: PendingCandidate) -> CandidateView:
+def candidate_view(row: PendingCandidate, sources: list[SourceView] | None = None) -> CandidateView:
     """Combine the original observation with its current review state."""
     return CandidateView(
         **source_view(row).model_dump(),
         status=row.status,
         draft=row.reviewed_draft,
         version=row.version,
+        sources=sources or [source_view(row)],
     )
+
+
+async def candidate_views(
+    db: AsyncSession, owner: UUID, rows: list[PendingCandidate],
+) -> list[CandidateView]:
+    """Read source groups for the entire requested page in two owner-scoped queries."""
+    roots = {row.primary_candidate_id or row.id for row in rows}
+    grouped: defaultdict[UUID, list[SourceView]] = defaultdict(list)
+    if roots:
+        sources = await db.scalars(select(PendingCandidate).where(
+            PendingCandidate.owner_id == owner,
+            or_(PendingCandidate.id.in_(roots), PendingCandidate.primary_candidate_id.in_(roots)),
+        ).order_by(PendingCandidate.created_at, PendingCandidate.id))
+        for source in sources:
+            grouped[source.primary_candidate_id or source.id].append(source_view(source))
+    posted = await sources_for(db, owner, list({row.transaction_id for row in rows if row.transaction_id}))
+    return [candidate_view(row, posted[row.transaction_id] if row.transaction_id in posted
+                           else grouped.get(row.primary_candidate_id or row.id)) for row in rows]
 
 
 async def owned_transaction(
@@ -196,6 +218,7 @@ async def list_candidates(
     limit: int,
 ) -> Page[CandidateView]:
     """List one review state, newest first."""
+    await lock_owner(db, owner, read=True)
     query = (
         select(PendingCandidate)
         .where(
@@ -206,7 +229,7 @@ async def list_candidates(
     )
     rows = list(await db.scalars(query.offset((page - 1) * limit).limit(limit + 1)))
     return Page(
-        items=[candidate_view(row) for row in rows[:limit]],
+        items=await candidate_views(db, owner, rows[:limit]),
         page=page,
         limit=limit,
         has_more=len(rows) > limit,

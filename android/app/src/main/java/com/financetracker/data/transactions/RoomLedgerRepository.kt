@@ -6,6 +6,7 @@ import com.financetracker.data.local.FinanceDatabase
 import com.financetracker.domain.accounts.AccountSession
 import com.financetracker.domain.accounts.SessionExpired
 import com.financetracker.domain.transactions.Candidate
+import com.financetracker.domain.transactions.CandidateDecision
 import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerFailure
 import com.financetracker.domain.transactions.LedgerKind
@@ -91,11 +92,14 @@ internal class RoomLedgerRepository @Inject constructor(
         authenticated { api.review(session.bearer, id, WireRevision(version, draft.toWire())) }
     }
 
-    override suspend fun decide(
-        session: AccountSession, id: String, version: Int, action: String, draft: PostingDraft?,
-    ) {
-        require(draft == null || draft.validate() == null)
-        authenticated { api.decide(session.bearer, id, WireDecision(version, action, draft?.toWire())) }
+    override suspend fun matches(session: AccountSession, id: String) =
+        authenticated { api.matches(session.bearer, id) }.map(WireCandidateMatch::toDomain)
+
+    override suspend fun decide(session: AccountSession, id: String, decision: CandidateDecision): String? {
+        require(decision.draft == null || decision.draft.validate() == null)
+        val payload = WireDecision(decision.version, decision.action.name, decision.draft?.toWire(),
+            decision.transactionId, decision.otherCandidateId, decision.allowSeparate)
+        return authenticated { api.decide(session.bearer, id, payload) }.transactionId
     }
 
     private fun <T> observe(owner: String, id: String, serializer: KSerializer<T>): Flow<T?> =
@@ -125,6 +129,7 @@ internal class RoomLedgerRepository @Inject constructor(
         val message = when (code) {
             "INSUFFICIENT_FUNDS" -> "The source account has insufficient funds."
             "VERSION_CONFLICT", "ALREADY_REVIEWED" -> "This record changed. Close the form and refresh."
+            "POTENTIAL_DUPLICATE", "MATCH_CHANGED" -> "Review the current possible matches before continuing."
             "IDEMPOTENCY_CONFLICT" -> "This request key is already in use. Refresh before starting another posting."
             "ACCOUNT_ARCHIVED" -> "An archived account cannot receive a new posting."
             "CURRENCY_MISMATCH" -> "The posting and account currencies must match."

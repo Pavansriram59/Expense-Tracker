@@ -6,12 +6,20 @@ import com.financetracker.data.local.CachedSmsCandidate
 import com.financetracker.data.local.FinanceDatabase
 import com.financetracker.data.transactions.WireFacts
 import com.financetracker.domain.accounts.AccountSession
+import com.financetracker.domain.accounts.SessionExpired
 import com.financetracker.domain.ingestion.SmsAlertParser
 import com.financetracker.domain.ingestion.SmsFacts
+import com.financetracker.domain.ingestion.SmsCandidateSync
 import com.financetracker.domain.ingestion.SmsParseResult
+import com.financetracker.domain.ingestion.SmsSyncResult
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
 import java.security.MessageDigest
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,6 +29,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import retrofit2.Retrofit
+import retrofit2.HttpException
 import retrofit2.http.Body
 import retrofit2.http.Header
 import retrofit2.http.POST
@@ -92,7 +101,7 @@ internal class SmsCandidateIngestion @Inject constructor(
     database: FinanceDatabase,
     private val cipher: AccountCipher,
     retrofit: Retrofit,
-) {
+) : SmsCandidateSync {
     private val dao = database.cachedSmsCandidates()
     private val api = retrofit.create(SmsCandidateApi::class.java)
     private val json = Json { encodeDefaults = true }
@@ -101,6 +110,22 @@ internal class SmsCandidateIngestion @Inject constructor(
         preferences.getString("install_seed", null) ?: UUID.randomUUID().toString().also {
             check(preferences.edit().putString("install_seed", it).commit())
         }
+    }
+
+    /** Read a bounded seven-day window, then drain the owner-private retry queue. */
+    override suspend fun synchronize(session: AccountSession): SmsSyncResult {
+        val end = Instant.now()
+        val start = end.minus(7, ChronoUnit.DAYS)
+        var page = scan(session, start, end)
+        while (page is SmsImportResult.Page && page.next != null) {
+            page = scan(session, start, end, page.next)
+        }
+        var total = 0
+        do {
+            val submitted = submitPending(session)
+            total += submitted
+        } while (submitted > 0)
+        return SmsSyncResult(page != SmsImportResult.Unavailable, total)
     }
 
     /** Import a bounded on-device page, without making a network request. */
@@ -124,7 +149,12 @@ internal class SmsCandidateIngestion @Inject constructor(
             val delivery = json.decodeFromString<SmsCandidateDelivery>(
                 cipher.decrypt(session.owner, row.id, row.ciphertext),
             )
-            val receipt = api.stage("Bearer " + session.accessToken, delivery)
+            val receipt = try {
+                api.stage("Bearer " + session.accessToken, delivery)
+            } catch (error: HttpException) {
+                if (error.code() == 401 || error.code() == 403) throw SessionExpired()
+                throw error
+            }
             dao.markSubmitted(session.owner, id, receipt.id)
             submitted++
         }
@@ -147,4 +177,10 @@ internal class SmsCandidateIngestion @Inject constructor(
         val ciphertext = cipher.encrypt(owner, id, json.encodeToString(delivery).encodeToByteArray())
         return dao.insertIfAbsent(CachedSmsCandidate(owner, id, ciphertext)) != -1L
     }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal interface SmsIngestionModule {
+    @Binds fun bindSmsCandidateSync(implementation: SmsCandidateIngestion): SmsCandidateSync
 }

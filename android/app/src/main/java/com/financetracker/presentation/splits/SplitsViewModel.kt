@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.financetracker.domain.accounts.AccountSession
 import com.financetracker.domain.accounts.SessionExpired
 import com.financetracker.domain.splits.SplitChange
+import com.financetracker.domain.splits.Expense
 import com.financetracker.domain.splits.SplitFailure
 import com.financetracker.domain.splits.SplitRepository
 import com.financetracker.domain.splits.SplitWorkspace
@@ -29,6 +30,8 @@ internal data class SplitUiState(
     val signedIn: Boolean = false,
     val data: SplitWorkspace? = null,
     val status: SplitStatus = SplitStatus.Idle,
+    val requestedExpense: Expense? = null,
+    val requestError: String? = null,
 )
 
 @HiltViewModel
@@ -38,6 +41,7 @@ internal class SplitsViewModel @Inject constructor(private val repository: Split
     private var session: AccountSession? = null
     private var observer: Job? = null
     private var operation: Job? = null
+    private var expenseRequest: Job? = null
     private var expireSession: (AccountSession) -> Unit = {}
     private val pendingKeys = mutableMapOf<SplitChange, String>()
 
@@ -47,6 +51,7 @@ internal class SplitsViewModel @Inject constructor(private val repository: Split
         if (session === active) return
         observer?.cancel()
         operation?.cancel()
+        expenseRequest?.cancel()
         operation = null
         session = active
         pendingKeys.clear()
@@ -69,6 +74,27 @@ internal class SplitsViewModel @Inject constructor(private val repository: Split
     fun refresh(page: Int = state.value.data?.page ?: 1) = run { active ->
         repository.refresh(active, page)
         SplitStatus.Idle
+    }
+
+    /** Load the canonical payment directly, including dates outside the visible split page. */
+    fun prepareExpense(transactionId: String?) {
+        expenseRequest?.cancel()
+        mutable.update { it.copy(requestedExpense = null, requestError = null) }
+        val active = session ?: return
+        if (transactionId == null) return
+        expenseRequest = viewModelScope.launch {
+            try {
+                val expense = repository.expense(active, transactionId)
+                mutable.update { it.copy(requestedExpense = expense) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: SessionExpired) {
+                expireSession(active)
+                bind(null, expireSession)
+            } catch (_: Exception) {
+                mutable.update { it.copy(requestError = "Could not load the confirmed expense. Try again.") }
+            }
+        }
     }
 
     /** Retain each attempted cash request's key until the server confirms the write. */

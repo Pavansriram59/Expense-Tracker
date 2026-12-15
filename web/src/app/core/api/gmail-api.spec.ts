@@ -54,30 +54,46 @@ describe('Gmail connection API', () => {
     expect((await disconnected).status).toBe('disconnected');
   });
 
-  it('requests server sync without fabricating a result from the Phase 7 gap', async () => {
-    const request = firstValueFrom(api.sync());
-    http.expectOne({ url: base + '/sync', method: 'POST' }).flush(
-      { code: 'GMAIL_SYNC_NOT_IMPLEMENTED' }, { status: 501, statusText: 'Not Implemented' },
-    );
-    await expectAsync(request).toBeRejectedWith(jasmine.objectContaining({
-      status: 501, error: { code: 'GMAIL_SYNC_NOT_IMPLEMENTED' },
-    }));
+  it('starts a bounded historical import and resumes the same durable batch', async () => {
+    const range = { batch_id: flow, date_from: '2026-12-01', date_to: '2026-12-10' };
+    const start = firstValueFrom(api.sync(range));
+    const request = http.expectOne({ url: base + '/sync', method: 'POST' });
+    expect(request.request.body).toEqual(range);
+    request.flush({ ...range, status: 'running', staged: 1 });
+    expect((await start).staged).toBe(1);
+    const history = firstValueFrom(api.imports());
+    http.expectOne({ url: base + '/sync', method: 'GET' }).flush([{ ...range, status: 'running', staged: 1 }]);
+    expect((await history)[0]?.batch_id).toBe(flow);
+    const restored = firstValueFrom(api.batch(flow));
+    http.expectOne(base + '/sync/' + flow).flush({ ...range, status: 'retry_wait', staged: 1 });
+    expect((await restored).status).toBe('retry_wait');
+    const finish = firstValueFrom(api.sync({ batch_id: flow }));
+    const resume = http.expectOne({ url: base + '/sync', method: 'POST' });
+    expect(resume.request.body).toEqual({ batch_id: flow });
+    resume.flush({ ...range, status: 'completed', staged: 2 });
+    expect((await finish).status).toBe('completed');
   });
 
   it('loads normalized candidate facts and uses versioned rejection and linking', async () => {
     const finance = TestBed.inject(FinanceApi);
     const page = firstValueFrom(finance.pending(1));
     http.expectOne('/api/v1/transaction-candidates?page=1&status=PENDING').flush({ items: [{
-      id: 'candidate', version: 2, source: 'SMS', draft: null,
+      id: 'candidate', version: 2, source: 'SMS', draft: null, sources: [{ source: 'SMS' }, { source: 'GMAIL' }],
       facts: { amount: '1200.00', currency: 'INR', direction: 'debit',
         timestamp: '2026-12-14T00:00:00Z', merchant: 'Synthetic cafe', account_reference: '0421', parse_confidence: '0.93' },
     }] });
     expect((await page).items[0]).toEqual(jasmine.objectContaining({
-      source: 'SMS', amount: 120000, confidence: 0.93, reference: '0421',
+      source: 'SMS', sources: ['SMS', 'Gmail'], amount: 120000, confidence: 0.93, reference: '0421',
     }));
+    const matches = firstValueFrom(finance.matches('candidate'));
+    http.expectOne('/api/v1/transaction-candidates/candidate/matches').flush([
+      { candidate_id: 'pending', source: 'GMAIL', reasons: ['REFERENCE_MISSING'] },
+    ]);
+    expect((await matches)[0]?.reasons).toEqual(['REFERENCE_MISSING']);
     for (const [decision, body] of [
       [finance.reject('candidate', 2), { version: 2, action: 'REJECT' }],
       [finance.linkDuplicate('candidate', 2, 'posted'), { version: 2, action: 'DUPLICATE', transaction_id: 'posted' }],
+      [finance.linkCandidate('candidate', 2, 'pending'), { version: 2, action: 'LINK_CANDIDATE', other_candidate_id: 'pending' }],
     ] as const) {
       const answer = firstValueFrom(decision);
       const request = http.expectOne('/api/v1/transaction-candidates/candidate/decisions');

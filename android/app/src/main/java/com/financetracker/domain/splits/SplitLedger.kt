@@ -52,6 +52,9 @@ internal interface SplitRepository {
     /** Refresh contacts, payments, obligations, and cash history as one local snapshot. */
     suspend fun refresh(session: AccountSession, page: Int)
 
+    /** Read the precise confirmed expense requested by a review handoff. */
+    suspend fun expense(session: AccountSession, transactionId: String): Expense
+
     /** Submit an online mutation without fabricating any offline financial results. */
     suspend fun change(session: AccountSession, change: SplitChange, key: String)
 }

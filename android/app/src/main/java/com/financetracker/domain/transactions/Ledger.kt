@@ -30,6 +30,26 @@ internal data class Candidate(
     val source: String,
     val status: String,
     val draft: PostingDraft,
+    val sources: List<String> = listOf(source),
+    val observationKind: String = "payment",
+)
+
+/** One owner-scoped backend suggestion; a pending target is not yet a ledger entry. */
+internal data class CandidateMatch(
+    val candidateId: String, val transactionId: String?, val source: String,
+    val merchant: String?, val timestamp: String?, val reasons: List<String>,
+)
+
+internal enum class ReviewAction { CONFIRM, REJECT, DUPLICATE, LINK_CANDIDATE }
+
+/** A versioned review action, kept separate from posting drafts and original facts. */
+internal data class CandidateDecision(
+    val version: Int,
+    val action: ReviewAction,
+    val draft: PostingDraft? = null,
+    val transactionId: String? = null,
+    val otherCandidateId: String? = null,
+    val allowSeparate: Boolean = false,
 )
 
 internal data class LedgerPage<T>(val items: List<T>, val hasMore: Boolean)
@@ -100,5 +120,6 @@ internal interface LedgerRepository {
     suspend fun edit(session: AccountSession, id: String, version: Int, draft: PostingDraft)
     suspend fun void(session: AccountSession, id: String)
     suspend fun review(session: AccountSession, id: String, version: Int, draft: PostingDraft)
-    suspend fun decide(session: AccountSession, id: String, version: Int, action: String, draft: PostingDraft?)
+    suspend fun matches(session: AccountSession, id: String): List<CandidateMatch>
+    suspend fun decide(session: AccountSession, id: String, decision: CandidateDecision): String?
 }

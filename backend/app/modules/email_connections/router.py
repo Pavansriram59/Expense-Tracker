@@ -172,3 +172,12 @@ async def import_status(
     """Read saved progress without opening credentials or contacting Gmail."""
     response.headers.update(_PRIVATE_HEADERS)
     return await GmailImports.status(db, principal.user.id, batch_id)
+
+
+@router.get("/sync", responses={401: _ERROR})
+async def import_history(
+    response: Response, principal: Principal, db: Database,
+) -> list[GmailImportStatus]:
+    """Return recent owner-private import status and result summaries."""
+    response.headers.update(_PRIVATE_HEADERS)
+    return await GmailImports.recent(db, principal.user.id)

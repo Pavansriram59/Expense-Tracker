@@ -43,6 +43,8 @@ class Settings(BaseSettings):
 
     GMAIL_OAUTH_ENABLED: bool = False
     GMAIL_IMPORT_ENABLED: bool = False
+    RECONCILIATION_HIGH_SECONDS: int = Field(default=300, gt=0, le=86400)
+    RECONCILIATION_REVIEW_SECONDS: int = Field(default=1800, gt=0, le=86400)
     GOOGLE_OAUTH_CLIENT_ID: str = ""
     GOOGLE_OAUTH_CLIENT_SECRET: SecretStr = SecretStr("")
     GOOGLE_OAUTH_REDIRECT_URI: str = ""

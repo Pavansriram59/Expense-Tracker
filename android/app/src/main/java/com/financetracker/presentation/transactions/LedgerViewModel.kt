@@ -7,13 +7,17 @@ import com.financetracker.domain.accounts.AccountRepository
 import com.financetracker.domain.accounts.AccountSession
 import com.financetracker.domain.accounts.SessionExpired
 import com.financetracker.domain.accounts.formatMinorUnits
+import com.financetracker.domain.ingestion.SmsCandidateSync
 import com.financetracker.domain.transactions.Candidate
+import com.financetracker.domain.transactions.CandidateDecision
+import com.financetracker.domain.transactions.CandidateMatch
 import com.financetracker.domain.transactions.LedgerFailure
 import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.domain.transactions.LedgerRepository
 import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.PostingDraft
+import com.financetracker.domain.transactions.ReviewAction
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
@@ -51,12 +55,15 @@ internal data class LedgerState(
     val loaded: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
+    val candidateMatches: List<CandidateMatch>? = null,
+    val splitTarget: String? = null,
 )
 
 @HiltViewModel
 internal class LedgerViewModel @Inject constructor(
     private val ledger: LedgerRepository,
     private val accounts: AccountRepository,
+    private val sms: SmsCandidateSync,
 ) : ViewModel() {
     private val mutable = MutableStateFlow(LedgerState())
     val state = mutable.asStateFlow()
@@ -155,15 +162,48 @@ internal class LedgerViewModel @Inject constructor(
 
     fun openCandidate(candidate: Candidate) {
         mutable.update {
-            it.copy(panel = LedgerPanel.Editor(candidate.draft, candidate = candidate), error = null)
+            it.copy(panel = LedgerPanel.Editor(candidate.draft, candidate = candidate), candidateMatches = null, error = null)
         }
     }
+
+    /** Submit only normalized SMS observations, retaining unacknowledged ones for retry. */
+    fun importSms() {
+        runOperation("SMS import could not finish. Retry to send any remaining observations.") { active ->
+            val result = sms.synchronize(active)
+            val submitted = "Submitted " + result.submitted + " SMS observations for review."
+            val notice = if (result.inboxAvailable) submitted else
+                "Device SMS access is unavailable. Manual entry remains available. " + submitted
+            mutable.update { it.copy(notice = notice) }
+            refreshPage(active, state.value)
+        }
+    }
+
+    /** Open the current server suggestions without creating or merging a transaction. */
+    fun findMatches(candidate: Candidate) {
+        runOperation("Could not load matches. Check the connection and try again.") { active ->
+            val matches = ledger.matches(active, candidate.id)
+            mutable.update { it.copy(candidateMatches = matches) }
+        }
+    }
+
+    fun closeMatches() { mutable.update { it.copy(candidateMatches = null) } }
+
+    /** Apply an explicit pending or posted link; the backend revalidates the decision. */
+    fun link(candidate: Candidate, match: CandidateMatch) = mutate("Observations linked without posting.") { active ->
+        val decision = if (match.transactionId != null)
+            CandidateDecision(candidate.version, ReviewAction.DUPLICATE, transactionId = match.transactionId)
+        else CandidateDecision(candidate.version, ReviewAction.LINK_CANDIDATE, otherCandidateId = match.candidateId)
+        ledger.decide(active, candidate.id, decision)
+        closeMatches()
+    }
+
+    fun consumeSplitTarget() { mutable.update { it.copy(splitTarget = null) } }
 
     fun closePanel() {
         if (!state.value.busy) mutable.update { it.copy(panel = LedgerPanel.List, error = null) }
     }
 
-    fun save(draft: PostingDraft, confirm: Boolean = false) {
+    fun save(draft: PostingDraft, confirm: Boolean = false, shared: Boolean = false, separate: Boolean = false) {
         val editor = state.value.panel as? LedgerPanel.Editor ?: return
         val error = draft.validate()
         if (error != null) {
@@ -173,8 +213,11 @@ internal class LedgerViewModel @Inject constructor(
         val candidate = editor.candidate
         mutate(if (candidate != null && !confirm) "Review saved." else "Transaction saved.") { active ->
             when {
-                candidate != null && confirm ->
-                    ledger.decide(active, candidate.id, candidate.version, "CONFIRM", draft)
+                candidate != null && confirm -> {
+                    val posted = ledger.decide(active, candidate.id,
+                        CandidateDecision(candidate.version, ReviewAction.CONFIRM, draft, allowSeparate = separate))
+                    mutable.update { it.copy(candidateMatches = null, splitTarget = posted.takeIf { shared }) }
+                }
                 candidate != null -> ledger.review(active, candidate.id, candidate.version, draft)
                 editor.posting != null -> ledger.edit(active, editor.posting.id, editor.posting.version, draft)
                 else -> ledger.create(active, draft, editor.requestKey)
@@ -183,7 +226,7 @@ internal class LedgerViewModel @Inject constructor(
     }
 
     fun reject(candidate: Candidate) = mutate("Candidate rejected.") {
-        ledger.decide(it, candidate.id, candidate.version, "REJECT", null)
+        ledger.decide(it, candidate.id, CandidateDecision(candidate.version, ReviewAction.REJECT))
     }
 
     fun void(posting: Posting) = mutate("Transaction voided.") {
@@ -193,7 +236,7 @@ internal class LedgerViewModel @Inject constructor(
     private fun mutate(notice: String, work: suspend (AccountSession) -> Unit) {
         runOperation("Could not confirm the change. Refresh before retrying.") { active ->
             work(active)
-            mutable.update { it.copy(panel = LedgerPanel.List, notice = notice) }
+            mutable.update { it.copy(panel = LedgerPanel.List, candidateMatches = null, notice = notice) }
             val request = state.value
             try {
                 refreshPage(active, request)

@@ -12,6 +12,7 @@ from app.db.session import get_db
 from app.modules.transactions import queries, review
 from app.modules.transactions.schemas import (
     CandidateCreate,
+    CandidateMatch,
     CandidateStatus,
     CandidateView,
     Decision,
@@ -123,6 +124,12 @@ async def edit_candidate(
 ) -> CandidateView:
     """Save review edits without posting."""
     return await review.edit_candidate(db, owner.id, candidate_id, request)
+
+
+@review_router.get("/{candidate_id}/matches")
+async def candidate_matches(candidate_id: UUID, owner: Owner, db: Database) -> list[CandidateMatch]:
+    """Retrieve server-ranked review suggestions for an owned candidate."""
+    return await review.matches(db, owner.id, candidate_id)
 
 
 @review_router.post("/{candidate_id}/decisions")

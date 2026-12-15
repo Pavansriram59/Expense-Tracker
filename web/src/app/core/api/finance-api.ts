@@ -28,10 +28,15 @@ export interface WireTransaction extends Draft {
 }
 interface WireCandidate {
   id: string; version: number; source: WireSource; draft: Draft | null;
+  sources?: { source: WireSource }[];
   facts: { amount: string; currency: string; direction: 'debit' | 'credit' | null; timestamp: string | null;
     kind?: 'payment' | 'refund' | 'reversal';
     merchant: string | null; account_reference: string | null; parse_confidence: string };
   transaction_id: string | null;
+}
+export interface CandidateMatch {
+  candidate_id: string; transaction_id: string | null; source: WireSource;
+  merchant: string | null; timestamp: string | null; reasons: string[];
 }
 export interface Page<T> { items: T[]; page: number; limit: number; has_more: boolean }
 interface Month { month: string; income: string; expenses: string }
@@ -72,6 +77,7 @@ function candidateRow(row: WireCandidate): ReviewCandidate {
     amount: paise(draft?.amount ?? row.facts.amount), accountId: draft?.account_id ?? '', categoryId: draft?.category ?? '',
     direction: draft ? draft.transaction_type === 'INCOME' ? 'Income' : 'Expense' : observedDirection,
     date: date.slice(0, 10), source: displaySources[row.source] ?? 'Other import',
+    sources: [...new Set((row.sources ?? [{ source: row.source }]).map(item => displaySources[item.source]))],
     occurredAt: date || undefined, status: 'Pending', version: row.version, currency: draft?.currency ?? row.facts.currency,
     draft: draft ?? undefined, confidence: Number(row.facts.parse_confidence), reference: row.facts.account_reference,
     observedAmount: row.facts.amount, observedDirection, observedDate: row.facts.timestamp ?? '',
@@ -147,8 +153,8 @@ export class FinanceApi {
   /** Void a posted entry using the backend reversal rules. */
   void(id: string) { return this.http.delete<WireTransaction>(apiRoot + '/transactions/' + id); }
   /** Explicitly confirm a reviewed candidate. */
-  confirm(id: string, version: number, draft: Draft) {
-    return this.decide(id, { version, action: 'CONFIRM', draft });
+  confirm(id: string, version: number, draft: Draft, separate = false) {
+    return this.decide(id, { version, action: 'CONFIRM', draft, ...(separate ? { allow_separate: true } : {}) });
   }
   /** Save reviewed corrections separately from posting. */
   editCandidate(id: string, version: number, draft: Draft) {
@@ -162,7 +168,18 @@ export class FinanceApi {
   linkDuplicate(id: string, version: number, transaction_id: string) {
     return this.decide(id, { version, action: 'DUPLICATE', transaction_id });
   }
-  private decide(id: string, body: { version: number; action: 'CONFIRM' | 'REJECT' | 'DUPLICATE'; draft?: Draft; transaction_id?: string }) {
+  /** Retrieve backend suggestions without client-side amount matching. */
+  matches(id: string) {
+    return this.http.get<CandidateMatch[]>(apiRoot + '/transaction-candidates/' + id + '/matches');
+  }
+  /** Combine two pending observations, leaving the selected primary unposted. */
+  linkCandidate(id: string, version: number, other_candidate_id: string) {
+    return this.decide(id, { version, action: 'LINK_CANDIDATE', other_candidate_id });
+  }
+  private decide(id: string, body: {
+    version: number; action: 'CONFIRM' | 'REJECT' | 'DUPLICATE' | 'LINK_CANDIDATE';
+    draft?: Draft; transaction_id?: string; other_candidate_id?: string; allow_separate?: boolean;
+  }) {
     return this.http.post<WireCandidate>(apiRoot + '/transaction-candidates/' + id + '/decisions', body);
   }
   /** Load authoritative monthly and account totals. */

@@ -1,13 +1,20 @@
 """Contracts, HTTP behavior and real PostgreSQL candidate persistence."""
 
 import os
+from collections.abc import AsyncIterator
 from decimal import Decimal
+from io import StringIO
 from uuid import uuid4
 
 import pytest
+import pytest_asyncio
+from alembic import command
+from alembic.config import Config
 from httpx import AsyncClient
 from pydantic import ValidationError
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.core.config import get_settings
 from app.modules.ingestion.contracts import (
@@ -88,33 +95,47 @@ async def test_manual_http_submission(client: AsyncClient) -> None:
     assert (await client.post(path, headers=headers, json=payload)).status_code == 409
 
 
-@pytest.mark.skipif(
-    os.getenv("TEST_POSTGRES") != "1", reason="requires migrated PostgreSQL"
-)
-async def test_postgres_batch_and_owner_isolation() -> None:
-    engine = create_async_engine(get_settings().async_database_url)
+@pytest_asyncio.fixture
+async def migrated_session() -> AsyncIterator[AsyncSession]:
+    """Run all Alembic revisions in an isolated schema, not the developer's default schema."""
+    name = "ingestion_migration_" + uuid4().hex
+    sql = StringIO()
+    command.upgrade(Config("alembic.ini", output_buffer=sql), "head", sql=True)
+    engine = create_async_engine(
+        get_settings().async_database_url, poolclass=NullPool, hide_parameters=True,
+        connect_args={"server_settings": {"search_path": name}},
+    )
     try:
-        async with async_sessionmaker(engine)() as db:
-            owners = [
-                User(
-                    email=f"{uuid4()}@example.test",
-                    hashed_password="unused",
-                    full_name="Test",
-                )
-                for _ in range(2)
-            ]
-            db.add_all(owners)
-            await db.flush()
-            batch = uuid4()
-            metadata = SourceMetadata(
-                namespace="mailbox-1", delivery_id="message-1", import_batch_id=batch
-            )
-            store = CandidateRepository(db)
-            payload = (Facts(**FACTS), Decimal("0.75"))
-            first = await ingest(owners[0].id, gmail, payload, metadata, store)
-            assert await ingest(owners[0].id, gmail, payload, metadata, store) == first
-            second = await ingest(owners[1].id, gmail, payload, metadata, store)
-            assert second != first
-            assert await store.batch_candidates(owners[0].id, batch) == [first]
+        async with engine.begin() as connection:
+            await connection.execute(CreateSchema(name))
+        try:
+            async with engine.connect() as connection:
+                raw = await connection.get_raw_connection()
+                await raw.driver_connection.execute(sql.getvalue())
+            async with async_sessionmaker(engine)() as db:
+                yield db
+        finally:
+            async with engine.begin() as connection:
+                await connection.execute(DropSchema(name, cascade=True))
     finally:
         await engine.dispose()
+
+
+@pytest.mark.skipif(os.getenv("TEST_POSTGRES") != "1", reason="requires migrated PostgreSQL")
+async def test_postgres_batch_and_owner_isolation(migrated_session: AsyncSession) -> None:
+    db = migrated_session
+    owners = [
+        User(email=f"{uuid4()}@example.test", hashed_password="unused", full_name="Test")
+        for _ in range(2)
+    ]
+    db.add_all(owners)
+    await db.flush()
+    batch = uuid4()
+    metadata = SourceMetadata(namespace="mailbox-1", delivery_id="message-1", import_batch_id=batch)
+    store = CandidateRepository(db)
+    payload = (Facts(**FACTS), Decimal("0.75"))
+    first = await ingest(owners[0].id, gmail, payload, metadata, store)
+    assert await ingest(owners[0].id, gmail, payload, metadata, store) == first
+    second = await ingest(owners[1].id, gmail, payload, metadata, store)
+    assert second != first
+    assert await store.batch_candidates(owners[0].id, batch) == [first]

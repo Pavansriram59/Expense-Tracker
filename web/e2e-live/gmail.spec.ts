@@ -1,10 +1,20 @@
 import { expect, test } from '@playwright/test';
 
-test('OAuth redirect and completion use mocked Google and retain no callback fragment', async ({ page }) => {
+test('mocked Gmail OAuth and historical import retain the batch and remove callback proof', async ({ page }) => {
   const flow = crypto.randomUUID();
   const proof = 'r'.repeat(43);
   let state = 'disconnected';
   let completed = 0;
+  let slices = 0;
+  let batchId = '';
+  const date_from = '2026-12-01';
+  const date_to = '2026-12-10';
+  const progress = () => ({
+    batch_id: batchId, date_from, date_to,
+    status: slices === 1 ? 'running' : 'completed',
+    staged: slices, duplicates: 0, skipped: 0, failed: 0,
+    updated_at: '2026-12-14T12:00:00Z', retry_at: null, error_code: null,
+  });
   const endpoint = '**/api/v1/email-connections/gmail/';
   await page.route(endpoint + 'status', route => route.fulfill({ json: { provider: 'gmail', status: state, scopes: [] } }));
   await page.route(endpoint + 'authorize', async route => {
@@ -25,7 +35,17 @@ test('OAuth redirect and completion use mocked Google and retain no callback fra
     completed++;
     await route.fulfill({ json: { provider: 'gmail', status: state, scopes: [] } });
   });
-  await page.route(endpoint + 'sync', route => route.fulfill({ status: 501, json: { code: 'GMAIL_SYNC_NOT_IMPLEMENTED' } }));
+  await page.route(endpoint + 'sync', async route => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: slices ? [progress()] : [] });
+      return;
+    }
+    const request = route.request().postDataJSON();
+    if (!slices) batchId = request.batch_id;
+    expect(request).toEqual({ batch_id: batchId, date_from, date_to });
+    slices++;
+    await route.fulfill({ json: progress() });
+  });
   await page.route(endpoint + 'disconnect', async route => {
     state = 'disconnected';
     await route.fulfill({ status: 204 });
@@ -44,8 +64,12 @@ test('OAuth redirect and completion use mocked Google and retain no callback fra
   expect(completed).toBe(1);
   await expect(page).toHaveURL(/\/settings\/gmail$/);
   expect(await page.evaluate(() => sessionStorage.getItem('canopy-gmail-flow'))).toBeNull();
+  await page.getByLabel('From (UTC)').fill(date_from);
+  await page.getByLabel('Until (exclusive UTC)').fill(date_to);
   await page.getByRole('button', { name: 'Import now' }).click();
-  await expect(page.getByText('The connection was checked. The server cannot read or import emails yet.')).toBeVisible();
+  await expect(page.getByText('In progress: 1 new observations', { exact: false })).toBeVisible();
+  await expect(page.getByText('Import complete. Review the pending transactions.')).toBeVisible();
+  expect(slices).toBe(2);
   await page.getByRole('button', { name: 'Disconnect Gmail' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Disconnect', exact: true }).click();
   await expect(page.getByText('Not connected', { exact: true })).toBeVisible();

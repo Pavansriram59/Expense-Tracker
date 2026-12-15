@@ -39,7 +39,7 @@
   <section class="panel">
     <h2>Permissions and privacy</h2>
     <p class="panel-sub">Google consent is optional and separate from signing in to Canopy. The backend requests read-only Gmail access; provider credentials stay on the server.</p>
-    <p class="section-gap">This release does not read mailbox content. Imported candidates require review before they can affect balances.</p>
+    <p class="section-gap">When mailbox import is enabled, it reads the chosen history window. Imported candidates require review before they can affect balances.</p>
   </section>
 </div>
 
@@ -47,20 +47,46 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div><h2 id="import-history">Import history</h2>
       <p class="panel-sub">Last successful sync:
-        @if (demo && lastSync()) { {{ lastSync() | date:'medium' }} }
-        @else { {{ demo ? 'Never' : 'Not available' }} }
+        @if (lastSync()) { {{ lastSync() | date:'medium' }} }
+        @else { Never }
       </p>
     </div>
     <div class="flex flex-wrap gap-2">
       <a mat-button [routerLink]="reviewRoute">Review pending transactions</a>
-      <button mat-flat-button (click)="sync()" [disabled]="busy() || request.loading() || (demo ? !sandbox.connected() : connection()?.status !== 'connected')">Import now</button>
+      <button mat-flat-button (click)="sync()" [disabled]="busy() || request.loading() || (demo ? !sandbox.connected() : connection()?.status !== 'connected')">
+        {{ activeImport() && !busy() ? 'Retry import' : 'Import now' }}
+      </button>
       @if (demo && sandbox.connected()) { <button mat-button (click)="sync(true)">Simulate import failure</button> }
     </div>
   </div>
   @if (message()) { <app-state-message kind="success" [title]="message()" /> }
   @if (error()) { <app-state-message kind="error" [title]="error()" /> }
   @if (!demo) {
-    <app-state-message title="Live import history is unavailable" message="The backend can check authorization, but retrieving emails and tracking import jobs are deferred to Phase 7." />
+    <div class="flex flex-wrap gap-4 section-gap">
+      <label>From (UTC) <input #start type="date" [disabled]="!!activeImport()" (input)="dateFrom.set(start.value)"></label>
+      <label>Until (exclusive UTC) <input #end type="date" [disabled]="!!activeImport()" (input)="dateTo.set(end.value)"></label>
+    </div>
+    <p class="panel-sub">Leave dates blank to import the last seven UTC calendar days.</p>
+    @if (progress(); as batch) {
+      <p role="status">{{ batchLabels[batch.status] }}: {{ batch.staged }} new observations,
+        {{ batch.duplicates }} already imported, {{ batch.skipped }} skipped, {{ batch.failed }} failed.
+        @if (batch.retry_at) { Retry after {{ batch.retry_at | date:'medium' }}. }
+      </p>
+    }
+    <app-request-status [loading]="history.loading()" [error]="history.error()" (retry)="loadHistory()" />
+    @for (batch of history.value() ?? []; track batch.batch_id) {
+      <div class="flex flex-wrap justify-between gap-2 section-gap">
+        <span>{{ batch.date_from }} to {{ batch.date_to }}: {{ batchLabels[batch.status] }}
+          · {{ batch.staged }} new, {{ batch.duplicates }} already imported, {{ batch.skipped }} skipped, {{ batch.failed }} failed</span>
+        @if (batch.status === 'running' || batch.status === 'retry_wait' || batch.status === 'reauthorization_required' || batch.status === 'failed') {
+          <button mat-button (click)="resume(batch)" [disabled]="busy() || connection()?.status !== 'connected'">
+            {{ batch.status === 'failed' ? 'Restart import' : 'Resume import' }}
+          </button>
+        }
+      </div>
+    } @empty {
+      @if (!history.loading() && !history.error()) { <app-state-message title="No imports yet" /> }
+    }
   } @else if (sandbox.imports().length) {
     <div class="table-scroll">
       <table class="ledger">

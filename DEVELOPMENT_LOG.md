@@ -302,3 +302,11 @@ flowchart LR
 - Preserved the existing pending review and ledger boundary. Unknown facts remain unknown; refunds and reversals are classified separately and cannot be posted as ordinary income. Candidate readers tolerate missing timestamps without redesigning the workflow.
 - Fixed the existing Android split-screen session-expiry callback signature to restore compilation; allocation and settlement behavior did not change.
 - See [Phase 07A evidence](evidence/phase-07/7a/SUMMARY.md) for observed checks and limitations. No real Gmail mailbox, SMS permission release, cross-source reconciliation, or later phase work.
+
+## 2026-12-15 — Phase 07B: Unified Reconciliation and Client Integration
+
+- Added deterministic reconciliation under the existing owner lock. Only unambiguous, corroborated Gmail/SMS payments auto-link; uncertain candidates can be linked explicitly or confirmed separately. Source references, delivery idempotency and confirmation replay are preserved; a late matching delivery does not post a second expense.
+- Connected Angular's existing Gmail and pending review screens to historical import progress, status/history, duplicate review and combined attribution. The live routes do not use demo data. Android can explicitly import and retry minimized SMS observations, refresh the shared review queue, and resolve potential matches.
+- Both clients hand the resulting canonical expense to the Phase 06 split workflow rather than recalculating allocations. This is a separate allocation step; abandoning it does not undo a confirmed payment. Refunds and reversals remain distinct review observations.
+- Reverified Phase 07A first. Added PostgreSQL integration tests for concurrent imports and confirmations, late provenance, owner isolation, uncertainty and split handoff; JVM tests cover Android retry/review behavior. See [Phase 07 validation](evidence/phase-07/TEST_RESULTS.md) for observed counts, migration results, browser test limits and APK builds.
+- No live Gmail, physical-device SMS permission, on-device instrumentation, or Phase 08 work is claimed.

@@ -13,16 +13,18 @@ from app.core.exceptions import (
 )
 from app.modules.accounts.models import Account
 from app.modules.ingestion.contracts import NormalizedTransaction, SourceMetadata
-from app.modules.ingestion.repository import CandidateRepository, PendingCandidate
-from app.modules.ingestion.service import android_sms, gmail, ingest, manual
+from app.modules.ingestion.repository import PendingCandidate
+from app.modules.ingestion.service import android_sms, gmail, manual
 from app.modules.transactions.postings import lock_owner
 from app.modules.transactions.queries import (
-    candidate_view,
+    candidate_views,
     owned_candidate,
     owned_transaction,
 )
+from app.modules.transactions.reconciliation import aliases, link_pending, opportunities, stage_observation
 from app.modules.transactions.schemas import (
     CandidateCreate,
+    CandidateMatch,
     CandidateView,
     Decision,
     Draft,
@@ -44,7 +46,9 @@ async def stage(
     """Stage minimized facts with the shared source adapter and scoped delivery key."""
     if request.namespace == "ledger" or request.namespace.startswith("gmail:"):
         raise ValidationException("Reserved source namespace.")
-    candidate_id = await ingest(
+    await lock_owner(db, owner)
+    row = await stage_observation(
+        db,
         owner,
         ADAPTERS[request.source],
         (request.facts, Decimal(request.confidence)),
@@ -53,9 +57,15 @@ async def stage(
             delivery_id=request.message_id,
             import_batch_id=request.import_batch_id,
         ),
-        CandidateRepository(db),
     )
-    return candidate_view(await owned_candidate(db, owner, candidate_id))
+    return (await candidate_views(db, owner, [row]))[0]
+
+
+async def matches(db: AsyncSession, owner: UUID, candidate_id: UUID) -> list[CandidateMatch]:
+    """Read only the current authenticated owner's review suggestions."""
+    await lock_owner(db, owner, read=True)
+    row = await owned_candidate(db, owner, candidate_id)
+    return [item.view() for item in (await opportunities(db, row))[:25]]
 
 
 def pending(row: PendingCandidate, version: int) -> None:
@@ -95,7 +105,7 @@ async def edit_candidate(
     row.reviewed_draft = request.draft.model_dump(mode="json")
     row.version += 1
     await db.flush()
-    return candidate_view(row)
+    return (await candidate_views(db, owner, [row]))[0]
 
 
 async def confirm(
@@ -115,6 +125,7 @@ async def confirm(
     row.reviewed_draft = chosen.model_dump(mode="json")
     row.transaction_id = posting.id
     row.status = "CONFIRMED"
+    await set_alias_outcome(db, row)
     await append_revision(db, posting, "CREATE", row.id)
 
 
@@ -143,6 +154,8 @@ async def attach(db: AsyncSession, row: PendingCandidate, target_id: UUID) -> No
         )
     row.transaction_id = target.id
     row.status = "DUPLICATE"
+    row.reconciliation = {"method": "USER", "reasons": ["POSTING_SELECTED"]}
+    await set_alias_outcome(db, row)
     target.version += 1
     await append_revision(db, target, "ATTACH_SOURCE", row.id)
 
@@ -156,23 +169,46 @@ def require_payment(facts: NormalizedTransaction) -> None:
         )
 
 
+async def set_alias_outcome(db: AsyncSession, row: PendingCandidate) -> None:
+    """Propagate a primary review decision without mutating original source facts."""
+    for alias in await aliases(db, row):
+        alias.transaction_id = row.transaction_id
+        if row.status == "REJECTED":
+            alias.status = "REJECTED"
+        alias.version += 1
+
+
 async def decide(
     db: AsyncSession, owner: UUID, candidate_id: UUID, request: Decision
 ) -> CandidateView:
     """Perform a terminal transition once, making exact retries harmless."""
     await lock_owner(db, owner)
     row = await owned_candidate(db, owner, candidate_id)
-    digest = fingerprint(request)
+    # Preserve replay hashes written by Phase 07A for unchanged requests.
+    exclude = set()
+    if request.other_candidate_id is None:
+        exclude.add("other_candidate_id")
+    if not request.allow_separate:
+        exclude.add("allow_separate")
+    digest = fingerprint(request, exclude=exclude)
     if row.decision_hash == digest:
-        return candidate_view(row)
+        return (await candidate_views(db, owner, [row]))[0]
     pending(row, request.version)
-    row.version += 1
+    if request.action != "LINK_CANDIDATE":
+        row.version += 1
     row.decision_hash = digest
     if request.action == "CONFIRM":
+        if not request.allow_separate and await opportunities(db, row):
+            raise ConflictException(
+                "Review possible duplicates or confirm this as a separate payment.", "POTENTIAL_DUPLICATE",
+            )
         await confirm(db, row, request.draft)
     elif request.transaction_id is not None:
         await attach(db, row, request.transaction_id)
+    elif request.other_candidate_id is not None:
+        await link_pending(db, row, request.other_candidate_id)
     else:
         row.status = "REJECTED"
+        await set_alias_outcome(db, row)
     await db.flush()
-    return candidate_view(row)
+    return (await candidate_views(db, owner, [row]))[0]

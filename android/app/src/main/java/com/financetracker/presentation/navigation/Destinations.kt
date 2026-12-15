@@ -11,4 +11,4 @@ import kotlinx.serialization.Serializable
 @Serializable internal data object GmailConnection
 @Serializable internal data object Synchronization
 @Serializable internal data object PendingTransactions
-@Serializable internal data object SplitExpenses
+@Serializable internal data class SplitExpenses(val transactionId: String? = null)

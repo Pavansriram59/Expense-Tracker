@@ -39,6 +39,10 @@ class PendingCandidate(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     version: Mapped[int] = mapped_column(default=1)
     reviewed_draft: Mapped[dict | None] = mapped_column(JSON)
     decision_hash: Mapped[str | None] = mapped_column(String(64))
+    primary_candidate_id: Mapped[UUID | None] = mapped_column(
+        GUID, ForeignKey("transaction_candidates.id"), index=True
+    )
+    reconciliation: Mapped[dict | None] = mapped_column(JSON)
 
 
 class CandidateRepository:
@@ -58,6 +62,13 @@ class CandidateRepository:
         self, owner: UUID, metadata: SourceMetadata, item: NormalizedTransaction
     ) -> UUID:
         """Return the first candidate for a replay, and reject conflicting contents."""
+        row, _ = await self.stage_with_outcome(owner, metadata, item)
+        return row.id
+
+    async def stage_with_outcome(
+        self, owner: UUID, metadata: SourceMetadata, item: NormalizedTransaction
+    ) -> tuple[PendingCandidate, bool]:
+        """Return the observation and whether this delivery inserted it."""
         key = dict(
             owner_id=owner,
             source=item.source,
@@ -82,8 +93,8 @@ class CandidateRepository:
                     detail="Delivery ID already used for different facts",
                     code="DELIVERY_CONFLICT",
                 )
-            return existing.id
-        return row.id
+            return existing, False
+        return row, True
 
     async def batch_candidates(self, owner: UUID, batch_id: UUID) -> list[UUID]:
         """List candidate IDs first observed in a user's import batch."""

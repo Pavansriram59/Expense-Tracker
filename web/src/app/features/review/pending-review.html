@@ -19,7 +19,7 @@
                   row.observationKind === 'reversal' ? 'Reversal' :
                   row.unknownDirection && !row.draft ? 'Unknown direction' : row.direction }}</small></td>
                 <td>{{ row.date || 'Unknown' }}</td><td>{{ accountName(row) }}</td>
-                <td><span class="badge">{{ row.source }}</span></td>
+                <td><span class="badge">{{ row.sources?.join(' + ') || row.source }}</span></td>
                 <td>
                   <span class="badge" [class.pending]="row.confidence < 0.8">{{ row.confidence < 0.8 ? 'Needs attention' : 'Pending review' }}</span>
                   <br><small>Parse confidence {{ (row.confidence * 100).toFixed(0) }}%</small>

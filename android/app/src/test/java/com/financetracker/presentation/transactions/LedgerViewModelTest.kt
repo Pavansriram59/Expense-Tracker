@@ -5,7 +5,11 @@ import com.financetracker.domain.accounts.Account
 import com.financetracker.domain.accounts.AccountDraft
 import com.financetracker.domain.accounts.AccountRepository
 import com.financetracker.domain.accounts.AccountSession
+import com.financetracker.domain.ingestion.SmsCandidateSync
+import com.financetracker.domain.ingestion.SmsSyncResult
 import com.financetracker.domain.transactions.Candidate
+import com.financetracker.domain.transactions.CandidateDecision
+import com.financetracker.domain.transactions.CandidateMatch
 import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.domain.transactions.LedgerPage
@@ -34,7 +38,7 @@ class LedgerViewModelTest {
     fun retainsPostingKeyOnRetryThenEditsAndVoidsTheSelectedRecord() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repository = RecordingLedger()
-        val model = LedgerViewModel(repository, ReadAccounts)
+        val model = LedgerViewModel(repository, ReadAccounts, NoSms)
         try {
             model.bind(AccountSession("owner", "synthetic"))
             advanceUntilIdle()
@@ -66,18 +70,30 @@ class LedgerViewModelTest {
     fun pendingReviewUsesTheObservedVersionForConfirmAndReject() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repository = RecordingLedger()
-        val model = LedgerViewModel(repository, ReadAccounts)
+        val model = LedgerViewModel(repository, ReadAccounts, NoSms)
         try {
             model.bind(AccountSession("owner", "synthetic"))
             model.showQueue(true)
             advanceUntilIdle()
             val candidate = model.state.value.candidates.single()
             model.openCandidate(candidate)
-            model.save(candidate.draft, confirm = true)
+            model.save(candidate.draft, confirm = true, shared = true)
+            advanceUntilIdle()
+            assertEquals("posted-fixture", model.state.value.splitTarget)
+            model.consumeSplitTarget()
+            model.importSms()
+            advanceUntilIdle()
+            assertTrue(model.state.value.notice.orEmpty().contains("unavailable"))
+            model.openCandidate(candidate)
+            model.findMatches(candidate)
+            advanceUntilIdle()
+            val match = model.state.value.candidateMatches.orEmpty().single()
+            model.link(candidate, match)
             advanceUntilIdle()
             model.reject(candidate.copy(id = "other", version = 5))
             advanceUntilIdle()
-            assertEquals(listOf("CONFIRM:pending:3", "REJECT:other:5"), repository.operations)
+            assertEquals(listOf("CONFIRM:pending:3", "LINK_CANDIDATE:pending:3", "REJECT:other:5"), repository.operations)
+            assertEquals("gmail-fixture", repository.decisions[1].otherCandidateId)
         } finally {
             model.viewModelScope.cancel()
             Dispatchers.resetMain()
@@ -87,6 +103,7 @@ class LedgerViewModelTest {
     private class RecordingLedger : LedgerRepository {
         val keys = mutableListOf<String>()
         val operations = mutableListOf<String>()
+        val decisions = mutableListOf<CandidateDecision>()
         private val posting = Posting("tx", "bank", null, LedgerKind.INCOME, 1234, 1234,
             "INR", "2026-12-12T12:00:00Z", null, null, null, null, 1, false, listOf("MANUAL"))
         private val postings = MutableStateFlow(LedgerPage(listOf(posting), false))
@@ -117,12 +134,17 @@ class LedgerViewModelTest {
 
         override suspend fun review(session: AccountSession, id: String, version: Int, draft: PostingDraft) = Unit
 
-        override suspend fun decide(
-            session: AccountSession, id: String, version: Int, action: String, draft: PostingDraft?,
-        ) {
-            operations += "$action:$id:$version"
+        override suspend fun matches(session: AccountSession, id: String) =
+            listOf(CandidateMatch("gmail-fixture", null, "GMAIL", null, null, listOf("ACCOUNT_MATCH")))
+
+        override suspend fun decide(session: AccountSession, id: String, decision: CandidateDecision): String {
+            decisions += decision
+            operations += decision.action.name + ":" + id + ":" + decision.version
+            return "posted-fixture"
         }
     }
+
+    private val NoSms = SmsCandidateSync { SmsSyncResult(inboxAvailable = false, submitted = 0) }
 
     private object ReadAccounts : AccountRepository {
         override fun accounts(owner: String) = flowOf(emptyList<Account>())
