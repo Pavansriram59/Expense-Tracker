@@ -1,19 +1,20 @@
 """Owner-scoped token storage, refresh, and disconnect."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException, NotFoundException
 from app.core.security import hash_token
 from app.modules.users.models import User
+from app.modules.ingestion.gmail_batches import GmailImportBatch
 
 from .models import ConnectedEmailAccount, EmailOAuthFlow
 from .providers import EmailOAuthProvider, ProviderReauthRequired, ProviderTokens, ProviderUnavailable
-from .schemas import ConnectionStatus
+from .schemas import ConnectionStatus, ConnectionSyncStatus
 from .vault import CredentialVault
 
 
@@ -61,13 +62,29 @@ class EmailConnections:
 
     async def status(self, db: AsyncSession, user_id: UUID) -> ConnectionStatus:
         """Return the owner's connection state without decrypting credentials."""
-        account = await self.account(db, user_id)
+        return self._status(await self.account(db, user_id))
+
+    def _status(self, account: ConnectedEmailAccount | None) -> ConnectionStatus:
         if account is None or account.status == "disconnected":
             return ConnectionStatus(status="disconnected")
         state = account.status
         if state == "connected" and expired(account.refresh_expires_at):
             state = "reauthorization_required"
         return ConnectionStatus.model_validate({"status": state, "scopes": self.provider.scopes})
+
+    async def sync_status(self, db: AsyncSession, owner: UUID) -> ConnectionSyncStatus:
+        """Read the current grant and its last clean import without touching Gmail."""
+        account = await self.account(db, owner)
+        last = None
+        if account is not None and account.subject_digest and account.status in {"connected", "reauthorization_required"}:
+            last = await db.scalar(select(func.max(GmailImportBatch.updated_at)).where(
+                GmailImportBatch.owner_id == owner, GmailImportBatch.mailbox == account.subject_digest,
+                GmailImportBatch.status == "completed",
+            ))
+        return ConnectionSyncStatus(
+            **self._status(account).model_dump(),
+            last_successful_sync_at=last.replace(tzinfo=last.tzinfo or UTC) if last is not None else None,
+        )
 
     async def require_linkable(self, db: AsyncSession, user_id: UUID) -> None:
         """Require disconnect before replacing an active or pending-revocation grant."""

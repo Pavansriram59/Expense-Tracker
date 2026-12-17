@@ -1,9 +1,10 @@
 """Personal Finance Tracker — FastAPI Application Entry Point."""
 
+import asyncio
 import time
 import uuid
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +16,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.health import router as health_router
 from app.core.logging import setup_logging
 from app.db.session import close_db_engine
+from app.modules.ingestion.gmail_worker import resume_gmail_batches
 
 settings = get_settings()
 
@@ -24,9 +26,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan context manager for startup and graceful shutdown."""
     # Startup actions
     setup_logging(log_level=settings.LOG_LEVEL, log_format=settings.LOG_FORMAT)
-    yield
-    # Shutdown actions
-    await close_db_engine()
+    worker = None
+    if settings.GMAIL_BACKGROUND_ENABLED and settings.GMAIL_OAUTH_ENABLED and settings.GMAIL_IMPORT_ENABLED:
+        worker = asyncio.create_task(resume_gmail_batches(settings))
+    try:
+        yield
+    finally:
+        if worker is not None:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker
+        await close_db_engine()
 
 
 def create_app() -> FastAPI:

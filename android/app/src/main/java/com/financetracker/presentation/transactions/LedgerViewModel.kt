@@ -360,6 +360,9 @@ internal class LedgerViewModel @Inject constructor(
                 throw cancelled
             } catch (failure: LedgerFailure) {
                 mutable.update { it.copy(error = failure.message ?: fallback) }
+                if (state.value.pending && failure.code in setOf("VERSION_CONFLICT", "ALREADY_REVIEWED", "MATCH_CHANGED")) {
+                    reload()
+                }
             } catch (_: Exception) {
                 mutable.update { it.copy(error = fallback) }
             } finally {

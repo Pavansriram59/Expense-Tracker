@@ -29,6 +29,7 @@ export function compatible(candidate: ReviewCandidate, other: LedgerRow): boolea
   imports: [RouterLink, MatButtonModule, RequestStatus, StateMessage],
   templateUrl: './pending-review.html',
   styleUrl: './pending-review.css',
+  host: { '(window:focus)': 'refreshReview()' },
 })
 export class PendingReview {
   private readonly api = inject(FinanceApi);
@@ -49,6 +50,11 @@ export class PendingReview {
     if (this.demo) return;
     this.context.load(forkJoin({ accounts: this.api.accounts(), categories: this.api.categories() }));
     effect(() => this.request.load(this.api.pending(this.page()), true));
+  }
+
+  /** A different client may have imported or resolved candidates while this tab was inactive. */
+  refreshReview(): void {
+    if (!this.demo && !this.request.loading()) this.request.retry();
   }
 
   /** Show extracted account reference until the reviewer assigns an owned account. */

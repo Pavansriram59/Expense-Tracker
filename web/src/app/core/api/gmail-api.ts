@@ -8,14 +8,19 @@ export interface GmailStatus {
   provider: 'gmail';
   status: 'disconnected' | 'connected' | 'reauthorization_required' | 'revocation_pending';
   scopes: string[];
+  last_successful_sync_at?: string | null;
 }
 export interface GmailAuthorization { flow_id: string; authorization_url: string; expires_at: string }
-export interface GmailImportRequest { batch_id: string; date_from?: string; date_to?: string }
+export interface GmailImportRequest { batch_id: string; date_from?: string; date_to?: string; mode?: 'historical' | 'incremental' }
 export interface GmailBatch {
   batch_id: string; date_from: string; date_to: string; created_at: string; updated_at: string;
   status: 'running' | 'retry_wait' | 'reauthorization_required' | 'completed' | 'completed_with_errors' | 'failed';
   staged: number; duplicates: number; skipped: number; failed: number;
   error_code: string | null; retry_at: string | null;
+  mode: 'historical' | 'incremental';
+  stage: 'historical' | 'bootstrap' | 'recovery' | 'history';
+  pages_processed: number;
+  coverage_gap: boolean;
 }
 
 /** The API never receives provider tokens from Angular or exposes them to it. */
@@ -41,7 +46,7 @@ export class GmailApi {
     );
   }
 
-  /** Start or resume a historical import using the same caller-generated batch ID. */
+  /** Start a historical or incremental import, or resume a durable batch ID. */
   sync(request?: GmailImportRequest) { return this.http.post<GmailBatch>(endpoint + '/sync', request ?? null); }
 
   /** Read recent owner-private import results without contacting Google. */

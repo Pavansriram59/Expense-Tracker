@@ -1,14 +1,17 @@
 """Verify ingestion through authenticated API routes, using synthetic mailbox data."""
 
+import asyncio
 import base64
+import os
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
 from httpx import AsyncClient, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.ingestion.gmail_batches import GmailImportBatch
+from app.modules.ingestion.gmail_batches import GmailHistoryCheckpoint, GmailImportBatch
 from tests.test_email_connections import BASE, GoogleMock, gmail as gmail_fixture, identity, link  # noqa: F401
 
 ROOT = "/api/v1"
@@ -16,6 +19,132 @@ CANDIDATES = f"{ROOT}/transaction-candidates"
 RANGE = {"date_from": "2026-02-01", "date_to": "2026-02-03"}
 DELIVERED = str(int(datetime(2026, 2, 1, 14, tzinfo=UTC).timestamp() * 1000))
 BANK_ALERT = "INR 250.00 debited from A/c XX4321 at SYNTHETIC MART. UPI Ref 123456789012."
+
+
+async def test_incremental_sync_bootstraps_and_commits_history_only_after_final_slice(
+    gmail: tuple[AsyncClient, GoogleMock],
+) -> None:
+    """Bootstrap scans and catches up arrivals, then a new batch resumes at the committed ID."""
+    client, google = gmail
+    auth = await identity(client)
+    assert (await link(client, google, auth)).status_code == 200
+    starts: list[str] = []
+
+    def respond(request: Request) -> Response:
+        operation = request.url.path.rsplit("/", 1)[1]
+        if operation == "profile":
+            return Response(200, json={"historyId": "100"})
+        if operation == "messages":
+            return Response(200, json={})
+        if operation == "history":
+            start = request.url.params["startHistoryId"]
+            starts.append(start)
+            if start == "100":
+                return Response(200, json={"historyId": "102", "history": [
+                    {"messagesAdded": [{"message": {"id": "during-bootstrap"}}]},
+                ]})
+            assert start == "102"
+            return Response(200, json={"historyId": "103"})
+        return message(operation)
+
+    google.mailbox = respond
+    initial = {"batch_id": str(uuid4()), "mode": "incremental"}
+    status = await client.post(f"{BASE}/sync", headers=auth, json=initial)
+    assert status.status_code == 200, status.text
+    assert status.json()["status"] == "running"
+    competing = {"batch_id": str(uuid4()), "mode": "incremental"}
+    finished = await client.post(f"{BASE}/sync", headers=auth, json=competing)
+    assert finished.json()["batch_id"] == initial["batch_id"]
+    assert finished.json()["status"] == "completed" and finished.json()["staged"] == 1
+    assert (await client.post(f"{BASE}/sync", headers=auth, json=competing)).json() == finished.json()
+    assert (await client.get(f"{BASE}/status", headers=auth)).json()["last_successful_sync_at"]
+    next_result = await client.post(f"{BASE}/sync", headers=auth, json={
+        "batch_id": str(uuid4()), "mode": "incremental",
+    })
+    assert next_result.json()["status"] == "completed"
+    assert starts == ["100", "102"]
+
+
+async def test_expired_history_recovery_preserves_cursor_during_retry(
+    gmail: tuple[AsyncClient, GoogleMock], db_session: AsyncSession,
+) -> None:
+    """A failed catch-up slice must retain the prior checkpoint and durable staged data."""
+    client, google = gmail
+    auth = await identity(client)
+    assert (await link(client, google, auth)).status_code == 200
+    watermark = "100"
+    fetched: list[str] = []
+
+    def respond(request: Request) -> Response:
+        operation = request.url.path.rsplit("/", 1)[1]
+        if operation == "profile":
+            return Response(200, json={"historyId": watermark})
+        if operation == "messages":
+            return Response(200, json={})
+        if operation == "history":
+            start = request.url.params["startHistoryId"]
+            if watermark == "100":
+                return Response(200, json={"historyId": "101"})
+            if start == "101":
+                return Response(404)
+            assert start == "200"
+            return Response(200, json={"historyId": "205", "history": [{"messagesAdded": [
+                {"message": {"id": "saved"}}, {"message": {"id": "throttled"}},
+            ]}]})
+        fetched.append(operation)
+        return Response(429) if operation == "throttled" and fetched.count(operation) == 1 else message(operation)
+
+    google.mailbox = respond
+    first = str(uuid4())
+    await client.post(f"{BASE}/sync", headers=auth, json={"batch_id": first, "mode": "incremental"})
+    assert (await client.post(f"{BASE}/sync", headers=auth, json={"batch_id": first})).json()["status"] == "completed"
+    watermark = "200"
+    second = str(uuid4())
+    request = {"batch_id": second, "mode": "incremental"}
+    assert (await client.post(f"{BASE}/sync", headers=auth, json=request)).json()["stage"] == "recovery"
+    assert (await client.post(f"{BASE}/sync", headers=auth, json=request)).json()["stage"] == "history"
+    waiting = (await client.post(f"{BASE}/sync", headers=auth, json=request)).json()
+    assert waiting["status"] == "retry_wait" and waiting["staged"] == 1
+    checkpoint = await db_session.scalar(select(GmailHistoryCheckpoint))
+    assert checkpoint is not None and checkpoint.history_id == "101"
+    batch = await db_session.scalar(select(GmailImportBatch).where(GmailImportBatch.batch_id == second))
+    assert batch is not None
+    batch.retry_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db_session.commit()
+    done = (await client.post(f"{BASE}/sync", headers=auth, json=request)).json()
+    assert done["status"] == "completed" and done["staged"] == 2 and done["coverage_gap"]
+    await db_session.refresh(checkpoint)
+    assert checkpoint.history_id == "205" and fetched == ["saved", "throttled", "throttled"]
+
+
+@pytest.mark.skipif(os.getenv("TEST_POSTGRES") != "1", reason="requires the PostgreSQL owner lock")
+async def test_same_incremental_batch_concurrent_replay_reads_mail_once(gmail: tuple[AsyncClient, GoogleMock]) -> None:
+    """Concurrent delivery of the same final slice cannot fetch or stage a second observation."""
+    client, google = gmail
+    auth = await identity(client)
+    assert (await link(client, google, auth)).status_code == 200
+    reads: list[str] = []
+
+    def respond(request: Request) -> Response:
+        operation = request.url.path.rsplit("/", 1)[1]
+        reads.append(operation)
+        if operation == "profile":
+            return Response(200, json={"historyId": "10"})
+        if operation == "messages":
+            return Response(200, json={})
+        if operation == "history":
+            return Response(200, json={"historyId": "11", "history": [
+                {"messagesAdded": [{"message": {"id": "one-payment"}}]},
+            ]})
+        return message(operation)
+
+    google.mailbox = respond
+    request = {"mode": "incremental", "batch_id": str(uuid4())}
+    await client.post(f"{BASE}/sync", headers=auth, json=request)
+    replies = await asyncio.gather(*(client.post(f"{BASE}/sync", headers=auth, json=request) for _ in range(2)))
+    assert [reply.status_code for reply in replies] == [200, 200]
+    assert replies[0].json() == replies[1].json()
+    assert reads == ["profile", "messages", "history", "one-payment"]
 
 
 def message(message_id: str, *, body: str = BANK_ALERT, html: bool = False) -> Response:

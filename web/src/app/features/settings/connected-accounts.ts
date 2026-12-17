@@ -53,8 +53,11 @@ export class ConnectedAccounts {
   readonly error = signal('');
   readonly lastSync = computed(() => this.demo
     ? this.sandbox.imports().find(entry => entry.status !== 'Failed')?.at
-    : this.history.value()?.find(batch =>
-      batch.status === 'completed' || batch.status === 'completed_with_errors')?.updated_at);
+    : this.connection()?.last_successful_sync_at);
+  readonly stageLabels: Record<GmailBatch['stage'], string> = {
+    historical: 'Historical import', bootstrap: 'Initial mailbox scan',
+    recovery: 'Recovery scan', history: 'New messages',
+  };
   readonly batchLabels: Record<GmailBatch['status'], string> = {
     running: 'In progress', retry_wait: 'Waiting to retry', reauthorization_required: 'Reconnect required',
     completed: 'Complete', completed_with_errors: 'Complete with skipped failures', failed: 'Failed',
@@ -69,6 +72,7 @@ export class ConnectedAccounts {
       void this.perform(async () => {
         this.current.set(await firstValueFrom(this.api.complete(callback.flowId, callback.result)));
         this.message.set('Gmail connected.');
+        this.load();
       }, true);
     } else {
       const notices = {
@@ -139,17 +143,21 @@ export class ConnectedAccounts {
     await this.advance(request);
   }
 
-  /** Resume persisted progress, or restart a terminal failure with its original date range. */
+  /** Check new Gmail deliveries without changing the selected historical dates. */
+  async syncNew(): Promise<void> {
+    if (this.busy() || this.demo || this.activeImport()) return;
+    await this.advance({ batch_id: crypto.randomUUID(), mode: 'incremental' });
+  }
+
+  /** Resume persisted progress, or restart a terminal failure in the original mode. */
   async resume(batch: GmailBatch): Promise<void> {
     if (this.busy()) return;
     if (batch.status === 'failed') {
-      await this.advance({ batch_id: crypto.randomUUID(), date_from: batch.date_from, date_to: batch.date_to });
+      await this.advance(batch.mode === 'incremental'
+        ? { batch_id: crypto.randomUUID(), mode: 'incremental' }
+        : { batch_id: crypto.randomUUID(), date_from: batch.date_from, date_to: batch.date_to });
     } else {
-      await this.perform(async () => {
-        const fresh = await firstValueFrom(this.api.batch(batch.batch_id).pipe(takeUntilDestroyed(this.destroyRef)));
-        this.progress.set(fresh);
-      });
-      if (this.progress()?.batch_id === batch.batch_id) await this.advance({ batch_id: batch.batch_id });
+      await this.advance({ batch_id: batch.batch_id });
     }
   }
 
@@ -165,6 +173,8 @@ export class ConnectedAccounts {
       do {
         batch = await firstValueFrom(this.api.sync(request).pipe(takeUntilDestroyed(this.destroyRef)));
         this.progress.set(batch);
+        request = { batch_id: batch.batch_id };
+        this.activeImport.set(request);
         if (batch.status === 'running') {
           // The backend permits 20 slices per minute; avoid a browser polling burst.
           await firstValueFrom(timer(3200).pipe(takeUntilDestroyed(this.destroyRef)));
@@ -174,7 +184,7 @@ export class ConnectedAccounts {
       if (batch.status === 'completed' || batch.status === 'completed_with_errors') {
         this.message.set('Import complete. Review the pending transactions.');
       }
-      if (batch.status === 'reauthorization_required') this.load();
+      this.load();
       this.loadHistory();
     });
   }
@@ -194,7 +204,7 @@ export class ConnectedAccounts {
         if (error instanceof HttpErrorResponse && [409, 422].includes(error.status)) this.activeImport.set(undefined);
         this.error.set(apiError(error));
       }
-      if (reloadOnError) this.load();
+      if (reloadOnError || isCode(error, 'PROVIDER_REAUTH_REQUIRED')) this.load();
     } finally { this.busy.set(false); }
   }
 }

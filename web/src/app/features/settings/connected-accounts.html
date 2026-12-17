@@ -57,6 +57,10 @@
         {{ activeImport() && !busy() ? 'Retry import' : 'Import now' }}
       </button>
       @if (demo && sandbox.connected()) { <button mat-button (click)="sync(true)">Simulate import failure</button> }
+      @if (!demo) {
+        <button mat-stroked-button (click)="syncNew()"
+          [disabled]="busy() || !!activeImport() || connection()?.status !== 'connected'">Sync new messages</button>
+      }
     </div>
   </div>
   @if (message()) { <app-state-message kind="success" [title]="message()" /> }
@@ -68,15 +72,19 @@
     </div>
     <p class="panel-sub">Leave dates blank to import the last seven UTC calendar days.</p>
     @if (progress(); as batch) {
-      <p role="status">{{ batchLabels[batch.status] }}: {{ batch.staged }} new observations,
+      <p role="status">{{ stageLabels[batch.stage] }} · {{ batchLabels[batch.status] }}:
+        {{ batch.pages_processed }} pages read, {{ batch.staged }} new observations,
         {{ batch.duplicates }} already imported, {{ batch.skipped }} skipped, {{ batch.failed }} failed.
         @if (batch.retry_at) { Retry after {{ batch.retry_at | date:'medium' }}. }
+        @if (batch.coverage_gap) { Gmail history expired. The recovery scan covers only seven days. }
+        @if (batch.error_code && batch.status === 'failed') { Restart this import to retry from durable progress. }
       </p>
     }
     <app-request-status [loading]="history.loading()" [error]="history.error()" (retry)="loadHistory()" />
     @for (batch of history.value() ?? []; track batch.batch_id) {
       <div class="flex flex-wrap justify-between gap-2 section-gap">
-        <span>{{ batch.date_from }} to {{ batch.date_to }}: {{ batchLabels[batch.status] }}
+        <span>{{ batch.mode === 'incremental' ? 'Incremental sync' : batch.date_from + ' to ' + batch.date_to }}:
+          {{ batchLabels[batch.status] }}
           · {{ batch.staged }} new, {{ batch.duplicates }} already imported, {{ batch.skipped }} skipped, {{ batch.failed }} failed</span>
         @if (batch.status === 'running' || batch.status === 'retry_wait' || batch.status === 'reauthorization_required' || batch.status === 'failed') {
           <button mat-button (click)="resume(batch)" [disabled]="busy() || connection()?.status !== 'connected'">

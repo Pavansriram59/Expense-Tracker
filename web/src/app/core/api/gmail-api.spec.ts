@@ -74,6 +74,14 @@ describe('Gmail connection API', () => {
     expect((await finish).status).toBe('completed');
   });
 
+  it('requests Gmail history sync without dates and accepts the shared batch ID', async () => {
+    const start = firstValueFrom(api.sync({ batch_id: flow, mode: 'incremental' }));
+    const request = http.expectOne({ url: base + '/sync', method: 'POST' });
+    expect(request.request.body).toEqual({ batch_id: flow, mode: 'incremental' });
+    request.flush({ batch_id: 'existing', stage: 'recovery', coverage_gap: true, status: 'running' });
+    expect(await start).toEqual(jasmine.objectContaining({ batch_id: 'existing', coverage_gap: true }));
+  });
+
   it('loads normalized candidate facts and uses versioned rejection and linking', async () => {
     const finance = TestBed.inject(FinanceApi);
     const page = firstValueFrom(finance.pending(1));

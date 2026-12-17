@@ -10,6 +10,13 @@ plugins {
     alias(libs.plugins.room)
 }
 
+val gmailLinkHost = providers.gradleProperty("FINANCE_GMAIL_ANDROID_HOST")
+    .orElse(providers.environmentVariable("FINANCE_GMAIL_ANDROID_HOST"))
+    .getOrElse("links.example.invalid")
+require(gmailLinkHost.matches(Regex("[a-z0-9-]+(\\.[a-z0-9-]+)+"))) {
+    "FINANCE_GMAIL_ANDROID_HOST must be a lowercase HTTPS App Link hostname."
+}
+
 fun backendUrl(setting: String, defaultUrl: String, allowLocalHttp: Boolean = false): String {
     val value = providers.gradleProperty(setting)
         .orElse(providers.environmentVariable(setting))
@@ -40,6 +47,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["gmailLinkHost"] = gmailLinkHost
+        buildConfigField("String", "GMAIL_LINK_HOST", "\"$gmailLinkHost\"")
     }
 
     buildTypes {

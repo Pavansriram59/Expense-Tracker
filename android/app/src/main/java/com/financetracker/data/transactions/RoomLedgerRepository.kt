@@ -151,7 +151,7 @@ internal class RoomLedgerRepository @Inject constructor(
             "CURRENCY_MISMATCH" -> "The posting and account currencies must match."
             else -> null
         }
-        if (message != null) throw LedgerFailure(message)
+        if (message != null) throw LedgerFailure(message, code)
         throw error
     }
 

@@ -332,3 +332,9 @@ flowchart LR
 - Added an encrypted, ordered Room outbox for Android manual transactions, transfers and edits, using connected WorkManager delivery with exponential retry and same-key recovery. Existing transaction and synchronization screens surface durable status, manual retry, and explicit version conflict resolution.
 - Authenticated delivery pauses on rejected sessions and resumes the same owner's queue after sign-in. Candidate review, voids, split/settlement writes and general two-way delta synchronization were not moved into the outbox.
 - Verified 189 PostgreSQL tests, 33 Android JVM tests in each variant, debug/release/instrumentation APK builds, and the Room migration schema comparison. Android device validation and screenshots were not run because no device was connected. See [Phase 09A evidence](evidence/phase-09/SUMMARY.md). No Phase 09B or Phase 10 work.
+
+## 2026-12-17 — Phase 09B: Gmail Synchronization and Cross-Platform Consistency
+
+- Extended the existing Gmail import batches with durable incremental history IDs, serialized/coalesced retries, recovery scans and gap reporting. Added default-off continuation of due user-started batches, preserving the restricted-scope and server-side credential boundaries.
+- Updated the existing Angular and Android Gmail destinations with backend progress, authorization recovery and shared review. Android refreshes Room read snapshots without changing the Phase 09A mutation queue. The existing canonical ledger still owns all posting, split and settlement effects.
+- See [Phase 09B evidence](evidence/phase-09/9b/SUMMARY.md) for validation, synthetic artifacts and open live-device checks. Phase 10 was not started.

@@ -39,3 +39,9 @@ class ConnectionStatus(BaseModel):
     provider: Literal["gmail"] = "gmail"
     status: ConnectionState
     scopes: tuple[str, ...] = ()
+
+
+class ConnectionSyncStatus(ConnectionStatus):
+    """Public connection status including the last clean import for this mailbox."""
+
+    last_successful_sync_at: datetime | None = None

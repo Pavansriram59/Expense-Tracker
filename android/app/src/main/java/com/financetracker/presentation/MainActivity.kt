@@ -1,5 +1,6 @@
 package com.financetracker.presentation
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.financetracker.presentation.navigation.FinanceNavigation
+import com.financetracker.presentation.ingestion.GmailSyncRoute
+import com.financetracker.presentation.ingestion.GmailSyncViewModel
 import com.financetracker.presentation.accounts.AccountsRoute
 import com.financetracker.presentation.accounts.AccountsViewModel
 import com.financetracker.presentation.planning.AnalyticsRoute
@@ -37,9 +40,11 @@ class MainActivity : ComponentActivity() {
     private val ledgerViewModel: LedgerViewModel by viewModels()
     private val splitsViewModel: SplitsViewModel by viewModels()
     private val planningViewModel: PlanningViewModel by viewModels()
+    private val gmailViewModel: GmailSyncViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        consumeGmailReturn(intent)
         enableEdgeToEdge()
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -49,6 +54,7 @@ class MainActivity : ComponentActivity() {
                 ledgerViewModel.bind(session, accountsViewModel::expireSession)
                 splitsViewModel.bind(session, accountsViewModel::expireSession)
                 planningViewModel.bind(session, accountsViewModel::expireSession)
+                gmailViewModel.bind(session, accountsViewModel::expireSession)
             }
             FinanceTheme {
                 when (uiState) {
@@ -73,6 +79,9 @@ class MainActivity : ComponentActivity() {
                             val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
                             TransactionSyncStatus(ledgerState, transactions, back)
                         },
+                        gmailContent = { pending, accounts, sync, back ->
+                            GmailSyncRoute(gmailViewModel, pending, accounts, sync, back)
+                        },
                         splitsContent = { transactionId, onAccounts, onBack ->
                             SplitsRoute(splitsViewModel, onAccounts, transactionId) {
                                 accountsViewModel.refresh()
@@ -83,5 +92,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        consumeGmailReturn(intent)
+    }
+
+    private fun consumeGmailReturn(incoming: Intent) {
+        if (incoming.action != Intent.ACTION_VIEW) return
+        val callback = incoming.dataString ?: return
+        // Do not save the one-time opaque result in activity state or logs.
+        incoming.data = null
+        gmailViewModel.acceptReturn(callback)
     }
 }

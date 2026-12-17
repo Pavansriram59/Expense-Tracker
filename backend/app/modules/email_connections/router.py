@@ -21,7 +21,7 @@ from app.modules.ingestion.gmail_import import GmailImports
 
 from .flows import EmailAuthorization
 from .providers import GoogleOAuthProvider
-from .schemas import AuthorizationRequest, AuthorizationResponse, CompletionRequest, ConnectionStatus
+from .schemas import AuthorizationRequest, AuthorizationResponse, CompletionRequest, ConnectionStatus, ConnectionSyncStatus
 from .service import EmailConnections
 from .vault import KmsCredentialVault
 
@@ -129,10 +129,10 @@ async def complete_authorization(
 @router.get("/status", responses={401: _ERROR, 503: _ERROR})
 async def connection_status(
     response: Response, principal: Principal, db: Database, connections: Connections,
-) -> ConnectionStatus:
+) -> ConnectionSyncStatus:
     """Read the caller's Gmail connection state."""
     response.headers.update(_PRIVATE_HEADERS)
-    return await connections.status(db, principal.user.id)
+    return await connections.sync_status(db, principal.user.id)
 
 
 @router.delete(

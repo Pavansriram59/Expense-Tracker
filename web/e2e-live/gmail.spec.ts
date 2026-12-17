@@ -6,17 +6,28 @@ test('mocked Gmail OAuth and historical import retain the batch and remove callb
   let state = 'disconnected';
   let completed = 0;
   let slices = 0;
+  let incrementalSlices = 0;
   let batchId = '';
   const date_from = '2026-12-01';
   const date_to = '2026-12-10';
   const progress = () => ({
     batch_id: batchId, date_from, date_to,
     status: slices === 1 ? 'running' : 'completed',
+    mode: 'historical', stage: 'historical', pages_processed: slices,
     staged: slices, duplicates: 0, skipped: 0, failed: 0,
     updated_at: '2026-12-14T12:00:00Z', retry_at: null, error_code: null,
   });
+  const incremental = () => ({
+    ...progress(), batch_id: flow, mode: 'incremental',
+    status: incrementalSlices === 1 ? 'retry_wait' : 'completed',
+    stage: incrementalSlices === 1 ? 'recovery' : 'history',
+    coverage_gap: true, retry_at: incrementalSlices === 1 ? '2026-12-14T11:59:00Z' : null,
+  });
   const endpoint = '**/api/v1/email-connections/gmail/';
-  await page.route(endpoint + 'status', route => route.fulfill({ json: { provider: 'gmail', status: state, scopes: [] } }));
+  await page.route(endpoint + 'status', route => route.fulfill({ json: {
+    provider: 'gmail', status: state, scopes: [],
+    last_successful_sync_at: slices > 1 ? '2026-12-14T12:00:00Z' : null,
+  } }));
   await page.route(endpoint + 'authorize', async route => {
     expect(route.request().postDataJSON()).toEqual({ platform: 'angular' });
     await route.fulfill({ json: {
@@ -37,12 +48,19 @@ test('mocked Gmail OAuth and historical import retain the batch and remove callb
   });
   await page.route(endpoint + 'sync', async route => {
     if (route.request().method() === 'GET') {
-      await route.fulfill({ json: slices ? [progress()] : [] });
+      await route.fulfill({ json: incrementalSlices ? [incremental(), progress()] : slices ? [progress()] : [] });
       return;
     }
     const request = route.request().postDataJSON();
+    if (request.mode === 'incremental' || incrementalSlices) {
+      if (incrementalSlices) expect(request).toEqual({ batch_id: flow });
+      else expect(Object.keys(request).sort()).toEqual(['batch_id', 'mode']);
+      incrementalSlices++;
+      await route.fulfill({ json: incremental() });
+      return;
+    }
     if (!slices) batchId = request.batch_id;
-    expect(request).toEqual({ batch_id: batchId, date_from, date_to });
+    expect(request).toEqual(slices ? { batch_id: batchId } : { batch_id: batchId, date_from, date_to });
     slices++;
     await route.fulfill({ json: progress() });
   });
@@ -67,9 +85,15 @@ test('mocked Gmail OAuth and historical import retain the batch and remove callb
   await page.getByLabel('From (UTC)').fill(date_from);
   await page.getByLabel('Until (exclusive UTC)').fill(date_to);
   await page.getByRole('button', { name: 'Import now' }).click();
-  await expect(page.getByText('In progress: 1 new observations', { exact: false })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'In progress' }).filter({ hasText: '1 new observations' })).toBeVisible();
   await expect(page.getByText('Import complete. Review the pending transactions.')).toBeVisible();
   expect(slices).toBe(2);
+  await page.getByRole('button', { name: 'Sync new messages' }).click();
+  await expect(page.getByText('Gmail history expired. The recovery scan covers only seven days.', { exact: false })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('gmail-recovery.png') });
+  await page.getByRole('button', { name: 'Resume import' }).click();
+  await expect(page.getByText('Import complete. Review the pending transactions.')).toBeVisible();
+  expect(incrementalSlices).toBe(2);
   await page.getByRole('button', { name: 'Disconnect Gmail' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Disconnect', exact: true }).click();
   await expect(page.getByText('Not connected', { exact: true })).toBeVisible();

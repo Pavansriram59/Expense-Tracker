@@ -63,6 +63,11 @@ internal fun FinanceNavigation(
     analyticsContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
     recurringContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
     syncContent: @Composable (() -> Unit, () -> Unit) -> Unit,
+    gmailContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit =
+        { _, _, sync, back ->
+            PlaceholderScreen(R.string.gmail_connection, R.string.gmail_disconnected, R.string.gmail_description,
+                action = R.string.synchronization, onAction = sync, onBack = back)
+        },
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -126,8 +131,7 @@ internal fun FinanceNavigation(
                     onAction = { nav.navigate(GmailConnection) }, onBack = back)
             }
             composable<GmailConnection> {
-                PlaceholderScreen(R.string.gmail_connection, R.string.gmail_disconnected, R.string.gmail_description,
-                    action = R.string.synchronization, onAction = { nav.navigate(Synchronization) }, onBack = back)
+                gmailContent(onPending, onAccounts, { nav.navigate(Synchronization) }, back)
             }
             composable<Synchronization> {
                 syncContent({ nav.navigate(Transactions) { launchSingleTop = true } }, back)

@@ -100,3 +100,6 @@ def setup_logging(log_level: str = "INFO", log_format: str = "json") -> None:
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
     logging.getLogger("uvicorn.error").setLevel(log_level.upper())
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
+    # Provider request URLs contain opaque mailbox identifiers and pagination checkpoints.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)

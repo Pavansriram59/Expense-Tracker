@@ -13,7 +13,9 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from .gmail_parser import MAX_ALERT
 
 _API = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
+_MAILBOX = "https://gmail.googleapis.com/gmail/v1/users/me"
 MessageId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
+HistoryId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,32}$")]
 _LOOKUP = "{debited credited charged spent paid deposited received withdrawn refund refunded reversal reversed}"
 PAGE_SIZE = 5
 _MAX_RESPONSE = 512 * 1024
@@ -26,10 +28,11 @@ class GmailUnauthorized(Exception):
 class GmailFailure(Exception):
     """Sanitized mailbox failure; optionally retry after the supplied interval."""
 
-    def __init__(self, *, retryable: bool = False, retry_after: int = 0) -> None:
+    def __init__(self, *, retryable: bool = False, retry_after: int = 0, status: int | None = None) -> None:
         super().__init__("Gmail message retrieval failed.")
         self.retryable = retryable
         self.retry_after = retry_after
+        self.status = status
 
 
 class MessageRef(BaseModel):
@@ -42,6 +45,31 @@ class GmailPage(BaseModel):
     """One bounded page, with its cursor for the same historical query."""
 
     messages: list[MessageRef] = Field(default_factory=list, max_length=PAGE_SIZE)
+    nextPageToken: str | None = Field(default=None, min_length=1, max_length=2048)
+
+
+class GmailWatermark(BaseModel):
+    """Mailbox history ID without address or other profile data."""
+
+    historyId: HistoryId
+
+
+class HistoryAddition(BaseModel):
+    """Typed change record entry; only the referenced message is needed."""
+
+    message: MessageRef
+
+
+class HistoryRecord(BaseModel):
+    """Ignore redundant generic history messages and other change types."""
+
+    messagesAdded: list[HistoryAddition] = Field(default_factory=list)
+
+
+class GmailHistoryPage(GmailWatermark):
+    """One bounded history page and the mailbox's current history ID."""
+
+    history: list[HistoryRecord] = Field(default_factory=list, max_length=PAGE_SIZE)
     nextPageToken: str | None = Field(default=None, min_length=1, max_length=2048)
 
 
@@ -102,6 +130,20 @@ class GmailApi:
             raise GmailFailure()
         return message
 
+    async def watermark(self, token: str) -> GmailWatermark:
+        """Capture a bootstrap checkpoint before scanning a mailbox."""
+        return await self._get(f"{_MAILBOX}/profile", token, {"fields": "historyId"}, GmailWatermark)
+
+    async def history(self, token: str, start: str, cursor: str | None) -> GmailHistoryPage:
+        """Read added message references only; do not fetch deleted or relabeled records."""
+        params = {
+            "startHistoryId": start, "maxResults": str(PAGE_SIZE), "historyTypes": "messageAdded",
+            "fields": "historyId,nextPageToken,history(messagesAdded(message(id)))",
+        }
+        if cursor is not None:
+            params["pageToken"] = cursor
+        return await self._get(f"{_MAILBOX}/history", token, params, GmailHistoryPage)
+
     async def _get[Payload: BaseModel](
         self, url: str, token: str, params: dict[str, str], schema: type[Payload],
     ) -> Payload:
@@ -135,6 +177,7 @@ class GmailApi:
         raise GmailFailure(
             retryable=limited or result.status_code == 429 or result.status_code >= 500,
             retry_after=_retry_after(result.headers.get("Retry-After")),
+            status=result.status_code,
         )
 
 

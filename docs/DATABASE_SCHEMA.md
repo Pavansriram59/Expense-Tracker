@@ -493,6 +493,8 @@ Android uses the existing encrypted, owner-keyed Room ledger cache for confirmed
 
 Revision `0011_gmail_import_batches` creates `gmail_import_batches`, keyed by owner UUID and client batch UUID. It stores the server-only mailbox digest, immutable UTC delivery dates, provider pagination checkpoint, unprocessed opaque IDs for one page, retry state, counters and timestamps. No OAuth credentials or message bodies are stored there. Existing `transaction_candidates` retains its owner/source/namespace/delivery uniqueness and first-import UUID; its JSON facts add optional `kind` (legacy default `payment`) and permit unknown imported timestamp/direction. Existing ledger tables are unchanged.
 
+Phase 09B revision `0016_gmail_history` adds mode, stage, page counts, coverage-gap flag, and private start/target history IDs to Gmail batches. Previous batches retain historical behavior. `gmail_history_checkpoints` stores the last committed Gmail history ID by owner and mailbox digest. `gmail_sync_aliases` maps coalesced owner/request UUIDs to the same canonical batch, including for terminal replays. Provider results and cursor changes are persisted in the same PostgreSQL transaction as candidate staging. No Room schema or ledger schema changes are required.
+
 Room migration 3→4 adds `cached_sms_candidates`, keyed by owner and opaque local delivery key. It stores encrypted normalized payloads and an optional backend candidate receipt. The insert ignores an existing local key; a lost backend response can be retried with the original delivery UUID. No raw SMS, sender or plaintext transaction facts are persisted.
 
 ## 10. Phase 07B source grouping

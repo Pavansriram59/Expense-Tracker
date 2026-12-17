@@ -75,7 +75,7 @@ internal data class CandidateDecision(
 
 internal data class LedgerPage<T>(val items: List<T>, val hasMore: Boolean)
 
-internal class LedgerFailure(message: String) : Exception(message)
+internal class LedgerFailure(message: String, val code: String? = null) : Exception(message)
 
 internal data class LedgerFilter(
     val query: String = "",
