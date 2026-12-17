@@ -29,6 +29,7 @@ export const routes: Routes = [
       { path: 'budgets', title: 'Budgets', loadComponent: () => import('./features/budgets/budgets').then(m => m.Budgets) },
       { path: 'savings-goals', title: 'Savings goals', loadComponent: () => import('./features/savings-goals/savings-goals').then(m => m.SavingsGoals) },
       { path: 'analytics', title: 'Analytics', loadComponent: () => import('./features/analytics/analytics').then(m => m.Analytics) },
+      { path: 'recurring', title: 'Recurring payments', loadComponent: () => import('./features/recurring/recurring').then(m => m.Recurring) },
       { path: 'splits', title: 'Split expenses', loadComponent: () => import('./features/splits/splits').then(m => m.Splits) },
       { path: 'settings/gmail/demo', title: 'Connected accounts', data: { synthetic: true }, loadComponent: () => import('./features/settings/connected-accounts').then(m => m.ConnectedAccounts) },
       { path: 'settings/gmail', title: 'Connected accounts', loadComponent: () => import('./features/settings/connected-accounts').then(m => m.ConnectedAccounts) },

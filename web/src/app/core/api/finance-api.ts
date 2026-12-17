@@ -36,6 +36,7 @@ interface WireCandidate {
 }
 export interface CandidateMatch {
   candidate_id: string; transaction_id: string | null; source: WireSource;
+  occurrence_id?: string | null;
   merchant: string | null; timestamp: string | null; reasons: string[];
 }
 export interface Page<T> { items: T[]; page: number; limit: number; has_more: boolean }
@@ -153,8 +154,9 @@ export class FinanceApi {
   /** Void a posted entry using the backend reversal rules. */
   void(id: string) { return this.http.delete<WireTransaction>(apiRoot + '/transactions/' + id); }
   /** Explicitly confirm a reviewed candidate. */
-  confirm(id: string, version: number, draft: Draft, separate = false) {
-    return this.decide(id, { version, action: 'CONFIRM', draft, ...(separate ? { allow_separate: true } : {}) });
+  confirm(id: string, version: number, draft: Draft, separate = false, occurrence?: string) {
+    return this.decide(id, { version, action: 'CONFIRM', draft, ...(separate ? { allow_separate: true } : {}),
+      ...(occurrence ? { occurrence_id: occurrence } : {}) });
   }
   /** Save reviewed corrections separately from posting. */
   editCandidate(id: string, version: number, draft: Draft) {
@@ -178,7 +180,7 @@ export class FinanceApi {
   }
   private decide(id: string, body: {
     version: number; action: 'CONFIRM' | 'REJECT' | 'DUPLICATE' | 'LINK_CANDIDATE';
-    draft?: Draft; transaction_id?: string; other_candidate_id?: string; allow_separate?: boolean;
+    draft?: Draft; transaction_id?: string; other_candidate_id?: string; allow_separate?: boolean; occurrence_id?: string;
   }) {
     return this.http.post<WireCandidate>(apiRoot + '/transaction-candidates/' + id + '/decisions', body);
   }

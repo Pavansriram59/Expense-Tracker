@@ -38,6 +38,7 @@ internal data class Candidate(
 internal data class CandidateMatch(
     val candidateId: String, val transactionId: String?, val source: String,
     val merchant: String?, val timestamp: String?, val reasons: List<String>,
+    val occurrenceId: String? = null,
 )
 
 internal enum class ReviewAction { CONFIRM, REJECT, DUPLICATE, LINK_CANDIDATE }
@@ -50,6 +51,7 @@ internal data class CandidateDecision(
     val transactionId: String? = null,
     val otherCandidateId: String? = null,
     val allowSeparate: Boolean = false,
+    val occurrenceId: String? = null,
 )
 
 internal data class LedgerPage<T>(val items: List<T>, val hasMore: Boolean)

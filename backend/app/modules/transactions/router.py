@@ -53,11 +53,11 @@ async def list_transactions(
 
 
 @router.post("", status_code=201)
-async def create(draft: Draft, key: Key, owner: Owner, db: Database) -> TransactionView:
+async def create(draft: Draft, key: Key, owner: Owner, db: Database, allow_separate: bool = False) -> TransactionView:
     """Post a manual income or expense once."""
     if draft.transaction_type == "TRANSFER":
         raise ValidationException("Use the transfer endpoint for transfers.")
-    return await service.create(db, owner.id, draft, key)
+    return await service.create(db, owner.id, draft, key, allow_separate=allow_separate)
 
 
 @transfer_router.post("/transfer", status_code=201)

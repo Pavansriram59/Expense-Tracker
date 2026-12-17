@@ -125,6 +125,7 @@ internal data class WireDecision(
     @SerialName("transaction_id") val transactionId: String? = null,
     @SerialName("other_candidate_id") val otherCandidateId: String? = null,
     @SerialName("allow_separate") val allowSeparate: Boolean = false,
+    @SerialName("occurrence_id") val occurrenceId: String? = null,
 )
 
 @Serializable
@@ -132,8 +133,9 @@ internal data class WireCandidateMatch(
     @SerialName("candidate_id") val candidateId: String,
     @SerialName("transaction_id") val transactionId: String?,
     val source: String, val merchant: String?, val timestamp: String?, val reasons: List<String>,
+    @SerialName("occurrence_id") val occurrenceId: String? = null,
 ) {
-    fun toDomain() = CandidateMatch(candidateId, transactionId, source, merchant, timestamp, reasons)
+    fun toDomain() = CandidateMatch(candidateId, transactionId, source, merchant, timestamp, reasons, occurrenceId)
 }
 
 internal fun LedgerFilter.toQuery(page: Int): Map<String, String> = buildMap {

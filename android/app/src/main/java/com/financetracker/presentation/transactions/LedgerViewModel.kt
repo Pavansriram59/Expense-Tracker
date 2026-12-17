@@ -203,7 +203,7 @@ internal class LedgerViewModel @Inject constructor(
         if (!state.value.busy) mutable.update { it.copy(panel = LedgerPanel.List, error = null) }
     }
 
-    fun save(draft: PostingDraft, confirm: Boolean = false, shared: Boolean = false, separate: Boolean = false) {
+    fun save(draft: PostingDraft, confirm: Boolean = false, shared: Boolean = false, separate: Boolean = false, occurrence: String? = null) {
         val editor = state.value.panel as? LedgerPanel.Editor ?: return
         val error = draft.validate()
         if (error != null) {
@@ -215,7 +215,7 @@ internal class LedgerViewModel @Inject constructor(
             when {
                 candidate != null && confirm -> {
                     val posted = ledger.decide(active, candidate.id,
-                        CandidateDecision(candidate.version, ReviewAction.CONFIRM, draft, allowSeparate = separate))
+                        CandidateDecision(candidate.version, ReviewAction.CONFIRM, draft, allowSeparate = separate, occurrenceId = occurrence))
                     mutable.update { it.copy(candidateMatches = null, splitTarget = posted.takeIf { shared }) }
                 }
                 candidate != null -> ledger.review(active, candidate.id, candidate.version, draft)

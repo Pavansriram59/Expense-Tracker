@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 @Serializable internal data object Budgets
 @Serializable internal data object SavingsGoals
 @Serializable internal data object Analytics
+@Serializable internal data object RecurringPayments
 @Serializable internal data class ContributionHistory(val goalId: String, val currency: String)
 @Serializable internal data object Profile
 @Serializable internal data object ConnectedAccounts

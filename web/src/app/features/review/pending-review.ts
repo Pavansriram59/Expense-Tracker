@@ -77,11 +77,11 @@ export class PendingReview {
   }
 
   /** Save a corrected draft or confirm a posting. */
-  async edit(row: ReviewCandidate, confirm = false, split = false): Promise<void> {
+  async edit(row: ReviewCandidate, confirm = false, split = false, occurrence?: string): Promise<void> {
     const context = this.choices();
     if (!context || this.adjustment(row)) return;
     let separate = false;
-    if (!this.demo && confirm && this.canFindMatch(row)) {
+    if (!this.demo && confirm && !occurrence && this.canFindMatch(row)) {
       const matches = await this.readMatches(row);
       if (!matches) return;
       separate = matches.length > 0;
@@ -112,7 +112,7 @@ export class PendingReview {
         }
         let transactionId: string | null = null;
         await this.apply(async () => {
-          const result = await firstValueFrom(confirm ? this.api.confirm(row.id, row.version, draft, separate)
+          const result = await firstValueFrom(confirm ? this.api.confirm(row.id, row.version, draft, separate, occurrence)
             : this.api.editCandidate(row.id, row.version, draft));
           transactionId = result.transaction_id;
         });
@@ -141,25 +141,29 @@ export class PendingReview {
     const matches = await this.readMatches(row);
     if (!matches) return;
     if (!matches.length) {
-      this.snack.open('No matching Gmail or SMS observations found.', 'Dismiss');
+      this.snack.open('No duplicates or ambiguous recurring payments found.', 'Dismiss');
       return;
     }
     openEditor(this.dialog, this.snack, {
-      title: 'Review possible duplicates', action: 'Link without posting',
-      message: 'Select the same payment only. Linking keeps both sources without debiting the account again.',
+      title: 'Review possible matches', action: 'Select match',
+      message: 'Link existing payments without posting again, or confirm an expected recurring payment.',
       fields: [{ key: 'target', label: 'Matching observation', options: matches.map(item => ({
         value: item.candidate_id,
-        label: [item.source, item.merchant, item.timestamp?.slice(0, 16), item.transaction_id ? 'Posted' : 'Pending',
+        label: [item.occurrence_id ? 'Recurring' : item.source, item.merchant, item.timestamp?.slice(0, 16), item.transaction_id ? 'Posted' : 'Pending',
           item.reasons.map(reason => reason.toLowerCase().replaceAll('_', ' ')).join(', ')]
           .filter(Boolean).join(' · '),
       })) }],
-      save: values => this.apply(() => {
+      save: async values => {
         const selected = matches.find(item => item.candidate_id === values['target']);
         if (!selected) throw new Error('Select a matching observation.');
-        return firstValueFrom(selected.transaction_id
+        if (!selected.transaction_id && selected.occurrence_id) {
+          await this.edit(row, true, false, selected.occurrence_id);
+          return;
+        }
+        await this.apply(() => firstValueFrom(selected.transaction_id
           ? this.api.linkDuplicate(row.id, row.version, selected.transaction_id)
-          : this.api.linkCandidate(row.id, row.version, selected.candidate_id));
-      }),
+          : this.api.linkCandidate(row.id, row.version, selected.candidate_id)));
+      },
     });
   }
 

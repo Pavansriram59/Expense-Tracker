@@ -328,6 +328,19 @@ Long-term savings target tracking with allocated contribution history.
 ### 3.11 `recurring_rules`
 Schedules for recurring bills, loans, and subscriptions.
 
+**Phase 08B physical schema (revision `0014_recurring_finance`):** The following replaces the
+planning blueprint below for the implemented recurrence model.
+
+| Table | Stored data and invariants |
+| --- | --- |
+| `recurring_schedules` | Owner/account foreign keys, currency, validated JSON schedule terms, status, version, anchored effective date and generation cursor. |
+| `recurring_occurrences` | Owner and schedule, stable ID, unique schedule/date, issued payment terms, dismissal and failure summary, and nullable unique FK to the existing transaction ledger. |
+| `recurring_confirmation_attempts` | Append-only sequence per occurrence; UTC time, scoped retry key and payload fingerprint, outcome code and optional canonical transaction FK. |
+| `recurring_reminder_preferences` | Owner primary key, enabled flag and integer lead days. Defaults are resolved in the service when no row exists. |
+
+Expected occurrences are not accounting entries. No automatic cash movement, duplicate ledger table,
+or provider data is added.
+
 | Column | Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `UUID` | `PRIMARY KEY` | Rule UUIDv7 |

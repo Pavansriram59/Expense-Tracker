@@ -137,6 +137,7 @@ class CandidateMatch(BaseModel):
     merchant: str | None
     timestamp: AwareDatetime | None
     reasons: list[str]
+    occurrence_id: UUID | None = None
 
 
 class SourceView(BaseModel):
@@ -208,6 +209,7 @@ class Decision(BaseModel):
     transaction_id: UUID | None = None
     other_candidate_id: UUID | None = None
     allow_separate: bool = False
+    occurrence_id: UUID | None = None
 
     @model_validator(mode="after")
     def valid_target(self) -> Self:
@@ -218,6 +220,8 @@ class Decision(BaseModel):
             raise ValueError("Only a pending link requires another candidate ID.")
         if self.action != "CONFIRM" and (self.draft is not None or self.allow_separate):
             raise ValueError("Only confirmation may include a draft or separate-payment approval.")
+        if self.occurrence_id is not None and (self.action != "CONFIRM" or self.allow_separate):
+            raise ValueError("Only confirmation can select a recurring occurrence.")
         return self
 
 

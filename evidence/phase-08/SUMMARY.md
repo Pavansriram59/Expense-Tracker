@@ -1,4 +1,11 @@
-# Phase 08A — Budgets, savings goals and analytics
+# Phase 08 — Financial planning and recurring payments
+
+- **08A:** Budgets, savings goals and analytics were verified locally and published on `develop` in `065e34666540e879f1489484aa9033711cb6398f`. See the original [08A validation](TEST_RESULTS.md).
+- **08B:** [Recurring payments and reminders](8b/SUMMARY.md), with [validation](8b/TEST_RESULTS.md), [Codex use](8b/CODEX_USAGE.md), [model decisions](8b/MODEL_DECISIONS.md), [Git history](8b/GIT_HISTORY.md) and [artifacts](8b/ARTIFACTS.md).
+
+Full Phase 08 acceptance is still open pending Android device end-to-end and notification verification.
+
+## Original Phase 08A closeout
 
 Phase 08A extends the [confirmed ledger and import reconciliation](../phase-07/SUMMARY.md) into financial planning. It addresses the Budget Conscious persona in the [requirements](../../docs/REQUIREMENTS.md): users should see what they personally spent, not what they paid on behalf of friends or how many bank alerts the payment generated.
 

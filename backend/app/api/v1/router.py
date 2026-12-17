@@ -11,6 +11,7 @@ from app.modules.auth.browser import router as browser_auth_router
 from app.modules.budgets import router as budgets_router
 from app.modules.categories import router as categories_router
 from app.modules.savings_goals.router import router as savings_goals_router
+from app.modules.recurring.router import router as recurring_router
 from app.modules.settlements.router import router as settlements_router
 from app.modules.split_expenses.router import friends_router
 from app.modules.split_expenses.router import router as split_expenses_router
@@ -31,6 +32,7 @@ api_v1_router.include_router(split_expenses_router, prefix="/splits", tags=["spl
 api_v1_router.include_router(settlements_router, prefix="/settlements", tags=["settlements"])
 api_v1_router.include_router(budgets_router, prefix="/budgets", tags=["budgets"])
 api_v1_router.include_router(savings_goals_router, prefix="/savings-goals", tags=["savings-goals"])
+api_v1_router.include_router(recurring_router)
 api_v1_router.include_router(analytics_router, prefix="/analytics", tags=["analytics"])
 api_v1_router.include_router(ingestion_router)
 api_v1_router.include_router(review_router)

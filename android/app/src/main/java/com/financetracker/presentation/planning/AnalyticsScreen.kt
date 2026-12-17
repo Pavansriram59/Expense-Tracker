@@ -24,7 +24,7 @@ import java.time.LocalDate
 @Composable
 internal fun PlanningDashboardRoute(
     viewModel: PlanningViewModel, onPending: () -> Unit, onSplits: () -> Unit,
-    onAccounts: () -> Unit, onAnalytics: () -> Unit,
+    onAccounts: () -> Unit, onAnalytics: () -> Unit, onRecurring: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var month by rememberSaveable { mutableStateOf(currentMonth()) }
@@ -39,6 +39,7 @@ internal fun PlanningDashboardRoute(
             if (validBudgetMonth(filter)) FinanceButton(stringResource(R.string.planning_apply_month)) { month = filter }
             if (dashboard != null) SummaryCard(dashboard.currency, dashboard.income, dashboard.expenses, dashboard.savings)
             FinanceButton(stringResource(R.string.planning_analytics), onAnalytics)
+            FinanceButton(stringResource(R.string.recurring_title), onRecurring)
         }
     }
 }

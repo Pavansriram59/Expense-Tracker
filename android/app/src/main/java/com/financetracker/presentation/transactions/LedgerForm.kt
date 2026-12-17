@@ -102,7 +102,7 @@ private fun CandidateMatchDialog(
         title = { Text("Possible duplicates") },
         text = {
             Column {
-                if (matches.isEmpty()) Text("No matching SMS or Gmail observations were found.")
+                if (matches.isEmpty()) Text("No duplicates or ambiguous recurring payments were found.")
                 else {
                     Text("Link only if both observations describe the same payment.")
                     LedgerSelect("Observation", selected, true, matches.map {
@@ -124,7 +124,12 @@ private fun CandidateMatchDialog(
         },
         confirmButton = {
             TextButton(enabled = selected != null, onClick = {
-                selected?.let { model.closeMatches(); model.link(candidate, it) }
+                selected?.let {
+                    model.closeMatches()
+                    if (it.transactionId == null && it.occurrenceId != null) {
+                        model.save(draft, confirm = true, occurrence = it.occurrenceId)
+                    } else model.link(candidate, it)
+                }
             }) { Text("Link without posting") }
         },
         dismissButton = { TextButton(onClick = model::closeMatches) { Text("Close") } },

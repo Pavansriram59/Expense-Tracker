@@ -11,10 +11,13 @@ from app.core.exceptions import (
     NotFoundException,
     ValidationException,
 )
+from app.modules.finance_periods import midnight
 from app.modules.accounts.models import Account
 from app.modules.ingestion.contracts import NormalizedTransaction, SourceMetadata
 from app.modules.ingestion.repository import PendingCandidate
 from app.modules.ingestion.service import android_sms, gmail, manual
+from app.modules.recurring import matching as recurring
+from app.modules.recurring.models import Occurrence
 from app.modules.transactions.postings import lock_owner
 from app.modules.transactions.queries import (
     candidate_views,
@@ -63,9 +66,54 @@ async def stage(
 
 async def matches(db: AsyncSession, owner: UUID, candidate_id: UUID) -> list[CandidateMatch]:
     """Read only the current authenticated owner's review suggestions."""
-    await lock_owner(db, owner, read=True)
+    await lock_owner(db, owner)
     row = await owned_candidate(db, owner, candidate_id)
-    return [item.view() for item in (await opportunities(db, row))[:25]]
+    imports = [item.view() for item in await opportunities(db, row)]
+    expected = await recurring_options(db, row)
+    strong = [item for item in expected if item.strong]
+    if not imports and len(strong) == 1 and not any(item.posting for item in expected):
+        return []  # Ordinary confirmation can associate this unique strong match.
+    seen = {item.transaction_id for item in imports if item.transaction_id}
+    for item in expected:
+        if item.posting and item.posting.id in seen:
+            continue
+        occurrence = item.occurrence
+        imports.append(CandidateMatch(
+            candidate_id=occurrence.id, occurrence_id=occurrence.id,
+            transaction_id=item.posting.id if item.posting else None, source="MANUAL",
+            merchant=occurrence.snapshot["name"], timestamp=midnight(occurrence.due_date),
+            reasons=["RECURRING_PAYMENT"],
+        ))
+    return imports[:25]
+
+
+async def recurring_options(db: AsyncSession, row: PendingCandidate) -> list[recurring.Match]:
+    """Find expected and already-paid recurrence candidates for active imports."""
+    if row.status != "PENDING" or row.source not in {"android_sms", "gmail"}:
+        return []
+    facts = NormalizedTransaction.model_validate(row.facts)
+    return await recurring.import_matches(db, row.owner_id, facts)
+
+
+async def select_occurrence(
+    db: AsyncSession, row: PendingCandidate, draft: Draft, request: Decision,
+) -> Occurrence | None:
+    """Require a selected target when immutable facts do not establish a unique match."""
+    if request.allow_separate:
+        return None
+    options = await recurring_options(db, row)
+    if request.occurrence_id is not None:
+        selected = next((option for option in options if option.occurrence.id == request.occurrence_id), None)
+        if selected is None or selected.posting or not recurring.same_payment(selected.occurrence, draft):
+            raise ConflictException("The selected recurring payment no longer matches.", code="MATCH_CHANGED")
+        return selected.occurrence
+    strong = [option for option in options if option.strong and recurring.same_payment(option.occurrence, draft)
+              and option.occurrence.due_date == draft.transaction_date.date()]
+    if len(strong) == 1 and not any(option.posting for option in options):
+        return strong[0].occurrence
+    if options:
+        raise ConflictException("Review the possible recurring payments before confirming.", code="POTENTIAL_DUPLICATE")
+    return None
 
 
 def pending(row: PendingCandidate, version: int) -> None:
@@ -109,11 +157,12 @@ async def edit_candidate(
 
 
 async def confirm(
-    db: AsyncSession, row: PendingCandidate, chosen: Draft | None
+    db: AsyncSession, row: PendingCandidate, request: Decision
 ) -> None:
     """Post the reviewed position while retaining the originally observed amount."""
     facts = NormalizedTransaction.model_validate(row.facts)
     require_payment(facts)
+    chosen = request.draft
     if chosen is None:
         if row.reviewed_draft is None:
             raise ValidationException(
@@ -121,7 +170,10 @@ async def confirm(
             )
         chosen = Draft.model_validate(row.reviewed_draft)
     await validate_review_draft(db, row.owner_id, chosen)
+    occurrence = await select_occurrence(db, row, chosen, request)
     posting = await new_transaction(db, row.owner_id, chosen, facts.amount)
+    if occurrence is not None:
+        recurring.link(occurrence, posting)
     row.reviewed_draft = chosen.model_dump(mode="json")
     row.transaction_id = posting.id
     row.status = "CONFIRMED"
@@ -190,6 +242,8 @@ async def decide(
         exclude.add("other_candidate_id")
     if not request.allow_separate:
         exclude.add("allow_separate")
+    if request.occurrence_id is None:
+        exclude.add("occurrence_id")
     digest = fingerprint(request, exclude=exclude)
     if row.decision_hash == digest:
         return (await candidate_views(db, owner, [row]))[0]
@@ -202,7 +256,7 @@ async def decide(
             raise ConflictException(
                 "Review possible duplicates or confirm this as a separate payment.", "POTENTIAL_DUPLICATE",
             )
-        await confirm(db, row, request.draft)
+        await confirm(db, row, request)
     elif request.transaction_id is not None:
         await attach(db, row, request.transaction_id)
     elif request.other_candidate_id is not None:

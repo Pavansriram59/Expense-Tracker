@@ -14,6 +14,7 @@ from app.core.exceptions import ConflictException
 from app.modules.ingestion.contracts import Facts, SourceMetadata
 from app.modules.ingestion.repository import CandidateRepository
 from app.modules.ingestion.service import ingest, manual
+from app.modules.recurring import matching as recurring
 from app.modules.split_expenses.queries import guard_ledger_change
 from app.modules.transactions.models import LedgerAudit, Transaction
 from app.modules.transactions.postings import apply_effects, lock_owner
@@ -97,7 +98,7 @@ class TransactionService:
     """Coordinate idempotent ledger changes, provenance, and account positions."""
 
     async def create(
-        self, db: AsyncSession, owner: UUID, draft: Draft, key: str
+        self, db: AsyncSession, owner: UUID, draft: Draft, key: str, *, allow_separate: bool = False,
     ) -> TransactionView:
         """Post once for a client request and preserve the original manual observation."""
         await lock_owner(db, owner)
@@ -114,6 +115,13 @@ class TransactionService:
                     "Posting key already used.", code="IDEMPOTENCY_CONFLICT"
                 )
             return await transaction_view(db, existing)
+        matches = [] if allow_separate else await recurring.draft_matches(db, owner, draft)
+        exact = [match for match in matches if match.strong]
+        if len(exact) > 1 or any(match.posting is not None for match in matches):
+            raise ConflictException(
+                "Review the matching recurring occurrence before recording a separate payment.",
+                code="POTENTIAL_DUPLICATE",
+            )
         row = await new_transaction(
             db, owner, draft, Decimal(draft.amount), key, digest
         )
@@ -135,6 +143,8 @@ class TransactionService:
         observation = await owned_candidate(db, owner, source)
         observation.transaction_id = row.id
         observation.status = "CONFIRMED"
+        if exact:
+            recurring.link(exact[0].occurrence, row)
         await append_revision(db, row, "CREATE", source)
         return await transaction_view(db, row)
 

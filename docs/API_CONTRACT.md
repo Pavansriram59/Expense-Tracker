@@ -749,3 +749,31 @@ Split views return `id, transaction_id, description, currency, gross_amount, ref
 Settlement and refund creation require `Idempotency-Key` (1–128 characters); same key and request replays the same event, differently scoped payloads return 409. Reversals have natural idempotency by original event ID. Receipts require an active owned same-currency account. Linked expense amount/account/date cannot be changed directly. Voiding a linked expense cancels remaining receivables only if there are no net receipts or merchant refunds; voided splits are historical. Wrong kinds, invalid allocations and currency mismatches return 422; stale versions, competing writes, and financial conflicts return 409.
 
 The dashboard reports personal expense in monthly totals, trend and categories, plus `receivables` in its base currency. Cash receipts/refunds and their compensations affect cash positions but not income.
+
+## 14. Phase 08B recurring payments and bill reminders
+
+All routes are authenticated and scoped to the current owner; unknown/foreign IDs return 404.
+
+| Method and route (under /api/v1) | Contract |
+| --- | --- |
+| GET /recurring | List schedules, including paused/cancelled history. |
+| POST /recurring | Create an active schedule (201). |
+| GET /recurring/{id} | Read one schedule. |
+| PUT /recurring/{id} | Replace schedule settings using the returned version. Existing due or confirmed occurrences retain their original terms. |
+| POST /recurring/{id}/state | Accept {version, status} where status is ACTIVE, PAUSED, or CANCELLED. Cancellation is terminal. Paused schedules catch up when resumed. |
+| DELETE /recurring/{id}?version=N | Cancel without deleting history. Returns the schedule. |
+| POST /recurring/sync | Process up to 120 calendar occurrences per active schedule through today plus 30 UTC days; return {schedules, upcoming, preferences, more_due}. Repeats continue any backlog without reposting. |
+| GET /recurring/upcoming | Read the processed outstanding window (including overdue items), without posting or generating anything. |
+| GET /recurring/{id}/history?offset=0 | Read up to 100 processed occurrences from newest to oldest; increment offset to continue. |
+| GET /recurring/occurrences/{id}/matches | List up to 25 compatible confirmed ledger entries the owner can explicitly attach. |
+| GET /recurring/occurrences/{id}/attempts?offset=0 | List up to 100 explicit confirmation attempts newest first, with sequence, UTC timestamp, outcome, error code and any resulting transaction ID. |
+| POST /recurring/occurrences/{id}/confirm | Accept either {payment_date} to record a real payment on that UTC date or {transaction_id} to link an existing one. Late payments use their actual dates. Uses Idempotency-Key scoped to the occurrence. A known business failure returns the still-unpaid occurrence with attempt count, failure code and user-facing failure detail. Retry after resolving it. |
+| POST /recurring/occurrences/{id}/dismiss | Dismiss this bill reminder without changing payment status. |
+| GET /recurring/preferences | Read {enabled, lead_days}; defaults to true and 3 days. |
+| PUT /recurring/preferences | Replace reminder preferences; lead_days is 0-30. |
+
+Schedule input: name, account_id, transaction_type (INCOME or EXPENSE), amount (positive exact decimal string), frequency (DAILY, WEEKLY, MONTHLY or YEARLY), start_date, optional end_date (inclusive), optional category (existing ledger label), and nullable reminder_days (0-30, null inherits defaults). Currency comes from the owned account. Views add id, currency, status, version, and next_due_date. Dates use YYYY-MM-DD UTC; monthly and yearly rules clip to the last day of short months and return to their original anchor when possible.
+
+Occurrence views include id, schedule_id, name, transaction_type, amount, currency, due_date, status (UPCOMING, DUE, OVERDUE, PAID, CANCELLED), transaction_id, reminder_at, reminder_visible, dismissed, attempts, last_error and last_error_detail. Only confirmed canonical transactions affect analytics; a void reopens its occurrence unless cancelled. Only payable expense reminders are shown. Reminders are in-app; Android can additionally display a local notification during a successful foreground sync with user permission. No server push or background Android delivery is provided.
+
+Normalized imports reuse candidate review. Exact amount, currency, direction, known account suffix, normalized merchant and matching due date are needed for unique automatic association of a confirmed import. Nearby compatible occurrences and existing postings are shown as review choices. Candidate confirmation accepts optional occurrence_id for explicit reconciliation; ambiguous suggestions can be linked or expressly confirmed separately. Manually posted payments use the same occurrence link when uniquely confirmed on the due date; a possible duplicate already linked to that occurrence returns 409 unless allow_separate=true is explicitly specified on POST /transactions. A schedule never executes a bank payment.

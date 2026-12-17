@@ -11,7 +11,7 @@ Add one row per completed phase. Link its summary and retain earlier entries.
 | 05 | Angular Application Setup and UI Development | Phases 5A and 5B published; Phase 5C verified locally | [Phase 5A](phase-05/SUMMARY.md) · [Phase 5B](phase-05/5b/SUMMARY.md) · [Phase 5C](phase-05/5c/SUMMARY.md) |
 | 06 | Split Expense Engine and Settlements | Implemented; Android and live browser validation open | [Summary](phase-06/SUMMARY.md) |
 | 07 | Gmail/SMS Ingestion, Reconciliation and Client Integration | 07A published; 07B implemented with synthetic inputs, browser runtime and physical-device verification limited | [Final summary](phase-07/SUMMARY.md) · [07A baseline](phase-07/7a/SUMMARY.md) · [07B validation](phase-07/TEST_RESULTS.md) |
-| 08 | 08A: Budgets, savings goals and analytics | Implemented; local validation and remaining limitations documented | [Summary](phase-08/SUMMARY.md) · [Validation](phase-08/TEST_RESULTS.md) |
+| 08 | Budgets, savings goals, analytics, recurring payments and reminders | Implemented; backend, web and Android build verified; Android device acceptance open | [Phase 08 overview](phase-08/SUMMARY.md) · [08B validation](phase-08/8b/TEST_RESULTS.md) |
 
 ## Evidence map
 

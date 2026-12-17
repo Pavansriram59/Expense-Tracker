@@ -101,6 +101,9 @@ The **Personal Finance Tracker** is a privacy-first, offline-first personal fina
 - **FR-6.3 Progress Metrics:** Visual completion percentages, required monthly savings rate to hit target date, and projection warnings if off-track.
 
 ### FR-7: Recurring Bills & Subscriptions
+- **Phase 08B:** UTC daily, weekly, monthly, and yearly schedules create expected payments only.
+  Actual payment requires explicit ledger confirmation. Bill reminders are in-app with optional Android notifications
+  during a successful foreground sync, not guaranteed background delivery.
 - **FR-7.1 Cadence Support:** Daily, Weekly, Monthly, Quarterly, Bi-annual, and Annual recurrences.
 - **FR-7.2 Due-Date Reminders:** Native Android alarms / WorkManager notifications 3 days, 1 day, and on the morning of bill due dates.
 - **FR-7.3 Execution Modes:** Manual confirmation prompt vs auto-posting on due date.

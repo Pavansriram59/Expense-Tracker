@@ -98,7 +98,7 @@ internal class RoomLedgerRepository @Inject constructor(
     override suspend fun decide(session: AccountSession, id: String, decision: CandidateDecision): String? {
         require(decision.draft == null || decision.draft.validate() == null)
         val payload = WireDecision(decision.version, decision.action.name, decision.draft?.toWire(),
-            decision.transactionId, decision.otherCandidateId, decision.allowSeparate)
+            decision.transactionId, decision.otherCandidateId, decision.allowSeparate, decision.occurrenceId)
         return authenticated { api.decide(session.bearer, id, payload) }.transactionId
     }
 

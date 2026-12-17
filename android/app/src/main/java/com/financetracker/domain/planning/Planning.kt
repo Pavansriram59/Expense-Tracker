@@ -11,6 +11,13 @@ internal sealed interface PlanningQuery {
     data class Dashboard(val month: String) : PlanningQuery { override val key = "planning:dashboard:$month" }
     data class Budgets(val month: String) : PlanningQuery { override val key = "planning:budgets:$month" }
     data object Goals : PlanningQuery { override val key = "planning:goals" }
+    data object Recurring : PlanningQuery { override val key = "planning:recurring" }
+    data class RecurringHistory(val id: String, val offset: Int) : PlanningQuery {
+        override val key = "planning:recurring-history:$id:$offset"
+    }
+    data class RecurringMatches(val id: String) : PlanningQuery {
+        override val key = "planning:recurring-matches:$id"
+    }
     data class History(val goalId: String) : PlanningQuery { override val key = "planning:history:$goalId" }
     data class Report(val start: String?, val end: String?) : PlanningQuery {
         override val key = "planning:report:${start.orEmpty()}:${end.orEmpty()}"
@@ -23,6 +30,9 @@ internal sealed interface PlanningSnapshot {
     @Serializable data class Budgets(val items: List<Budget>, val categories: List<String>) : PlanningSnapshot
     @Serializable data class Goals(val items: List<Goal>) : PlanningSnapshot
     @Serializable data class History(val items: List<Contribution>) : PlanningSnapshot
+    @Serializable data class Recurring(val workspace: RecurringWorkspace, val accounts: List<RecurringOption>) : PlanningSnapshot
+    @Serializable data class RecurringHistory(val items: List<RecurringPayment>) : PlanningSnapshot
+    @Serializable data class RecurringMatches(val items: List<RecurringOption>) : PlanningSnapshot
 
     @Serializable
     data class Dashboard(
@@ -90,6 +100,11 @@ internal sealed interface PlanningChange {
     data class SaveGoal(val id: String?, val input: GoalInput) : PlanningChange
     data class DeleteGoal(val id: String) : PlanningChange
     data class Contribute(val id: String, val amount: String, val key: String) : PlanningChange
+    data class SaveRule(val id: String?, val input: RecurringRuleInput) : PlanningChange
+    data class RuleStatus(val id: String, val status: String, val version: Int) : PlanningChange
+    data class ConfirmPayment(val id: String, val key: String, val date: String?, val posting: String?) : PlanningChange
+    data class DismissReminder(val id: String) : PlanningChange
+    data class SaveReminders(val preferences: ReminderPreferences) : PlanningChange
 }
 
 internal class PlanningFailure(message: String) : Exception(message)

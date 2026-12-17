@@ -6,7 +6,10 @@
       @for (item of months(); track item) { <mat-option [value]="item">{{ monthLabel(item) }}</mat-option> }
     </mat-select>
   </mat-form-field> } @else {
-    <a mat-button routerLink="/analytics">Explore analytics</a>
+    <div class="flex flex-wrap gap-2">
+      <a mat-button routerLink="/analytics">Explore analytics</a>
+      <a mat-button routerLink="/recurring">Recurring payments</a>
+    </div>
     <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
       <mat-label>Statement month (UTC)</mat-label><input matInput type="month" min="1900-01" max="9998-12" #statement [value]="month()" (change)="selectMonth(statement.value)">
     </mat-form-field>

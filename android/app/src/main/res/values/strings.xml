@@ -93,4 +93,8 @@
     <string name="planning_budget_comparison">Spending in range vs. monthly limit</string>
     <string name="planning_budget_comparison_line">%1$s · %2$s: %3$s %4$s / %5$s</string>
     <string name="planning_goal_comparison">%1$s: %2$s %3$s / %4$s</string>
+    <string name="recurring_title">Recurring payments</string>
+    <string name="bill_channel">Bill reminders</string>
+    <string name="bill_notification_title">Bill reminder</string>
+    <string name="bill_notification_text">Open the app to review your expected payments.</string>
 </resources>

@@ -17,16 +17,20 @@ import com.financetracker.presentation.planning.GoalsRoute
 import com.financetracker.presentation.planning.HistoryRoute
 import com.financetracker.presentation.planning.PlanningDashboardRoute
 import com.financetracker.presentation.planning.PlanningViewModel
+import com.financetracker.presentation.planning.RecurringRoute
+import com.financetracker.data.planning.BillNotifications
 import com.financetracker.presentation.splits.SplitsRoute
 import com.financetracker.presentation.splits.SplitsViewModel
 import com.financetracker.presentation.theme.FinanceTheme
 import com.financetracker.presentation.transactions.LedgerRoute
 import com.financetracker.presentation.transactions.LedgerViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /** Launches the Compose app shell and collects its state with the activity lifecycle. */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject internal lateinit var billNotifications: BillNotifications
     private val viewModel: MainViewModel by viewModels()
     private val accountsViewModel: AccountsViewModel by viewModels()
     private val ledgerViewModel: LedgerViewModel by viewModels()
@@ -40,6 +44,7 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val session by accountsViewModel.activeSession.collectAsStateWithLifecycle()
             LaunchedEffect(session) {
+                if (session == null) billNotifications.clearVisible()
                 ledgerViewModel.bind(session, accountsViewModel::expireSession)
                 splitsViewModel.bind(session, accountsViewModel::expireSession)
                 planningViewModel.bind(session, accountsViewModel::expireSession)
@@ -51,8 +56,8 @@ class MainActivity : ComponentActivity() {
                             LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit)
                         },
                         accountsContent = { AccountsRoute(accountsViewModel) },
-                        dashboardContent = { pending, splits, accounts, analytics ->
-                            PlanningDashboardRoute(planningViewModel, pending, splits, accounts, analytics)
+                        dashboardContent = { pending, splits, accounts, analytics, recurring ->
+                            PlanningDashboardRoute(planningViewModel, pending, splits, accounts, analytics, recurring)
                         },
                         budgetsContent = { accounts, goals -> BudgetsRoute(planningViewModel, accounts, goals) },
                         goalsContent = { accounts, back, history ->
@@ -62,6 +67,7 @@ class MainActivity : ComponentActivity() {
                             HistoryRoute(planningViewModel, id, currency, accounts, back)
                         },
                         analyticsContent = { accounts, back -> AnalyticsRoute(planningViewModel, accounts, back) },
+                        recurringContent = { accounts, back -> RecurringRoute(planningViewModel, accounts, back) },
                         splitsContent = { transactionId, onAccounts, onBack ->
                             SplitsRoute(splitsViewModel, onAccounts, transactionId) {
                                 accountsViewModel.refresh()
