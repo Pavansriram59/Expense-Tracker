@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     String,
@@ -77,3 +78,25 @@ class LedgerAudit(Base):
     operation: Mapped[str] = mapped_column(String(16))
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     snapshot: Mapped[dict] = mapped_column(JSON)
+
+
+class EditReceipt(Base):
+    """Owner-scoped acknowledgement referencing the exact applied audit revision."""
+
+    __tablename__ = "transaction_edit_receipts"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["transaction_id", "version"],
+            ["transaction_revisions.transaction_id", "transaction_revisions.version"],
+            ondelete="CASCADE",
+        ),
+        Index("ix_transaction_edit_receipts_revision", "transaction_id", "version"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        GUID, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    mutation_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    transaction_id: Mapped[UUID] = mapped_column(GUID)
+    version: Mapped[int]

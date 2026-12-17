@@ -62,6 +62,7 @@ internal fun FinanceNavigation(
     historyContent: @Composable (String, String, () -> Unit, () -> Unit) -> Unit = { _, _, _, _ -> },
     analyticsContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
     recurringContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
+    syncContent: @Composable (() -> Unit, () -> Unit) -> Unit,
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -129,7 +130,7 @@ internal fun FinanceNavigation(
                     action = R.string.synchronization, onAction = { nav.navigate(Synchronization) }, onBack = back)
             }
             composable<Synchronization> {
-                PlaceholderScreen(R.string.synchronization, R.string.sync_idle, R.string.sync_description, onBack = back)
+                syncContent({ nav.navigate(Transactions) { launchSingleTop = true } }, back)
             }
             composable<PendingTransactions> { ledgerContent(true, onPending, onAccounts, back, onSplit) }
         }

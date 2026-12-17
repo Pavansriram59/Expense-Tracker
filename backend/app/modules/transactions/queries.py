@@ -105,19 +105,23 @@ async def sources_for(
     return grouped
 
 
-async def transaction_view(db: AsyncSession, row: Transaction) -> TransactionView:
-    """Read current values with provenance and the immutable audit history."""
-    history = await db.scalars(
+async def transaction_view(
+    db: AsyncSession, row: Transaction, *, applied_version: int | None = None
+) -> TransactionView:
+    """Read the live posting or acknowledge a specific immutable revision."""
+    revisions = list(await db.scalars(
         select(LedgerAudit)
         .where(
             LedgerAudit.transaction_id == row.id,
+            LedgerAudit.version <= (row.version if applied_version is None else applied_version),
         )
         .order_by(LedgerAudit.version)
-    )
-    return TransactionView.model_validate(row).model_copy(
+    ))
+    posting = row if applied_version is None else revisions[-1].snapshot
+    return TransactionView.model_validate(posting).model_copy(
         update={
             "sources": (await sources_for(db, row.user_id, [row.id])).get(row.id, []),
-            "audit": [AuditView.model_validate(item) for item in history],
+            "audit": [AuditView.model_validate(item) for item in revisions],
         }
     )
 

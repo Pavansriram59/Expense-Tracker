@@ -24,6 +24,7 @@ import com.financetracker.presentation.splits.SplitsViewModel
 import com.financetracker.presentation.theme.FinanceTheme
 import com.financetracker.presentation.transactions.LedgerRoute
 import com.financetracker.presentation.transactions.LedgerViewModel
+import com.financetracker.presentation.transactions.TransactionSyncStatus
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -68,6 +69,10 @@ class MainActivity : ComponentActivity() {
                         },
                         analyticsContent = { accounts, back -> AnalyticsRoute(planningViewModel, accounts, back) },
                         recurringContent = { accounts, back -> RecurringRoute(planningViewModel, accounts, back) },
+                        syncContent = { transactions, back ->
+                            val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
+                            TransactionSyncStatus(ledgerState, transactions, back)
+                        },
                         splitsContent = { transactionId, onAccounts, onBack ->
                             SplitsRoute(splitsViewModel, onAccounts, transactionId) {
                                 accountsViewModel.refresh()

@@ -18,6 +18,8 @@ import com.financetracker.presentation.navigation.FinanceNavigation
 import com.financetracker.R
 import com.financetracker.presentation.screens.PlaceholderScreen
 import com.financetracker.presentation.theme.FinanceTheme
+import com.financetracker.presentation.transactions.LedgerState
+import com.financetracker.presentation.transactions.TransactionSyncStatus
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
@@ -53,8 +55,8 @@ class FinanceNavigationTest {
         click("Gmail connection")
         compose.onNodeWithText("Not connected").assertIsDisplayed()
         click("Synchronization status")
-        compose.onNodeWithText("No synchronization activity").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("No transactions waiting to sync.").assertIsDisplayed()
+        click("Back")
         compose.onNodeWithText("Not connected").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("View Gmail connection and import status.").assertIsDisplayed()
@@ -105,5 +107,8 @@ private fun TestNavigation() {
             }
         },
         accountsContent = { Text("Accounts test route") },
+        syncContent = { transactions, back ->
+            TransactionSyncStatus(LedgerState(signedIn = true), transactions, back)
+        },
     )
 }

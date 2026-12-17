@@ -162,6 +162,8 @@ Hierarchical spending and income categories.
 
 `transaction_revisions` stores append-only snapshots and operation timestamps keyed by transaction UUID and revision. Future splits can reference the same canonical UUID without editing the original amount. Phase 4B does not store splits.
 
+**Phase 09A (revision `0015_transaction_edit_receipts`):** `transaction_edit_receipts` stores the owner and mutation key (composite primary key), normalized edit fingerprint, and the canonical transaction ID and applied version (indexed composite foreign key to `transaction_revisions`). The receipt, audit, posting and balance effects commit under the existing owner lock in one transaction. A successful replay reads the immutable revision instead of returning the ledger's newer state. Existing transactions, revisions and creation keys are unchanged.
+
 The existing `transaction_candidates` table now also acts as provenance. Original normalized facts, delivery scope/identifier and optional batch remain intact. Added: nullable canonical transaction UUID, review status and version, reviewed draft, last decision fingerprint and timestamps. Legacy rows remain PENDING; their creation/modification timestamps are initialized at migration time because Phase 01 did not store those timestamps. One transaction can have multiple linked observations. No raw SMS or email bodies are stored. The older table description below is the planning blueprint, not the Phase 4B physical schema.
 Core financial journal storing income, expense, and transfer movements.
 
@@ -375,6 +377,8 @@ Tracks entity deletions so offline devices can synchronize deletions regardless 
 ## 4. Local Android Schema
 
 Phase 4B adds `cached_ledger_pages(owner TEXT, id TEXT, ciphertext BLOB)` with key `(owner, id)` in Room v3. Page keys distinguish pending-state pages from transaction-query pages; query parameters are hashed into keys rather than stored in plaintext. The payload uses the existing Android Keystore AES-GCM cipher and is read only under the active owner. This is a cache of complete server pages, not a second ledger or an offline write queue.
+
+**Phase 09A (Room v5):** The additive v4 → v5 migration preserves the existing cache and adds `transaction_mutations` (autoincrement sequence, owner, local posting ID, unique mutation ID, optional server ID, state, error code and encrypted request) and `transaction_acknowledgements` (owner/local ID primary key, unique owner/server ID, encrypted latest acknowledged snapshot). Only ordering and routing metadata is stored outside ciphertext. The owner and mutation/local ID are bound as associated data. Acknowledgement, binding dependent rows to the server transaction, and removing the completed head are one Room transaction; unknown and rejected outcomes retain the encrypted draft. These tables do not store split state or substitute for the canonical ledger.
 
 Phase 4A adds `cached_accounts(owner TEXT, id TEXT, ciphertext BLOB)` with primary key `(owner, id)` in [Room schema version 2](../android/app/schemas/com.financetracker.data.local.FinanceDatabase/2.json). The additive migration keeps the v1 schema anchor. The AES-GCM payload contains the account metadata and exact decimal strings; Android converts these to signed minor units when reading. An Android Keystore key encrypts the payload and authenticates it against the owner and account identifiers. No login or refresh token is stored in Room. Android 12+ extraction rules exclude database files from cloud backup and device transfer.
 

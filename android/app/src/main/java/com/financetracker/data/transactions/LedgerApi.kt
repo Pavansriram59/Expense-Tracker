@@ -1,6 +1,7 @@
 package com.financetracker.data.transactions
 
 import com.financetracker.domain.accounts.toMinorUnits
+import com.financetracker.domain.accounts.formatMinorUnits
 import com.financetracker.domain.transactions.Candidate
 import com.financetracker.domain.transactions.CandidateMatch
 import com.financetracker.domain.transactions.LedgerFilter
@@ -78,6 +79,12 @@ internal data class WirePosting(
         )
     }
 }
+
+internal fun Posting.toWire(owner: String) = WirePosting(
+    id, owner, accountId, destinationId, kind.name, formatMinorUnits(amountMinor),
+    formatMinorUnits(originalMinor), currency, date, category, description, notes, method,
+    version, if (voided) "VOIDED" else "CONFIRMED", sources.map(::WireSource),
+)
 
 @Serializable
 internal data class WireFacts(
@@ -170,7 +177,8 @@ internal interface LedgerApi {
 
     @PATCH("transactions/{id}")
     suspend fun edit(
-        @Header("Authorization") bearer: String, @Path("id") id: String, @Body edit: WireRevision,
+        @Header("Authorization") bearer: String, @Path("id") id: String,
+        @Header("Idempotency-Key") key: String, @Body edit: WireRevision,
     ): WirePosting
 
     @DELETE("transactions/{id}")

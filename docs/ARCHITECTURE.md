@@ -264,9 +264,21 @@ Feature routes lazily load standalone screens under the main layout. Components 
 
 Integer paise represent all demo money. Account balances use gross posted movements and repayments; budgets and monthly analytics use the personal expense after deducting friend shares. Pending imports are excluded until explicitly posted. Repayments reduce receivables and do not count as income. Profile and ledger edits are ephemeral; local storage contains only the theme preference.
 
-## 5. Offline-First & Bidirectional Synchronization Strategy
+## 5. Offline Transaction Synchronization
 
-To guarantee continuous usability without internet connectivity, the system uses a **Timestamped Delta Synchronization Engine** with client-side UUIDv7 generation.
+### 5.1 Phase 09A: Durable Android transaction writes
+
+Android saves manual income, expenses and transfers, and edits to cached postings, in the existing Room database before attempting any network request. An encrypted outbox holds the complete draft, observed version and client mutation key. The Transactions list shows the latest local draft separately from the confirmed ledger; local drafts do not change balances, budgets, split receivables or reporting. An acknowledged snapshot keeps the Transactions list usable until a fresh server page arrives. Existing filters and pagination remain server-backed; the app lists unsynchronized drafts separately regardless of those filters.
+
+WorkManager schedules a connected one-time job after saves, manual retries and sign-in. A connected periodic job recovers scheduling interrupted between writing Room and enqueuing the job. The app serializes worker runs. It submits eligible heads in insertion order and blocks descendants behind a rejected or conflicting head; independent chains can proceed. The create response binds the server-assigned ID and removes the acknowledged head atomically, allowing dependent edits to refer to the correct posting. A lost response, process exit, or cancellation leaves the original key and payload available for replay. Transport errors, timeout and server/rate-limit errors retry with WorkManager exponential backoff (starting at 30 seconds); Android controls actual execution time. Definitive input and business-rule rejections require manual retry or correction. No raw provider data enters this queue.
+
+The states are **Pending** (queued or waiting to retry), **Synchronizing**, **Synchronized** (server acknowledged), **Failed** (definitive rejection), and **Conflict** (stale, noneditable, missing or inconsistent target). For a stale version, the user opens the current server posting next to the last saved draft and applies an explicitly reviewed draft as a new mutation against that exact server version. Another intervening write causes another conflict. The app does not merge fields or silently overwrite server data. A corrected or reviewed full draft replaces the blocked chain; **Discard local changes** requires explicit confirmation and never undoes an acknowledged posting. Missing/voided targets and reused incompatible keys cannot be resolved by overwriting them. Split allocation, repayment, refund, balance validation and recurring-payment matching still use the authoritative existing backend paths; an edit changing locked split terms remains rejected.
+
+The existing native flow now persists only the short-lived access token and owner, encrypted with Android Keystore, so an interrupted active session can recover after process death. Work only reads the active owner's queue. When protected calls reject authentication, delivery pauses without losing any draft; successful sign-in as that owner resumes it. No credentials for Gmail or refresh tokens are persisted on Android. A fresh sign-in requires connectivity. Voids, candidate review and split/settlement writes remain online, and unaffected Android views may need a normal refresh for updated server totals. Clearing app storage or uninstalling removes device-only drafts.
+
+### 5.2 Planned bidirectional delta synchronization (not Phase 09A)
+
+The historical design below sketches a future **Timestamped Delta Synchronization Engine**. Its batch endpoints, tombstones, UUIDv7 and last-write-wins suggestions are not implemented by Phase 09A. Phase 09A uses revision checks, not last-write-wins.
 
 ```mermaid
 sequenceDiagram

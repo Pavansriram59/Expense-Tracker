@@ -298,7 +298,7 @@ Fetch all system-default and user-custom categories.
 
 ## 5. Transaction Endpoints
 
-### Phase 4B implemented contract
+### Implemented transaction contract (Phase 4B and Phase 09A)
 
 All routes below use bearer authentication, owner scoping, and the existing error envelope. Unknown or foreign resource IDs return 404. Earlier example payloads below are planning material and do not apply to these endpoints.
 
@@ -308,7 +308,7 @@ All routes below use bearer authentication, owner scoping, and the existing erro
 | `POST /accounts/transfer` | Same header and draft with `transaction_type: "TRANSFER"` and `to_account_id`. Returns 201. |
 | `GET /transactions` | Returns `{"items":[],"page":1,"limit":25,"has_more":false}`. Query: `page`, `limit` (max 100), `q` (description/notes), `account_id` (either transfer leg), `category` (case-insensitive exact label), `type`, inclusive UTC `date_from`/`date_to`, inclusive `min_amount`/`max_amount`, and optional `include_voided` (default false). Sort: transaction date then ID, descending. |
 | `GET /transactions/{id}` | Returns the owned transaction including sources and audit history, even after void. |
-| `PATCH /transactions/{id}` | Accepts `{"version":1,"draft":{...}}` to replace editable posting details and recalculate the net effect, including both legs of a transfer. A stale version returns 409. Kind and currency are immutable. |
+| `PATCH /transactions/{id}` | Accepts `{"version":1,"draft":{...}}` to replace editable posting details and recalculate the net effect, including both legs of a transfer. Optional `Idempotency-Key` uses the same header format as create; older clients may omit it. A fresh request with a stale version returns `409 VERSION_CONFLICT`. Kind and currency are immutable. |
 | `DELETE /transactions/{id}` | Voids once, reverses effects, and returns the retained transaction. A repeat is a no-op. |
 | `POST /transaction-candidates` | Accepts `source` (MANUAL, SMS, GMAIL), `namespace`, `message_id`, optional `import_batch_id`, decimal-string `confidence` (0–1), and the existing structured `facts` object. No raw message bodies, provider calls or account credentials. Replay with the same source scope and normalized facts returns the same candidate and retains the first batch; changed facts return 409. Legacy `/manual` delivery remains supported. |
 | `GET /transaction-candidates` | Returns the same page envelope, with optional `status` (default PENDING) and `page`/`limit`. Candidates include original normalized `facts`, editable `draft` (nullable), `version`, status, source, scope/message and batch IDs, and timestamps. |
@@ -318,6 +318,13 @@ All routes below use bearer authentication, owner scoping, and the existing erro
 A draft includes `transaction_type`, `account_id`, positive exact `amount` (decimal string, at most 12 integer and two fractional digits), `currency` (three ASCII letters), and an offset-aware `transaction_date`. Optional: `category` (a bounded label until category management ships), `description` (merchant or description), `notes`, `payment_method`, and for transfers `to_account_id`. Transfers cannot carry a category. Responses add `id`, `user_id`, `original_amount`, `status` (CONFIRMED or VOIDED), `created_at`, `updated_at`, `version`, and `sources`. Source records retain original facts and opaque delivery metadata. Imported original amounts are retained even when reviewed amounts differ. Audit revisions record creation, edit, void, and source attachment.
 
 Income credits the selected position; expense debits it. Transfers debit and credit distinct owned active accounts atomically, require the same currency, and cannot originate from a credit card. Posting or editing cannot newly overdraw or worsen a negative asset position; credit-card expenses can increase debt, and a card payment can create a credit. Voids always reverse the original effect, including on archived accounts, and may reveal a negative asset balance if the original proceeds were already spent. Bounds of the exact account balance representation apply to all operations. Transfers, pending/rejected candidates, and voided entries are not income or expense analytics. Identical posting keys are scoped by owner and return the existing posting; a changed payload produces 409. Nothing automatically merges candidates based on amount or time.
+
+#### Android offline delivery (Phase 09A)
+
+- Generate a distinct UUID mutation key for each create (including transfer) and edit. Persist it with the immutable request before submitting. An exact create replay returns the same server-assigned transaction ID and its **current** state. Its original applied revision was always 1, even if the server now returns a later version.
+- An exact keyed edit replay returns the posting snapshot at the **applied revision**, even if the current ledger is newer or voided; later audit revisions are not included. Check replay before checking the current version. An edit key binds to the owner, target ID, expected revision and normalized draft. Reusing it with changed input returns `409 IDEMPOTENCY_CONFLICT`. Create and edit key namespaces are independent.
+- A fresh edit never rebases itself. On `VERSION_CONFLICT`, read `GET /transactions/{id}` to compare with the retained local draft; submitting a resolution requires a new key and the reviewed server version. Void, locked split payment changes, and missing transactions can prevent applying the local changes. Existing balance, split, recurring-payment, and validation rules still apply.
+- Keys only acknowledge successful writes. A rejected request makes no ledger changes. Use the existing error envelope: pause on expired authentication, retry ambiguous transport failures with the **same** key, and surface permanent validation or business failures for user action. There is no new delta endpoint in this phase.
 
 ### `GET /transactions` 🔒
 Query transactions with rich filtering and pagination.

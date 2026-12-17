@@ -16,7 +16,7 @@ from app.modules.ingestion.repository import CandidateRepository
 from app.modules.ingestion.service import ingest, manual
 from app.modules.recurring import matching as recurring
 from app.modules.split_expenses.queries import guard_ledger_change
-from app.modules.transactions.models import LedgerAudit, Transaction
+from app.modules.transactions.models import EditReceipt, LedgerAudit, Transaction
 from app.modules.transactions.postings import apply_effects, lock_owner
 from app.modules.transactions.queries import (
     owned_candidate,
@@ -69,6 +69,16 @@ async def append_revision(
 def draft_values(draft: Draft) -> dict:
     """Map validated draft fields to typed ORM values."""
     return draft.model_dump() | {"amount": Decimal(draft.amount)}
+
+
+async def edit_receipt(
+    db: AsyncSession, owner: UUID, target: UUID, key: str, digest: str
+) -> EditReceipt | None:
+    """Look up a successful edit under the owner lock and reject changed requests."""
+    receipt = await db.get(EditReceipt, (owner, key))
+    if receipt is not None and (receipt.transaction_id, receipt.request_hash) != (target, digest):
+        raise ConflictException("Edit key already used.", code="IDEMPOTENCY_CONFLICT")
+    return receipt
 
 
 async def new_transaction(
@@ -154,10 +164,27 @@ class TransactionService:
         owner: UUID,
         transaction_id: UUID,
         request: RevisionDraft,
+        *,
+        key: str | None = None,
     ) -> TransactionView:
         """Replace an active posting with its net delta; keep the observed amount."""
         await lock_owner(db, owner)
+        digest = fingerprint(request)
+        receipt = await edit_receipt(db, owner, transaction_id, key, digest) if key else None
         row = await owned_transaction(db, owner, transaction_id)
+        if receipt is not None:
+            return await transaction_view(db, row, applied_version=receipt.version)
+        await self._apply_edit(db, owner, row, request)
+        if key is not None:
+            db.add(EditReceipt(
+                user_id=owner, mutation_key=key, request_hash=digest,
+                transaction_id=row.id, version=row.version,
+            ))
+        return await transaction_view(db, row)
+
+    async def _apply_edit(
+        self, db: AsyncSession, owner: UUID, row: Transaction, request: RevisionDraft
+    ) -> None:
         require_version(request.version, row.version)
         draft = request.draft
         if row.voided_at is not None:
@@ -182,7 +209,6 @@ class TransactionService:
             setattr(row, field, value)
         row.version += 1
         await append_revision(db, row, "EDIT")
-        return await transaction_view(db, row)
 
     async def void(
         self, db: AsyncSession, owner: UUID, transaction_id: UUID

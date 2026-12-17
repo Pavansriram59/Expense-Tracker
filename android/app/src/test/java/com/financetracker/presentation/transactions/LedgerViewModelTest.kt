@@ -14,9 +14,11 @@ import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.domain.transactions.LedgerPage
 import com.financetracker.domain.transactions.LedgerRepository
+import com.financetracker.domain.transactions.LocalTransactionChange
 import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.PostingDraft
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -34,6 +36,38 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LedgerViewModelTest {
+    @Test
+    fun localSaveDoesNotWaitForAnInterruptedLedgerRefresh() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = RecordingLedger().apply {
+            refreshBarrier = CompletableDeferred()
+            failFirstSave = false
+        }
+        val model = LedgerViewModel(repository, ReadAccounts, NoSms)
+        try {
+            model.bind(AccountSession("owner", "synthetic"))
+            advanceUntilIdle()
+            assertTrue(model.state.value.refreshing)
+            model.create(LedgerKind.INCOME)
+            model.save(PostingDraft(LedgerKind.INCOME, "bank", amount = "2.50"))
+            advanceUntilIdle()
+            assertEquals(1, repository.keys.size)
+            assertTrue(model.state.value.panel is LedgerPanel.List)
+            assertTrue(model.state.value.refreshing)
+            assertTrue(model.state.value.notice.orEmpty().contains("Saved on this device"))
+            val cached = model.state.value.postings.single()
+            model.details(cached)
+            model.edit(cached)
+            model.save(PostingDraft(LedgerKind.INCOME, "bank", amount = "3.50"))
+            advanceUntilIdle()
+            assertEquals(listOf("edit:tx:1"), repository.operations)
+            assertEquals(0, repository.detailRequests)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test
     fun retainsPostingKeyOnRetryThenEditsAndVoidsTheSelectedRecord() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -104,6 +138,9 @@ class LedgerViewModelTest {
         val keys = mutableListOf<String>()
         val operations = mutableListOf<String>()
         val decisions = mutableListOf<CandidateDecision>()
+        var refreshBarrier: CompletableDeferred<Unit>? = null
+        var failFirstSave = true
+        var detailRequests = 0
         private val posting = Posting("tx", "bank", null, LedgerKind.INCOME, 1234, 1234,
             "INR", "2026-12-12T12:00:00Z", null, null, null, null, 1, false, listOf("MANUAL"))
         private val postings = MutableStateFlow(LedgerPage(listOf(posting), false))
@@ -116,17 +153,30 @@ class LedgerViewModelTest {
         override fun observeCandidates(owner: String, status: String, page: Int) =
             flowOf(LedgerPage(listOf(candidate), false))
 
-        override suspend fun refreshPostings(session: AccountSession, filter: LedgerFilter, page: Int) = Unit
+        override suspend fun refreshPostings(session: AccountSession, filter: LedgerFilter, page: Int) {
+            refreshBarrier?.await()
+        }
         override suspend fun refreshCandidates(session: AccountSession, status: String, page: Int) = Unit
-        override suspend fun detail(session: AccountSession, id: String) = posting
+        override suspend fun detail(session: AccountSession, id: String): Posting {
+            detailRequests++
+            return posting
+        }
         override suspend fun create(session: AccountSession, draft: PostingDraft, key: String) {
             keys += key
-            if (keys.size == 1) throw IOException("Synthetic timeout")
+            if (failFirstSave && keys.size == 1) throw IOException("Synthetic local write failure")
         }
 
-        override suspend fun edit(session: AccountSession, id: String, version: Int, draft: PostingDraft) {
-            operations += "edit:$id:$version"
+        override fun observeLocalChanges(owner: String) = flowOf(emptyList<LocalTransactionChange>())
+
+        override suspend fun edit(session: AccountSession, posting: Posting, draft: PostingDraft) {
+            operations += "edit:${posting.id}:${posting.version}"
         }
+
+        override suspend fun retry(session: AccountSession, change: LocalTransactionChange) = Unit
+        override suspend fun discard(session: AccountSession, change: LocalTransactionChange) = Unit
+        override suspend fun replace(
+            session: AccountSession, change: LocalTransactionChange, draft: PostingDraft, version: Int?,
+        ) = Unit
 
         override suspend fun void(session: AccountSession, id: String) {
             operations += "void:$id"

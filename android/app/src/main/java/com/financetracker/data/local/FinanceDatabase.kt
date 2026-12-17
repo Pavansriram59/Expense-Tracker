@@ -10,12 +10,16 @@ import androidx.room.RoomDatabase
 internal data class SchemaAnchor(@PrimaryKey val id: Int)
 
 @Database(
-    entities = [SchemaAnchor::class, CachedAccount::class, CachedLedgerPage::class, CachedSmsCandidate::class],
-    version = 4,
+    entities = [
+        SchemaAnchor::class, CachedAccount::class, CachedLedgerPage::class, CachedSmsCandidate::class,
+        TransactionMutation::class, TransactionAcknowledgement::class,
+    ],
+    version = 5,
     exportSchema = true,
 )
 internal abstract class FinanceDatabase : RoomDatabase() {
     abstract fun cachedAccounts(): CachedAccountDao
     abstract fun cachedLedger(): CachedLedgerDao
     abstract fun cachedSmsCandidates(): CachedSmsCandidateDao
+    abstract fun transactionOutbox(): TransactionOutboxDao
 }

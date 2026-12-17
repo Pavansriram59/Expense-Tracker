@@ -5,6 +5,7 @@ import com.financetracker.domain.accounts.Account
 import com.financetracker.domain.accounts.AccountDraft
 import com.financetracker.domain.accounts.AccountRepository
 import com.financetracker.domain.accounts.AccountSession
+import com.financetracker.domain.accounts.AccountSessions
 import com.financetracker.domain.accounts.AccountType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,7 +27,7 @@ class AccountsViewModelTest {
     fun createsEditsArchivesAndClearsTheOwnerOnSignOut() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repository = RecordingRepository()
-        val model = AccountsViewModel(repository)
+        val model = AccountsViewModel(repository, TestSessions())
         try {
             model.signIn("owner@example.com", "synthetic")
             advanceUntilIdle()
@@ -53,6 +54,13 @@ class AccountsViewModelTest {
             model.viewModelScope.cancel()
             Dispatchers.resetMain()
         }
+    }
+
+    private class TestSessions : AccountSessions {
+        override val active = MutableStateFlow<AccountSession?>(null)
+        override suspend fun restore() = Unit
+        override suspend fun establish(session: AccountSession) { active.value = session }
+        override suspend fun clear(expected: AccountSession): Boolean = active.compareAndSet(expected, null)
     }
 
     private class RecordingRepository : AccountRepository {

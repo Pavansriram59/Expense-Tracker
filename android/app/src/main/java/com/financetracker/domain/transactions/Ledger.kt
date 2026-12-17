@@ -24,6 +24,25 @@ internal data class Posting(
     val sources: List<String>,
 )
 
+/** The visible disposition of a local transaction; only synchronized rows are canonical. */
+internal enum class TransactionSyncState(val label: String) {
+    PENDING("Pending"),
+    SYNCHRONIZING("Synchronizing"),
+    SYNCHRONIZED("Synchronized"),
+    FAILED("Failed"),
+    CONFLICT("Conflict"),
+}
+
+/** Latest saved draft and the head of its ordered chain, including any reason it is blocked. */
+internal data class LocalTransactionChange(
+    val posting: Posting,
+    val serverId: String?,
+    val headKey: String,
+    val state: TransactionSyncState,
+    val errorCode: String?,
+    val queuedCount: Int,
+)
+
 internal data class Candidate(
     val id: String,
     val version: Int,
@@ -114,12 +133,20 @@ internal data class PostingDraft(
 
 internal interface LedgerRepository {
     fun observePostings(owner: String, filter: LedgerFilter, page: Int): Flow<LedgerPage<Posting>?>
+    /** Observe unsynchronized local changes separately from canonical ledger totals. */
+    fun observeLocalChanges(owner: String): Flow<List<LocalTransactionChange>>
     fun observeCandidates(owner: String, status: String, page: Int): Flow<LedgerPage<Candidate>?>
     suspend fun refreshPostings(session: AccountSession, filter: LedgerFilter, page: Int)
     suspend fun refreshCandidates(session: AccountSession, status: String, page: Int)
     suspend fun detail(session: AccountSession, id: String): Posting
     suspend fun create(session: AccountSession, draft: PostingDraft, key: String)
-    suspend fun edit(session: AccountSession, id: String, version: Int, draft: PostingDraft)
+    suspend fun edit(session: AccountSession, posting: Posting, draft: PostingDraft)
+    /** Retry a rejected request unchanged and never regenerate a key for an ambiguous delivery. */
+    suspend fun retry(session: AccountSession, change: LocalTransactionChange)
+    /** Resolve a blocked chain with a reviewed draft and an optional observed server version. */
+    suspend fun replace(session: AccountSession, change: LocalTransactionChange, draft: PostingDraft, version: Int?)
+    /** Explicitly discard a rejected chain only; an in-flight write cannot be discarded. */
+    suspend fun discard(session: AccountSession, change: LocalTransactionChange)
     suspend fun void(session: AccountSession, id: String)
     suspend fun review(session: AccountSession, id: String, version: Int, draft: PostingDraft)
     suspend fun matches(session: AccountSession, id: String): List<CandidateMatch>

@@ -40,6 +40,16 @@ internal fun LedgerEditor(state: LedgerState, panel: LedgerPanel.Editor, model: 
         it.archivedAt == null && (panel.posting == null || it.currency == draft.currency) &&
             (draft.kind != LedgerKind.TRANSFER || it.type != com.financetracker.domain.accounts.AccountType.CREDIT_CARD)
     }
+    panel.reviewedServer?.let { server ->
+        FinanceCard {
+            Text("Current server transaction", style = MaterialTheme.typography.titleMedium)
+            PostingSummary(state, server)
+            Text(server.date)
+            server.method?.let { Text("Payment method: $it") }
+            server.notes?.let { Text("Notes: $it") }
+            Text("Review these details before applying your edited draft below.")
+        }
+    }
     if (candidate != null) {
         SourceBadges(candidate.sources)
         Text(candidate.status.lowercase().replaceFirstChar(Char::uppercaseChar))
@@ -69,7 +79,9 @@ internal fun LedgerEditor(state: LedgerState, panel: LedgerPanel.Editor, model: 
     LedgerField("Payment method (optional)", draft.method, enabled) { draft = draft.copy(method = it) }
     LedgerField("Notes (optional)", draft.notes, enabled) { draft = draft.copy(notes = it) }
     if (candidate == null) {
-        Button(onClick = { model.save(draft) }, enabled = enabled) { Text("Save transaction") }
+        Button(onClick = { model.save(draft) }, enabled = enabled) {
+            Text(if (panel.reviewedServer != null) "Apply reviewed draft" else "Save transaction")
+        }
     } else if (candidate.status == "PENDING") {
         if (candidate.observationKind == "payment") {
             Button(onClick = { model.save(draft, confirm = true) }, enabled = enabled) { Text("Confirm and post") }

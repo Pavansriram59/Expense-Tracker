@@ -29,6 +29,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.financetracker.domain.accounts.formatMinorUnits
 import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.domain.transactions.Posting
+import com.financetracker.domain.transactions.LocalTransactionChange
+import com.financetracker.domain.transactions.TransactionSyncState
 import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.components.FinanceEmptyState
 import com.financetracker.presentation.components.FinanceLoadingState
@@ -61,7 +63,7 @@ internal fun LedgerRoute(
             if (state.busy) FinanceLoadingState("Working…")
             when {
                 !state.signedIn -> {
-                    Text("Sign in from Accounts to view your financial records.")
+                    Text("Sign in to view your financial records and resume saved changes.")
                     TextButton(onClick = onAccounts) { Text("Go to Accounts") }
                 }
                 state.pending != pending -> Unit
@@ -98,13 +100,18 @@ private fun LedgerHeading(
 
 @Composable
 private fun LedgerList(state: LedgerState, model: LedgerViewModel, onPending: () -> Unit) {
-    TextButton(onClick = model::reload, enabled = !state.busy) { Text("Refresh") }
+    TextButton(onClick = model::reload, enabled = !state.busy && !state.refreshing) {
+        Text(if (state.refreshing) "Refreshing…" else "Refresh")
+    }
     if (!state.pending) {
         LedgerActions(state.busy, model::create, onPending)
+        state.localChanges.forEach { LocalChangeCard(state, it, model) }
         LedgerFilters(state, model::applyFilter)
-        state.postings.forEach { posting ->
+        val pendingIds = state.localChanges.mapNotNull { it.serverId }.toSet()
+        state.postings.filterNot { it.id in pendingIds }.forEach { posting ->
             FinanceCard {
                 PostingSummary(state, posting)
+                Text(TransactionSyncState.SYNCHRONIZED.label)
                 TextButton(onClick = { model.details(posting) }, enabled = !state.busy) { Text("View transaction") }
             }
         }
@@ -124,7 +131,7 @@ private fun LedgerList(state: LedgerState, model: LedgerViewModel, onPending: ()
             }
         }
     }
-    val empty = if (state.pending) state.candidates.isEmpty() else state.postings.isEmpty()
+    val empty = if (state.pending) state.candidates.isEmpty() else state.postings.isEmpty() && state.localChanges.isEmpty()
     if (state.loaded && empty && !state.busy) {
         FinanceEmptyState(
             if (state.pending) "Nothing to review" else "No transactions found",
@@ -135,6 +142,70 @@ private fun LedgerList(state: LedgerState, model: LedgerViewModel, onPending: ()
         Row(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.small)) {
             TextButton(onClick = { model.page(-1) }, enabled = !state.busy && state.page > 1) { Text("Previous") }
             TextButton(onClick = { model.page(1) }, enabled = !state.busy && state.hasMore) { Text("Next") }
+        }
+    }
+}
+
+@Composable
+private fun LocalChangeCard(state: LedgerState, change: LocalTransactionChange, model: LedgerViewModel) {
+    var confirmDiscard by remember(change.headKey) { mutableStateOf(false) }
+    FinanceCard {
+        PostingSummary(state, change.posting)
+        Text(change.state.label)
+        change.errorCode?.let { Text(syncError(it), color = MaterialTheme.colorScheme.error) }
+        if (change.queuedCount > 1) Text("${change.queuedCount} saved changes")
+        when (change.state) {
+            TransactionSyncState.FAILED -> {
+                TextButton(onClick = { model.retry(change) }, enabled = !state.busy) { Text("Retry") }
+                TextButton(onClick = { model.correctFailed(change) }, enabled = !state.busy) { Text("Correct draft") }
+            }
+            TransactionSyncState.CONFLICT -> {
+                if (change.serverId != null && change.errorCode == "VERSION_CONFLICT") {
+                    TextButton(onClick = { model.reviewConflict(change) }, enabled = !state.busy) { Text("Review conflict") }
+                }
+            }
+            else -> TextButton(onClick = { model.edit(change.posting) }, enabled = !state.busy) { Text("Edit saved draft") }
+        }
+        if (change.state == TransactionSyncState.FAILED || change.state == TransactionSyncState.CONFLICT) {
+            TextButton(onClick = { confirmDiscard = true }, enabled = !state.busy) { Text("Discard local changes") }
+        }
+    }
+    if (confirmDiscard) LedgerConfirmation(
+        "Discard saved changes?", "This removes all unsynchronized changes for this transaction from this device.",
+        { confirmDiscard = false }, { confirmDiscard = false; model.discard(change) },
+    )
+}
+
+private fun syncError(code: String): String = when (code) {
+    "VERSION_CONFLICT" -> "This transaction changed on the server. Review before applying your saved draft."
+    "NOT_EDITABLE", "TRANSACTION_NOT_FOUND" -> "The server transaction is no longer editable."
+    "SPLIT_PAYMENT_LOCKED" -> "The amount, account and date of a split payment cannot change."
+    "INSUFFICIENT_FUNDS" -> "The source account has insufficient funds."
+    "ACCOUNT_ARCHIVED", "ACCOUNT_NOT_FOUND" -> "A selected account is no longer available."
+    "CURRENCY_MISMATCH" -> "The transaction and account currencies must match."
+    "POTENTIAL_DUPLICATE" -> "The payment may match a recurring occurrence. Review it before posting."
+    "IDEMPOTENCY_CONFLICT" -> "The server already used this request key. This draft was not resubmitted."
+    else -> "The transaction could not synchronize. Your draft is still saved on this device."
+}
+
+/** Uses the existing synchronization destination to summarize the durable transaction queue. */
+@Composable
+internal fun TransactionSyncStatus(state: LedgerState, openTransactions: () -> Unit, onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(FinanceSpacing.large),
+        verticalArrangement = Arrangement.spacedBy(FinanceSpacing.medium),
+    ) {
+        TextButton(onClick = onBack) { Text("Back") }
+        Text("Synchronization", style = MaterialTheme.typography.headlineMedium)
+        FinanceCard {
+            when {
+                !state.signedIn -> Text("Paused. Sign in to synchronize your saved changes.")
+                state.localChanges.isEmpty() -> Text("No transactions waiting to sync.")
+                else -> state.localChanges.groupingBy { it.state }.eachCount().forEach { (status, count) ->
+                    Text("${status.label}: $count")
+                }
+            }
+            TextButton(onClick = openTransactions) { Text("Open transactions") }
         }
     }
 }
@@ -152,7 +223,7 @@ private fun LedgerActions(busy: Boolean, onCreate: (LedgerKind) -> Unit, onPendi
 }
 
 @Composable
-private fun PostingSummary(state: LedgerState, posting: Posting) {
+internal fun PostingSummary(state: LedgerState, posting: Posting) {
     val from = state.accounts.firstOrNull { it.id == posting.accountId }?.name ?: "Account"
     val to = state.accounts.firstOrNull { it.id == posting.destinationId }?.name ?: "Destination account"
     Text(posting.description ?: posting.kind.label, style = MaterialTheme.typography.titleMedium)

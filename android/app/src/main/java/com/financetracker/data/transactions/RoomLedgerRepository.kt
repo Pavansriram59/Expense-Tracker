@@ -9,9 +9,9 @@ import com.financetracker.domain.transactions.Candidate
 import com.financetracker.domain.transactions.CandidateDecision
 import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerFailure
-import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.domain.transactions.LedgerPage
 import com.financetracker.domain.transactions.LedgerRepository
+import com.financetracker.domain.transactions.LocalTransactionChange
 import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.PostingDraft
 import dagger.Binds
@@ -19,10 +19,12 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import java.security.MessageDigest
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -30,8 +32,6 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.HttpException
 import retrofit2.Retrofit
 
@@ -39,6 +39,8 @@ internal class RoomLedgerRepository @Inject constructor(
     retrofit: Retrofit,
     database: FinanceDatabase,
     private val cipher: AccountCipher,
+    private val outbox: RoomTransactionOutbox,
+    private val sync: TransactionSyncScheduler,
 ) : LedgerRepository {
     private val api = retrofit.create(LedgerApi::class.java)
     private val dao = database.cachedLedger()
@@ -46,9 +48,14 @@ internal class RoomLedgerRepository @Inject constructor(
     private val candidateSerializer = WirePage.serializer(WireCandidate.serializer())
 
     override fun observePostings(owner: String, filter: LedgerFilter, page: Int): Flow<LedgerPage<Posting>?> =
-        observe(owner, postingKey(filter, page), postingSerializer).map { wire ->
-            wire?.let { LedgerPage(it.items.map { item -> item.forOwner(owner) }, it.hasMore) }
-        }.flowOn(Dispatchers.IO)
+        observe(owner, postingKey(filter, page), postingSerializer)
+            .combine(outbox.observeAcknowledgements(owner)) { cached, acknowledgements ->
+                mergeAcknowledgements(cached, acknowledgements, filter, page)?.let { wire ->
+                    LedgerPage(wire.items.map { it.forOwner(owner) }, wire.hasMore)
+                }
+            }.flowOn(Dispatchers.IO)
+
+    override fun observeLocalChanges(owner: String) = outbox.observe(owner)
 
     override fun observeCandidates(owner: String, status: String, page: Int): Flow<LedgerPage<Candidate>?> =
         observe(owner, candidateKey(status, page), candidateSerializer).map { wire ->
@@ -67,20 +74,33 @@ internal class RoomLedgerRepository @Inject constructor(
     }
 
     override suspend fun detail(session: AccountSession, id: String): Posting =
-        authenticated { api.get(session.bearer, id) }.forOwner(session.owner)
+        authenticated { api.get(session.bearer, outbox.cachedResult(session.owner, id)?.id ?: id) }.forOwner(session.owner)
 
     override suspend fun create(session: AccountSession, draft: PostingDraft, key: String) {
         require(draft.validate() == null)
-        val wire = draft.toWire()
-        authenticated {
-            if (draft.kind == LedgerKind.TRANSFER) api.transfer(session.bearer, key, wire)
-            else api.create(session.bearer, key, wire)
-        }.forOwner(session.owner)
+        outbox.create(session.owner, key, draft.toWire())
+        sync.schedule()
     }
 
-    override suspend fun edit(session: AccountSession, id: String, version: Int, draft: PostingDraft) {
+    override suspend fun edit(session: AccountSession, posting: Posting, draft: PostingDraft) {
         require(draft.validate() == null)
-        authenticated { api.edit(session.bearer, id, WireRevision(version, draft.toWire())) }.forOwner(session.owner)
+        outbox.edit(session.owner, posting, draft.toWire())
+        sync.schedule()
+    }
+
+    override suspend fun retry(session: AccountSession, change: LocalTransactionChange) {
+        outbox.retry(session.owner, change)
+        sync.schedule()
+    }
+
+    override suspend fun replace(session: AccountSession, change: LocalTransactionChange, draft: PostingDraft, version: Int?) {
+        require(draft.validate() == null)
+        outbox.replace(session.owner, change, draft.toWire(), version)
+        sync.schedule()
+    }
+
+    override suspend fun discard(session: AccountSession, change: LocalTransactionChange) {
+        outbox.discard(session.owner, change)
     }
 
     override suspend fun void(session: AccountSession, id: String) {
@@ -121,11 +141,7 @@ internal class RoomLedgerRepository @Inject constructor(
         call()
     } catch (error: HttpException) {
         if (error.code() == 401 || error.code() == 403) throw SessionExpired()
-        val code = runCatching {
-            error.response()?.errorBody()?.use { body ->
-                Json.parseToJsonElement(body.string()).jsonObject["code"]?.jsonPrimitive?.content
-            }
-        }.getOrNull()
+        val code = error.ledgerCode()
         val message = when (code) {
             "INSUFFICIENT_FUNDS" -> "The source account has insufficient funds."
             "VERSION_CONFLICT", "ALREADY_REVIEWED" -> "This record changed. Close the form and refresh."
@@ -149,6 +165,35 @@ internal class RoomLedgerRepository @Inject constructor(
 
     private fun candidateKey(status: String, page: Int) = "candidates:$status:$page"
 }
+
+/** Overlay acknowledged writes until a server page has caught up, never displaying an ID twice. */
+private fun mergeAcknowledgements(
+    cached: WirePage<WirePosting>?, acknowledgements: List<WirePosting>, filter: LedgerFilter, page: Int,
+): WirePage<WirePosting>? {
+    val includeNew = page == 1 && filter == LedgerFilter()
+    if (cached == null && (!includeNew || acknowledgements.isEmpty())) return null
+    val items = cached?.items.orEmpty().associateBy { it.id }.toMutableMap()
+    acknowledgements.forEach { confirmed ->
+        val older = items[confirmed.id]
+        if (older != null && older.version < confirmed.version) {
+            if (matchesFilter(confirmed, filter)) items[confirmed.id] = confirmed else items.remove(confirmed.id)
+        } else if (older == null && includeNew) items[confirmed.id] = confirmed
+    }
+    val sorted = items.values.sortedWith(
+        compareByDescending<WirePosting> { Instant.parse(it.date) }.thenByDescending { it.id },
+    )
+    return WirePage(sorted.take(25), cached?.hasMore == true || sorted.size > 25)
+}
+
+private fun matchesFilter(item: WirePosting, filter: LedgerFilter): Boolean =
+    (filter.kind == null || filter.kind.name == item.kind) &&
+        (filter.accountId.isBlank() || filter.accountId in listOf(item.accountId, item.destinationId)) &&
+        (filter.category.isBlank() || filter.category.trim().equals(item.category, ignoreCase = true)) &&
+        (filter.query.isBlank() || listOfNotNull(item.description, item.notes).any { it.contains(filter.query.trim(), true) }) &&
+        (filter.from.isBlank() || Instant.parse(item.date) >= Instant.parse(filter.from)) &&
+        (filter.to.isBlank() || Instant.parse(item.date) <= Instant.parse(filter.to)) &&
+        (filter.minimum.isBlank() || item.amount.toBigDecimal() >= filter.minimum.toBigDecimal()) &&
+        (filter.maximum.isBlank() || item.amount.toBigDecimal() <= filter.maximum.toBigDecimal())
 
 @Module
 @InstallIn(SingletonComponent::class)

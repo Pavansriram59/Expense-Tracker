@@ -34,6 +34,9 @@ Database = Annotated[AsyncSession, Depends(get_db)]
 Key = Annotated[
     str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
 ]
+OptionalKey = Annotated[
+    str | None, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
+]
 
 
 @router.get("/status")
@@ -84,9 +87,10 @@ async def edit(
     payload: RevisionDraft,
     owner: Owner,
     db: Database,
+    key: OptionalKey = None,
 ) -> TransactionView:
     """Replace the posted details against a known version."""
-    return await service.update(db, owner.id, transaction_id, payload)
+    return await service.update(db, owner.id, transaction_id, payload, key=key)
 
 
 @router.delete("/{transaction_id}")

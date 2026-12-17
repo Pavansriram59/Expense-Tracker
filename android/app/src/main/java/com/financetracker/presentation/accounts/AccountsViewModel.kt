@@ -6,6 +6,7 @@ import com.financetracker.domain.accounts.Account
 import com.financetracker.domain.accounts.AccountDraft
 import com.financetracker.domain.accounts.AccountRepository
 import com.financetracker.domain.accounts.AccountSession
+import com.financetracker.domain.accounts.AccountSessions
 import com.financetracker.domain.accounts.SessionExpired
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -31,28 +32,50 @@ internal data class AccountsUiState(
 )
 
 @HiltViewModel
-internal class AccountsViewModel @Inject constructor(private val repository: AccountRepository) : ViewModel() {
+internal class AccountsViewModel @Inject constructor(
+    private val repository: AccountRepository,
+    private val sessions: AccountSessions,
+) : ViewModel() {
     private val mutableState = MutableStateFlow(AccountsUiState())
     val state = mutableState.asStateFlow()
-    private val mutableSession = MutableStateFlow<AccountSession?>(null)
-    val activeSession = mutableSession.asStateFlow()
-    private val session: AccountSession? get() = mutableSession.value
+    val activeSession = sessions.active
+    private val session: AccountSession? get() = activeSession.value
     private var cacheObserver: Job? = null
+
+    init {
+        viewModelScope.launch {
+            try {
+                sessions.restore()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableState.update { it.copy(error = "Could not restore the local session. Sign in again.") }
+            }
+            var wasSignedIn = false
+            activeSession.collect { active ->
+                if (active == null) {
+                    cacheObserver?.cancel()
+                    cacheObserver = null
+                    val message = if (wasSignedIn) "Sign in to resume any saved transaction changes." else null
+                    mutableState.update { AccountsUiState(busy = it.busy, error = message ?: it.error) }
+                } else {
+                    mutableState.update { it.copy(signedIn = true) }
+                    observe(active.owner)
+                }
+                wasSignedIn = active != null
+            }
+        }
+    }
 
     fun signIn(email: String, password: String) = runOperation("Sign-in failed.") {
         val authenticated = repository.signIn(email, password)
-        mutableSession.value = authenticated
-        mutableState.update { it.copy(signedIn = true) }
-        observe(authenticated.owner)
+        sessions.establish(authenticated)
         refreshAccounts(authenticated)
     }
 
     fun signOut() = withSession("Could not revoke the remote session.") { active ->
-        try {
-            repository.signOut(active)
-        } finally {
-            clearSession()
-        }
+        sessions.clear(active)
+        repository.signOut(active)
     }
 
     fun refresh() = withSession("Could not refresh accounts. Showing any cached accounts.") { active ->
@@ -125,15 +148,8 @@ internal class AccountsViewModel @Inject constructor(private val repository: Acc
         }
     }
 
-    private fun clearSession() {
-        mutableSession.value = null
-        cacheObserver?.cancel()
-        cacheObserver = null
-        mutableState.value = AccountsUiState()
-    }
-
     fun expireSession(expired: AccountSession) {
-        if (session === expired) clearSession()
+        viewModelScope.launch { sessions.clear(expired) }
     }
 
     private fun withSession(error: String, action: suspend (AccountSession) -> Unit) {
@@ -143,12 +159,13 @@ internal class AccountsViewModel @Inject constructor(private val repository: Acc
 
     private fun runOperation(error: String, action: suspend () -> Unit) {
         if (state.value.busy) return
+        val started = session
         mutableState.update { it.copy(busy = true, error = null, notice = null) }
         viewModelScope.launch {
             try {
                 action()
             } catch (_: SessionExpired) {
-                clearSession()
+                (started ?: session)?.let { sessions.clear(it) }
                 mutableState.update { it.copy(error = "Your session ended. Sign in again.") }
             } catch (cancelled: CancellationException) {
                 throw cancelled

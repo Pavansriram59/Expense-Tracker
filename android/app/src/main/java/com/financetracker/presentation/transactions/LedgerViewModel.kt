@@ -15,6 +15,7 @@ import com.financetracker.domain.transactions.LedgerFailure
 import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.domain.transactions.LedgerRepository
+import com.financetracker.domain.transactions.LocalTransactionChange
 import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.PostingDraft
 import com.financetracker.domain.transactions.ReviewAction
@@ -37,6 +38,8 @@ internal sealed interface LedgerPanel {
         val posting: Posting? = null,
         val candidate: Candidate? = null,
         val requestKey: String = UUID.randomUUID().toString(),
+        val replacement: LocalTransactionChange? = null,
+        val reviewedServer: Posting? = null,
     ) : LedgerPanel
 }
 
@@ -49,9 +52,11 @@ internal data class LedgerState(
     val panel: LedgerPanel = LedgerPanel.List,
     val accounts: List<Account> = emptyList(),
     val postings: List<Posting> = emptyList(),
+    val localChanges: List<LocalTransactionChange> = emptyList(),
     val candidates: List<Candidate> = emptyList(),
     val hasMore: Boolean = false,
     val busy: Boolean = false,
+    val refreshing: Boolean = false,
     val loaded: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
@@ -70,7 +75,10 @@ internal class LedgerViewModel @Inject constructor(
     private var session: AccountSession? = null
     private var observing: Job? = null
     private var accountObserver: Job? = null
+    private var outboxObserver: Job? = null
     private var operation: Job? = null
+    private var refresh: Job? = null
+    private var refreshGeneration = 0
     private var expireSession: (AccountSession) -> Unit = {}
 
     fun bind(active: AccountSession?, onExpired: (AccountSession) -> Unit = {}) {
@@ -78,7 +86,9 @@ internal class LedgerViewModel @Inject constructor(
         if (session === active) return
         observing?.cancel()
         accountObserver?.cancel()
+        outboxObserver?.cancel()
         operation?.cancel()
+        refresh?.cancel()
         session = active
         mutable.value = LedgerState(signedIn = active != null, pending = state.value.pending)
         if (active != null) {
@@ -86,6 +96,11 @@ internal class LedgerViewModel @Inject constructor(
                 accounts.accounts(active.owner)
                     .catch { mutable.update { it.copy(error = "Could not read cached accounts.") } }
                     .collect { rows -> mutable.update { it.copy(accounts = rows) } }
+            }
+            outboxObserver = viewModelScope.launch {
+                ledger.observeLocalChanges(active.owner).catch { cacheError() }.collect { changes ->
+                    mutable.update { it.copy(localChanges = changes) }
+                }
             }
             reload()
         }
@@ -127,12 +142,30 @@ internal class LedgerViewModel @Inject constructor(
     }
 
     fun reload() {
-        if (state.value.busy) return
         val active = session ?: return
         val request = state.value
+        refresh?.cancel()
+        val generation = ++refreshGeneration
         observePage(active, request)
-        runOperation("Could not refresh. Showing any cached results.") {
-            refreshPage(active, request)
+        mutable.update { it.copy(refreshing = true) }
+        refresh = viewModelScope.launch {
+            try {
+                refreshPage(active, request)
+            } catch (_: SessionExpired) {
+                expireSession(active)
+                bind(null, expireSession)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutable.update {
+                    if (it.panel == LedgerPanel.List && !it.busy) it.copy(error = "Could not refresh. Showing saved records.")
+                    else it
+                }
+            } finally {
+                if (session === active && refreshGeneration == generation) {
+                    mutable.update { it.copy(refreshing = false) }
+                }
+            }
         }
     }
 
@@ -143,21 +176,42 @@ internal class LedgerViewModel @Inject constructor(
     }
 
     fun details(posting: Posting) {
+        // The list snapshot already contains every editable field. Opening it must not wait for Retrofit.
         mutable.update { it.copy(panel = LedgerPanel.Details(posting), error = null) }
-        runOperation("Could not load current details. Showing the cached transaction.") { active ->
-            val fresh = ledger.detail(active, posting.id)
-            mutable.update { it.copy(panel = LedgerPanel.Details(fresh)) }
+    }
+
+    fun edit(posting: Posting) = openEditor(posting)
+
+    /** Compare a rejected draft to the exact server revision the user can review in the editor. */
+    fun reviewConflict(change: LocalTransactionChange) {
+        val id = change.serverId ?: return
+        runOperation("Could not read the server transaction. Your saved changes are still on this device.") { active ->
+            val server = ledger.detail(active, id)
+            if (server.voided) throw LedgerFailure("The server transaction was voided. It cannot be edited.")
+            openEditor(change.posting, change, server)
         }
     }
 
-    fun edit(posting: Posting) {
+    fun correctFailed(change: LocalTransactionChange) = openEditor(change.posting, change)
+
+    fun retry(change: LocalTransactionChange) = updateLocal("Retry queued.") { ledger.retry(it, change) }
+
+    fun discard(change: LocalTransactionChange) = updateLocal("Unsynchronized changes discarded.") {
+        ledger.discard(it, change)
+    }
+
+    private fun openEditor(
+        posting: Posting, replacement: LocalTransactionChange? = null, server: Posting? = null,
+    ) {
         val draft = PostingDraft(
             posting.kind, posting.accountId, posting.destinationId.orEmpty(),
             formatMinorUnits(posting.amountMinor), posting.currency, posting.date,
             posting.category.orEmpty(), posting.description.orEmpty(), posting.notes.orEmpty(),
             posting.method.orEmpty(),
         )
-        mutable.update { it.copy(panel = LedgerPanel.Editor(draft, posting = posting), error = null) }
+        mutable.update {
+            it.copy(panel = LedgerPanel.Editor(draft, posting = posting, replacement = replacement, reviewedServer = server), error = null)
+        }
     }
 
     fun openCandidate(candidate: Candidate) {
@@ -211,17 +265,22 @@ internal class LedgerViewModel @Inject constructor(
             return
         }
         val candidate = editor.candidate
-        mutate(if (candidate != null && !confirm) "Review saved." else "Transaction saved.") { active ->
-            when {
-                candidate != null && confirm -> {
-                    val posted = ledger.decide(active, candidate.id,
-                        CandidateDecision(candidate.version, ReviewAction.CONFIRM, draft, allowSeparate = separate, occurrenceId = occurrence))
-                    mutable.update { it.copy(candidateMatches = null, splitTarget = posted.takeIf { shared }) }
+        if (candidate == null) {
+            updateLocal("Saved on this device. It will sync when connected.") { active ->
+                when {
+                    editor.replacement != null -> ledger.replace(active, editor.replacement, draft, editor.reviewedServer?.version)
+                    editor.posting != null -> ledger.edit(active, editor.posting, draft)
+                    else -> ledger.create(active, draft, editor.requestKey)
                 }
-                candidate != null -> ledger.review(active, candidate.id, candidate.version, draft)
-                editor.posting != null -> ledger.edit(active, editor.posting.id, editor.posting.version, draft)
-                else -> ledger.create(active, draft, editor.requestKey)
             }
+            return
+        }
+        mutate(if (confirm) "Transaction saved." else "Review saved.") { active ->
+            if (confirm) {
+                val posted = ledger.decide(active, candidate.id,
+                    CandidateDecision(candidate.version, ReviewAction.CONFIRM, draft, allowSeparate = separate, occurrenceId = occurrence))
+                mutable.update { it.copy(candidateMatches = null, splitTarget = posted.takeIf { shared }) }
+            } else ledger.review(active, candidate.id, candidate.version, draft)
         }
     }
 
@@ -230,7 +289,17 @@ internal class LedgerViewModel @Inject constructor(
     }
 
     fun void(posting: Posting) = mutate("Transaction voided.") {
+        if (state.value.localChanges.any { it.serverId == posting.id }) {
+            throw LedgerFailure("Wait for this transaction's saved changes to synchronize before voiding it.")
+        }
         ledger.void(it, posting.id)
+    }
+
+    private fun updateLocal(notice: String, work: suspend (AccountSession) -> Unit) {
+        runOperation("Could not save the change on this device.") { active ->
+            work(active)
+            mutable.update { it.copy(panel = LedgerPanel.List, notice = notice) }
+        }
     }
 
     private fun mutate(notice: String, work: suspend (AccountSession) -> Unit) {

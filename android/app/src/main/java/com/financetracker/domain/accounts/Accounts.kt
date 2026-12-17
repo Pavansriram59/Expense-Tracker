@@ -2,6 +2,7 @@ package com.financetracker.domain.accounts
 
 import java.math.BigDecimal
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 internal enum class AccountType(val label: String) {
     BANK("Bank"), CASH("Cash"), CREDIT_CARD("Credit card"), UPI_WALLET("Digital wallet"),
@@ -66,6 +67,14 @@ internal fun formatMinorUnits(value: Long): String = BigDecimal.valueOf(value, 2
 internal class AccountSession(val owner: String, val accessToken: String)
 
 internal class SessionExpired : Exception()
+
+/** Shared authenticated identity for foreground reads and owner-scoped background work. */
+internal interface AccountSessions {
+    val active: StateFlow<AccountSession?>
+    suspend fun restore()
+    suspend fun establish(session: AccountSession)
+    suspend fun clear(expected: AccountSession): Boolean
+}
 
 internal interface AccountRepository {
     suspend fun signIn(email: String, password: String): AccountSession

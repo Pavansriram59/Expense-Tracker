@@ -325,3 +325,10 @@ flowchart LR
 - Angular and Android use the existing planning and review flows; Android can deliver generic local notifications on foreground refresh, with stable per-occurrence deduplication and OS permission. There is no server push or scheduled background delivery.
 - PostgreSQL full regression: 185 passed, including a late-payment regression and explicit ambiguous-match resolution. Angular: 26 tests, production build, and live synthetic planning/payment workflow verified. Android: 27 JVM tests, lint without errors, and a signature-verified debug APK.
 - Android device end-to-end and notification delivery were not run (no connected device); full Phase 08 acceptance remains open. See [Phase 08B results](evidence/phase-08/8b/TEST_RESULTS.md). Phase 09 was not started.
+
+## 2026-12-17 — Phase 09A: Android Offline Synchronization
+
+- Extended the existing versioned transaction edit endpoint with owner-scoped idempotency receipts that acknowledge the exact applied audit revision. Duplicate submissions, revision checks, account effects and split guards remain in the same canonical ledger transaction.
+- Added an encrypted, ordered Room outbox for Android manual transactions, transfers and edits, using connected WorkManager delivery with exponential retry and same-key recovery. Existing transaction and synchronization screens surface durable status, manual retry, and explicit version conflict resolution.
+- Authenticated delivery pauses on rejected sessions and resumes the same owner's queue after sign-in. Candidate review, voids, split/settlement writes and general two-way delta synchronization were not moved into the outbox.
+- Verified 189 PostgreSQL tests, 33 Android JVM tests in each variant, debug/release/instrumentation APK builds, and the Room migration schema comparison. Android device validation and screenshots were not run because no device was connected. See [Phase 09A evidence](evidence/phase-09/SUMMARY.md). No Phase 09B or Phase 10 work.
