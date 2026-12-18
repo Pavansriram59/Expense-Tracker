@@ -7,11 +7,11 @@ import httpx
 from sqlalchemy import or_, select
 
 from app.core.config import Settings
+from app.core.encryption.dependencies import build_encryption_provider
 from app.db.session import AsyncSessionLocal
 from app.modules.email_connections.models import ConnectedEmailAccount
 from app.modules.email_connections.providers import GoogleOAuthProvider
 from app.modules.email_connections.service import EmailConnections, now
-from app.modules.email_connections.vault import KmsCredentialVault
 
 from .gmail_api import GmailApi
 from .gmail_batches import GmailImportBatch, GmailImportRequest
@@ -27,7 +27,7 @@ async def resume_gmail_batches(settings: Settings) -> None:
             http, settings.GOOGLE_OAUTH_CLIENT_ID, settings.GOOGLE_OAUTH_CLIENT_SECRET.get_secret_value(),
             settings.GOOGLE_OAUTH_REDIRECT_URI,
         )
-        imports = GmailImports(EmailConnections(provider, KmsCredentialVault(settings.GMAIL_KMS_KEY_ARN)), GmailApi(http))
+        imports = GmailImports(EmailConnections(provider, build_encryption_provider(settings)), GmailApi(http))
         while True:
             try:
                 await _tick(imports)

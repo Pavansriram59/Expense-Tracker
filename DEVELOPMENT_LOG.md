@@ -24,6 +24,14 @@
 
 ---
 
+## 2026-12-18 — Phase 2C enhancement: Google Cloud KMS
+
+- Introduced a shared authenticated encryption interface and wired Google Cloud KMS into Gmail OAuth, token renewal, revocation and background synchronization.
+- Preserved PostgreSQL columns and the public API. Versioned ciphertext retains record-specific authenticated data and verifies RPC integrity.
+- Added a read-only legacy audit and an explicitly invoked, resumable AWS-to-Google re-encryption procedure. The configured local database was unreachable, so existing records remain unverified. [Setup and migration](docs/GCP_KMS.md) · [Phase evidence](evidence/phase-02/2c/gcp-kms/SUMMARY.md)
+
+---
+
 ## 2026-12-14 — Phase 4B Transaction Management and Source Attribution
 
 - Added owner-scoped ledger CRUD via confirmed postings, versioned edits and non-destructive voids, plus atomic transfers and idempotent posting keys.

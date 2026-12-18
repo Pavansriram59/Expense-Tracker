@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthenticatedUser, get_authenticated_user
 from app.core.config import Settings, get_settings
+from app.core.encryption.dependencies import get_encryption_provider
+from app.core.encryption.interface import EncryptionProvider
 from app.core.exceptions import AppException
 from app.db.session import get_db
 from app.modules.auth.rate_limit import rate_limit
@@ -23,7 +25,6 @@ from .flows import EmailAuthorization
 from .providers import GoogleOAuthProvider
 from .schemas import AuthorizationRequest, AuthorizationResponse, CompletionRequest, ConnectionStatus, ConnectionSyncStatus
 from .service import EmailConnections
-from .vault import KmsCredentialVault
 
 router = APIRouter(prefix="/email-connections/gmail", tags=["email-connections"])
 _PRIVATE_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
@@ -43,17 +44,12 @@ async def get_email_provider(
         )
 
 
-def get_credential_vault(settings: Settings = Depends(get_settings)) -> KmsCredentialVault:
-    """Resolve the configured managed key without holding its key material."""
-    return KmsCredentialVault(settings.GMAIL_KMS_KEY_ARN)
-
-
 def get_connections(
     provider: GoogleOAuthProvider = Depends(get_email_provider),
-    vault: KmsCredentialVault = Depends(get_credential_vault),
+    encryption: EncryptionProvider = Depends(get_encryption_provider),
 ) -> EmailConnections:
     """Construct the provider-neutral connection service."""
-    return EmailConnections(provider, vault)
+    return EmailConnections(provider, encryption)
 
 
 def get_authorization(

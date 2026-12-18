@@ -1,14 +1,15 @@
 """Centralized application settings driven by environment variables."""
 
 import json
-import re
 from functools import lru_cache
-from typing import Any, List, Union
+from typing import Any, List, Literal, Union
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
+
+from app.core.encryption.key_name import valid_key_name
 
 
 class Settings(BaseSettings):
@@ -51,7 +52,8 @@ class Settings(BaseSettings):
     GOOGLE_OAUTH_REDIRECT_URI: str = ""
     GMAIL_ANGULAR_RETURN_URL: str = ""
     GMAIL_ANDROID_RETURN_URL: str = ""
-    GMAIL_KMS_KEY_ARN: str = ""
+    ENCRYPTION_PROVIDER: Literal["google_cloud_kms"] = "google_cloud_kms"
+    GCP_KMS_KEY_NAME: str = ""
 
     # PostgreSQL Database
     POSTGRES_SERVER: str = Field(default="localhost", description="PostgreSQL host")
@@ -86,7 +88,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_gmail_settings(self) -> "Settings":
-        """Require a configured web client, trusted targets, and an AWS key when enabled."""
+        """Require a configured web client, trusted targets, and Cloud KMS when enabled."""
+        if self.GCP_KMS_KEY_NAME and not valid_key_name(self.GCP_KMS_KEY_NAME):
+            raise ValueError("GCP_KMS_KEY_NAME must be a fully qualified Cloud KMS CryptoKey")
         if not self.GMAIL_OAUTH_ENABLED:
             return self
         if not self.GOOGLE_OAUTH_CLIENT_ID or not self.GOOGLE_OAUTH_CLIENT_SECRET.get_secret_value():
@@ -102,11 +106,8 @@ class Settings(BaseSettings):
                     or target.query or target.fragment or any(c.isspace() for c in value)
                     or "?" in value or "#" in value or "\\" in value):
                 raise ValueError(f"{name} must be an absolute HTTPS URL without credentials or query")
-        if not re.fullmatch(
-            r"arn:aws(?:-us-gov|-cn)?:kms:[a-z0-9-]+:[0-9]{12}:key/[a-z0-9-]+",
-            self.GMAIL_KMS_KEY_ARN,
-        ):
-            raise ValueError("GMAIL_KMS_KEY_ARN must identify an AWS KMS key")
+        if not self.GCP_KMS_KEY_NAME:
+            raise ValueError("GCP_KMS_KEY_NAME is required when Gmail authorization is enabled")
         return self
 
     @field_validator("SECRET_KEY")

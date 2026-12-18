@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException, NotFoundException, ValidationException
+from app.core.encryption.interface import EncryptionUnavailable
 from app.modules.email_connections.models import ConnectedEmailAccount
 from app.modules.email_connections.providers import ProviderReauthRequired, ProviderUnavailable
 from app.modules.email_connections.service import EmailConnections, lock_owner, now
@@ -182,7 +183,7 @@ class GmailImports:
                 await self._finish(db, batch)
         except ProviderReauthRequired:
             self._pause_for_grant(batch)
-        except ProviderUnavailable:
+        except (ProviderUnavailable, EncryptionUnavailable):
             if not _retry(batch, GmailFailure(retryable=True)):
                 batch.status, batch.error_code = "failed", "GMAIL_PROVIDER_UNAVAILABLE"
 

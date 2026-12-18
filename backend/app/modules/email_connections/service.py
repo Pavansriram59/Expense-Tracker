@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException, NotFoundException
+from app.core.encryption.interface import EncryptionProvider, EncryptionUnavailable, stored_text
 from app.core.security import hash_token
 from app.modules.users.models import User
 from app.modules.ingestion.gmail_batches import GmailImportBatch
@@ -15,7 +16,6 @@ from app.modules.ingestion.gmail_batches import GmailImportBatch
 from .models import ConnectedEmailAccount, EmailOAuthFlow
 from .providers import EmailOAuthProvider, ProviderReauthRequired, ProviderTokens, ProviderUnavailable
 from .schemas import ConnectionStatus, ConnectionSyncStatus
-from .vault import CredentialVault
 
 
 def now() -> datetime:
@@ -49,9 +49,9 @@ async def delete_flows(db: AsyncSession, user_id: UUID, provider: str) -> None:
 class EmailConnections:
     """Manage email grants for the authenticated application account."""
 
-    def __init__(self, provider: EmailOAuthProvider, vault: CredentialVault) -> None:
+    def __init__(self, provider: EmailOAuthProvider, encryption: EncryptionProvider) -> None:
         self.provider = provider
-        self.vault = vault
+        self.encryption = encryption
 
     async def account(self, db: AsyncSession, user_id: UUID) -> ConnectedEmailAccount | None:
         """Look up a connection by authenticated owner and provider."""
@@ -130,18 +130,17 @@ class EmailConnections:
         return f"email:{self.provider.name}:{account.id}:{purpose}"
 
     async def _save_tokens(self, account: ConnectedEmailAccount, tokens: ProviderTokens) -> None:
-        access = await self.vault.seal(tokens.access, self._binding(account, "access"))
+        access = await self.encryption.encrypt(tokens.access, binding=self._binding(account, "access"))
         if tokens.refresh:
-            account.refresh_ciphertext = await self.vault.seal(
-                tokens.refresh, self._binding(account, "refresh"),
-            )
+            refresh = await self.encryption.encrypt(tokens.refresh, binding=self._binding(account, "refresh"))
+            account.refresh_ciphertext = refresh.encode("ascii")
             account.refresh_expires_at = (
                 now() + timedelta(seconds=tokens.refresh_expires_in)
                 if tokens.refresh_expires_in else None
             )
         elif tokens.refresh_expires_in:
             account.refresh_expires_at = now() + timedelta(seconds=tokens.refresh_expires_in)
-        account.access_ciphertext = access
+        account.access_ciphertext = access.encode("ascii")
         account.access_expires_at = now() + timedelta(seconds=tokens.expires_in)
 
     async def authorized_access(self, account: ConnectedEmailAccount, *, force: bool = False) -> str:
@@ -150,13 +149,15 @@ class EmailConnections:
             if not account.refresh_ciphertext or expired(account.refresh_expires_at):
                 raise ProviderReauthRequired()
             if force or not account.access_ciphertext or expired(account.access_expires_at, margin=30):
-                credential = await self.vault.open(
-                    account.refresh_ciphertext, self._binding(account, "refresh"),
+                credential = await self.encryption.decrypt(
+                    stored_text(account.refresh_ciphertext), binding=self._binding(account, "refresh"),
                 )
                 tokens = await self.provider.refresh(credential)
                 await self._save_tokens(account, tokens)
                 return tokens.access
-            return await self.vault.open(account.access_ciphertext, self._binding(account, "access"))
+            return await self.encryption.decrypt(
+                stored_text(account.access_ciphertext), binding=self._binding(account, "access"),
+            )
         except ProviderReauthRequired:
             self.invalidate_access(account)
             raise
@@ -186,11 +187,11 @@ class EmailConnections:
             return True
         try:
             if account.refresh_ciphertext:
-                credential = await self.vault.open(
-                    account.refresh_ciphertext, self._binding(account, "refresh"),
+                credential = await self.encryption.decrypt(
+                    stored_text(account.refresh_ciphertext), binding=self._binding(account, "refresh"),
                 )
                 await self.provider.revoke(credential)
-        except ProviderUnavailable:
+        except (ProviderUnavailable, EncryptionUnavailable):
             return False
         account.refresh_ciphertext = None
         account.refresh_expires_at = None

@@ -11,19 +11,17 @@ from uuid import uuid4
 
 import pytest
 import pytest_asyncio
-from boto3.session import Session
-from botocore.stub import Stubber
 from httpx import ASGITransport, AsyncClient, MockTransport, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
+from app.core.encryption.dependencies import get_encryption_provider
 from app.db.session import get_db
 from app.main import create_app
 from app.modules.email_connections.models import ConnectedEmailAccount, EmailOAuthFlow
 from app.modules.email_connections.providers import GOOGLE_SCOPES, GoogleOAuthProvider
-from app.modules.email_connections.router import get_credential_vault, get_email_provider
-from app.modules.email_connections.vault import KmsCredentialVault
+from app.modules.email_connections.router import get_email_provider
 
 BASE = "/api/v1/email-connections/gmail"
 REDIRECT = f"https://api.example.test{BASE}/callback"
@@ -35,14 +33,14 @@ class FakeVault:
     """Mock the managed key boundary without persisting any plaintext."""
 
     def __init__(self) -> None:
-        self.values: dict[bytes, tuple[str, str]] = {}
+        self.values: dict[str, tuple[str, str]] = {}
 
-    async def seal(self, value: str, binding: str) -> bytes:
-        ciphertext = uuid4().bytes
+    async def encrypt(self, value: str, *, binding: str = "") -> str:
+        ciphertext = f"mock:v1:{uuid4()}"
         self.values[ciphertext] = value, binding
         return ciphertext
 
-    async def open(self, ciphertext: bytes, binding: str) -> str:
+    async def decrypt(self, ciphertext: str, *, binding: str = "") -> str:
         value, expected = self.values[ciphertext]
         assert expected == binding
         return value
@@ -122,7 +120,7 @@ async def gmail(test_engine: AsyncEngine) -> AsyncIterator[tuple[AsyncClient, Go
             get_db: database,
             get_settings: lambda: settings,
             get_email_provider: lambda: provider,
-            get_credential_vault: lambda: vault,
+            get_encryption_provider: lambda: vault,
         })
         async with AsyncClient(transport=ASGITransport(app=app), base_url="https://api.example.test") as client:
             yield client, google
@@ -325,25 +323,6 @@ async def test_disconnect_retries_provider_revocation(
     stored = await db_session.scalar(select(ConnectedEmailAccount))
     assert stored is not None
     assert stored.access_ciphertext is stored.refresh_ciphertext is stored.subject_digest is None
-
-
-async def test_vault_uses_kms_key_and_bound_context(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The real vault adapter sends the configured managed key and identical context."""
-    key_arn = "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
-    kms = Session(aws_access_key_id="synthetic", aws_secret_access_key="synthetic").client(
-        "kms", region_name="us-east-1",
-    )
-    monkeypatch.setattr("app.modules.email_connections.vault._client", lambda region: kms)
-    vault = KmsCredentialVault(key_arn)
-    binding = "email:gmail:synthetic-record:refresh"
-    common = {"KeyId": key_arn, "EncryptionContext": {"binding": binding}}
-    ciphertext = b"synthetic-ciphertext"
-    with Stubber(kms) as stub:
-        stub.add_response("encrypt", {"CiphertextBlob": ciphertext}, common | {"Plaintext": b"value"})
-        stub.add_response("decrypt", {"Plaintext": b"value"}, common | {"CiphertextBlob": ciphertext})
-        assert await vault.seal("value", binding) == ciphertext
-        assert await vault.open(ciphertext, binding) == "value"
-        stub.assert_no_pending_responses()
 
 
 @pytest.mark.skipif(os.getenv("TEST_POSTGRES") != "1", reason="requires PostgreSQL row locking")

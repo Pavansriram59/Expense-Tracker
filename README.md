@@ -135,6 +135,10 @@ uvicorn app.main:app --reload --port 8000
 ```
 API Documentation will be available at: `http://localhost:8000/docs` (Swagger UI).
 
+#### Gmail credential encryption
+
+The backend uses Google Cloud KMS through a reusable encryption provider. When Gmail OAuth is enabled, configure `ENCRYPTION_PROVIDER=google_cloud_kms` and `GCP_KMS_KEY_NAME` in the backend environment, then authenticate with Application Default Credentials. See [Cloud KMS setup, rotation, and legacy AWS migration](docs/GCP_KMS.md) before deploying against a database with existing connected accounts.
+
 ### 2. Android Setup
 
 1. Open [`android/`](android/) as the project in Android Studio. Set Gradle JDK to JDK 17 and sync. For CLI use, set `JAVA_HOME` and `ANDROID_HOME`; Android Studio can also supply the SDK path through its untracked `local.properties`.

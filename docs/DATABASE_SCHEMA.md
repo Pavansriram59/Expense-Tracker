@@ -461,6 +461,8 @@ Revision `0003_pending_candidates` introduces `transaction_candidates` for unpos
 
 ### Phase 2C physical schema
 
+The Cloud KMS enhancement keeps the existing binary ciphertext columns. New ciphertext is stored as ASCII `gcp-kms:v1:<base64>` bytes with the record and credential purpose authenticated by KMS. Untagged legacy AWS values require the separately authorized migration described in [Cloud KMS provisioning and migration](GCP_KMS.md).
+
 Revision `0006_email_connections` adds two tables. Disconnect grants before a production downgrade that would remove the stored revocation credentials.
 
 | Table | Data and constraints |

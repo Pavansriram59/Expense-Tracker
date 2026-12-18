@@ -12,6 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.encryption.interface import EncryptionUnavailable, stored_text
 from app.core.exceptions import AppException, NotFoundException, UnauthorizedException
 from app.core.security import hash_token
 
@@ -30,7 +31,7 @@ class EmailAuthorization:
     def __init__(self, settings: Settings, connections: EmailConnections) -> None:
         self.connections = connections
         self.provider = connections.provider
-        self.vault = connections.vault
+        self.encryption = connections.encryption
         self.return_urls = {
             "android": settings.GMAIL_ANDROID_RETURN_URL, "angular": settings.GMAIL_ANGULAR_RETURN_URL,
         }
@@ -92,7 +93,8 @@ class EmailAuthorization:
             await db.delete(flow)
         else:
             result = secrets.token_urlsafe(32)
-            flow.code_ciphertext = await self.vault.seal(code, self._binding(flow.id))
+            encrypted = await self.encryption.encrypt(code, binding=self._binding(flow.id))
+            flow.code_ciphertext = encrypted.encode("ascii")
             flow.result_digest = hash_token(result)
             params.update(status="authorized", result=result)
         await db.commit()
@@ -113,9 +115,14 @@ class EmailAuthorization:
         await db.delete(flow)
         try:
             await self.connections.require_linkable(db, user_id)
-            code = await self.vault.open(flow.code_ciphertext, self._binding(flow.id))
+            code = await self.encryption.decrypt(
+                stored_text(flow.code_ciphertext), binding=self._binding(flow.id),
+            )
             subject, tokens = await self.provider.exchange(code, self._verifier(flow.id))
             await self.connections.save(db, user_id, subject, tokens)
+        except EncryptionUnavailable:
+            await db.rollback()
+            raise
         except AppException:
             await db.commit()
             raise
