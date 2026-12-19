@@ -12,7 +12,7 @@ httpx>=0.27.0,<0.30.0
 google-cloud-kms>=3.19.0,<4.0.0
 google-crc32c>=1.5.0,<2.0.0
 # Security & Validation
-# Local opt-in AES-256-GCM credential encryption.
+# Default AES-256-GCM credential encryption.
 cryptography>=51.0.1,<52.0.0
 pyjwt>=2.8.0,<3.0.0
 # Argon2id for new passwords; bcrypt remains available for existing hashes.

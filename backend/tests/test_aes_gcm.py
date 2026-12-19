@@ -2,7 +2,11 @@
 
 import base64
 import json
+import os
 import secrets
+import subprocess
+import sys
+from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -10,6 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.core.encryption.aes_gcm import AESGCMProvider
 from app.core.encryption.dependencies import build_encryption_provider
 from app.core.encryption.google_cloud_kms import GoogleCloudKMSProvider
 from app.core.encryption.interface import EncryptionProvider, EncryptionUnavailable
@@ -28,7 +33,9 @@ def keys() -> dict[str, str]:
     }
 
 
-def aes_settings(keys: dict[str, str], active: str, **changes: object) -> Settings:
+def aes_settings(
+    keys: dict[str, str], active: str, *, use_default: bool = False, **changes: object,
+) -> Settings:
     """Construct settings with synthetic OAuth configuration and an AES keyring."""
     values = {
         "SECRET_KEY": secrets.token_hex(32),
@@ -43,15 +50,62 @@ def aes_settings(keys: dict[str, str], active: str, **changes: object) -> Settin
         "AES_GCM_ACTIVE_KEY_ID": active,
         "AES_GCM_KEYS_JSON": json.dumps(keys),
     }
+    if use_default:
+        del values["ENCRYPTION_PROVIDER"]
     return Settings(_env_file=None, **(values | changes))
 
 
-def test_default_provider_remains_cloud_kms(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The default still selects the existing lazy Cloud KMS implementation."""
+async def test_default_provider_is_aes_gcm(keys: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without a provider override, the factory uses the configured AES keyring."""
     monkeypatch.delenv("ENCRYPTION_PROVIDER", raising=False)
-    settings = Settings(_env_file=None, GMAIL_OAUTH_ENABLED=False, GCP_KMS_KEY_NAME=KEY_NAME)
-    assert settings.ENCRYPTION_PROVIDER == "google_cloud_kms"
-    assert isinstance(build_encryption_provider(settings), GoogleCloudKMSProvider)
+    settings = aes_settings(keys, "old-v1", use_default=True, GCP_KMS_KEY_NAME=KEY_NAME)
+    assert settings.ENCRYPTION_PROVIDER == "aes_gcm"
+    provider = build_encryption_provider(settings)
+    assert isinstance(provider, AESGCMProvider)
+    assert await provider.decrypt(await provider.encrypt("fixture")) == "fixture"
+
+
+def test_disabled_gmail_does_not_generate_keys_or_fall_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ordinary auth can start without a keyring, but using encryption still fails closed."""
+    monkeypatch.delenv("ENCRYPTION_PROVIDER", raising=False)
+    settings = Settings(
+        _env_file=None, GMAIL_OAUTH_ENABLED=False, GCP_KMS_KEY_NAME=KEY_NAME,
+        AES_GCM_ACTIVE_KEY_ID="", AES_GCM_KEYS_JSON="",
+    )
+    assert settings.ENCRYPTION_PROVIDER == "aes_gcm"
+    assert not settings.AES_GCM_KEYS_JSON.get_secret_value()
+    with pytest.raises(EncryptionUnavailable):
+        build_encryption_provider(settings)
+
+
+def test_default_missing_keyring_prevents_backend_startup(tmp_path: Path) -> None:
+    """The actual app import fails safely before serving enabled Gmail without provisioned keys."""
+    env = os.environ.copy()
+    env.pop("ENCRYPTION_PROVIDER", None)
+    env.update({
+        "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+        "SECRET_KEY": secrets.token_hex(32),
+        "DATABASE_URL": "sqlite+aiosqlite:///:memory:",
+        "GMAIL_OAUTH_ENABLED": "true",
+        "GMAIL_IMPORT_ENABLED": "false",
+        "GMAIL_BACKGROUND_ENABLED": "false",
+        "GOOGLE_OAUTH_CLIENT_ID": "fixture-client",
+        "GOOGLE_OAUTH_CLIENT_SECRET": "synthetic-oauth-secret",
+        "GOOGLE_OAUTH_REDIRECT_URI": "https://api.example.test/callback",
+        "GMAIL_ANGULAR_RETURN_URL": "https://web.example.test/return",
+        "GMAIL_ANDROID_RETURN_URL": "https://android.example.test/return",
+        "GCP_KMS_KEY_NAME": KEY_NAME,
+        "AES_GCM_ACTIVE_KEY_ID": "",
+        "AES_GCM_KEYS_JSON": "",
+    })
+    result = subprocess.run(
+        [sys.executable, "-c", "import app.main"],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30, check=False,
+    )
+    assert result.returncode != 0
+    assert "AES_GCM_KEYS_JSON" in result.stderr
+    assert env["SECRET_KEY"] not in result.stderr
+    assert env["GOOGLE_OAUTH_CLIENT_SECRET"] not in result.stderr
 
 
 async def test_aes_round_trip_without_cloud_credentials(

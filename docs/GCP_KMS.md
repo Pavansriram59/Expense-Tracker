@@ -2,7 +2,7 @@
 
 The backend encrypts Google access tokens, refresh tokens and transient callback codes through the asynchronous `EncryptionProvider` contract. HTTP dependencies and the background Gmail worker resolve the same configured provider. The Google client uses ADC and is created lazily. Tests replace the interface or mock KMS RPCs.
 
-Cloud KMS is the default. An explicit `ENCRYPTION_PROVIDER=aes_gcm` selection uses [AES-256-GCM](AES_GCM.md) with a locally injected keyring. Existing Cloud KMS data requires the original key until a controlled transition has completed.
+Cloud KMS is an optional provider; [AES-256-GCM](AES_GCM.md) is now the default. Set `ENCRYPTION_PROVIDER=google_cloud_kms` explicitly on every API and worker that uses Cloud KMS, including installations that relied on the previous default. Existing Cloud KMS data requires the original key and provider selection until a controlled transition has completed.
 
 ## Provision a software symmetric key
 
@@ -46,6 +46,7 @@ If any legacy fields exist, plan a maintenance window, stop API and background w
 
 ```powershell
 python -m pip install -r requirements-aws-migration.lock
+$env:ENCRYPTION_PROVIDER = 'google_cloud_kms'
 python -m scripts.migrate_aws_kms --apply --aws-key-arn "ORIGINAL_AWS_KMS_KEY_ARN"
 python -m scripts.migrate_aws_kms
 ```

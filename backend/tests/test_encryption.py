@@ -68,10 +68,12 @@ def test_key_configuration() -> None:
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError, match="GCP_KMS_KEY_NAME"):
-        Settings(GMAIL_OAUTH_ENABLED=False, GCP_KMS_KEY_NAME=KEY + "/cryptoKeyVersions/1")
+        Settings(ENCRYPTION_PROVIDER="google_cloud_kms", GMAIL_OAUTH_ENABLED=False,
+                 GCP_KMS_KEY_NAME=KEY + "/cryptoKeyVersions/1")
     with pytest.raises(ValidationError, match="GCP_KMS_KEY_NAME"):
         Settings(
-            GMAIL_OAUTH_ENABLED=True, GCP_KMS_KEY_NAME="", GOOGLE_OAUTH_CLIENT_ID="fixture",
+            ENCRYPTION_PROVIDER="google_cloud_kms", GMAIL_OAUTH_ENABLED=True,
+            GCP_KMS_KEY_NAME="", GOOGLE_OAUTH_CLIENT_ID="fixture",
             GOOGLE_OAUTH_CLIENT_SECRET="fixture", GOOGLE_OAUTH_REDIRECT_URI="https://api.example.test/callback",
             GMAIL_ANDROID_RETURN_URL="https://android.example.test/return",
             GMAIL_ANGULAR_RETURN_URL="https://web.example.test/return",

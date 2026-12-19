@@ -24,6 +24,14 @@
 
 ---
 
+## 2026-12-19 — Phase 2C enhancement: AES-256-GCM default
+
+- Made AES-GCM the default selection in settings and kept Google Cloud KMS explicitly selectable through the same HTTP and worker factory.
+- Preserved the existing provider implementation and keyring validation. Gmail-enabled startup requires provisioned keys; no key is generated during startup.
+- Documented explicit Cloud KMS pinning before upgrading existing deployments, controlled disconnect/reconnect, and a proposed separately authorized KMS-to-AES conversion. The configured database refused connection; no credential migration occurred. [AES-GCM guide](docs/AES_GCM.md) · [Phase evidence](evidence/phase-02/2c/aes-default/SUMMARY.md)
+
+---
+
 ## 2026-12-19 — Phase 2C enhancement: optional AES-256-GCM
 
 - Added an opt-in async AES-256-GCM provider using the existing factory and credential bindings. Google Cloud KMS remains the default.

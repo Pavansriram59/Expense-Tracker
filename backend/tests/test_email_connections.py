@@ -339,16 +339,20 @@ async def test_disconnect_retries_provider_revocation(
 
 
 @pytest.mark.skipif(os.getenv("TEST_POSTGRES") != "1", reason="requires disposable PostgreSQL")
-async def test_aes_gcm_gmail_lifecycle(test_engine: AsyncEngine, db_session: AsyncSession) -> None:
-    """Exercise the HTTP provider factory, encrypted PostgreSQL fields, refresh and revocation."""
+async def test_aes_gcm_gmail_lifecycle(
+    test_engine: AsyncEngine, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exercise the default provider, encrypted PostgreSQL fields, refresh and revocation."""
+    monkeypatch.delenv("ENCRYPTION_PROVIDER", raising=False)
     settings = Settings(
         _env_file=None, GMAIL_OAUTH_ENABLED=True, GMAIL_IMPORT_ENABLED=True,
         GOOGLE_OAUTH_CLIENT_ID="mock-client", GOOGLE_OAUTH_CLIENT_SECRET="mock-secret",
         GOOGLE_OAUTH_REDIRECT_URI=REDIRECT, GMAIL_ANGULAR_RETURN_URL=RETURN_WEB,
-        GMAIL_ANDROID_RETURN_URL=RETURN_ANDROID, ENCRYPTION_PROVIDER="aes_gcm",
+        GMAIL_ANDROID_RETURN_URL=RETURN_ANDROID,
         GCP_KMS_KEY_NAME="", AES_GCM_ACTIVE_KEY_ID="fixture",
         AES_GCM_KEYS_JSON=json.dumps({"fixture": base64.b64encode(secrets.token_bytes(32)).decode()}),
     )
+    assert settings.ENCRYPTION_PROVIDER == "aes_gcm"
     encryption = build_encryption_provider(settings)
     async with gmail_client(test_engine, settings) as (client, google):
         headers = await identity(client)

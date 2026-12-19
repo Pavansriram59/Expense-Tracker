@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     GOOGLE_OAUTH_REDIRECT_URI: str = ""
     GMAIL_ANGULAR_RETURN_URL: str = ""
     GMAIL_ANDROID_RETURN_URL: str = ""
-    ENCRYPTION_PROVIDER: Literal["google_cloud_kms", "aes_gcm"] = "google_cloud_kms"
+    ENCRYPTION_PROVIDER: Literal["aes_gcm", "google_cloud_kms"] = "aes_gcm"
     GCP_KMS_KEY_NAME: str = ""
     AES_GCM_ACTIVE_KEY_ID: str = ""
     AES_GCM_KEYS_JSON: SecretStr = Field(default=SecretStr(""), repr=False)

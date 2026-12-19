@@ -1,6 +1,6 @@
-# Optional AES-256-GCM credential encryption
+# Default AES-256-GCM credential encryption
 
-Google Cloud KMS remains the default. Set `ENCRYPTION_PROVIDER=aes_gcm` to use the existing asynchronous encryption interface with the `cryptography` library on the backend. The HTTP and background worker factories read the same application configuration. Gmail OAuth, the public APIs, client applications and PostgreSQL column types are unchanged.
+AES-256-GCM is the backend default when `ENCRYPTION_PROVIDER` is unset. Google Cloud KMS remains available by explicitly setting `ENCRYPTION_PROVIDER=google_cloud_kms`. Both use the existing asynchronous encryption interface; the HTTP and background worker factories read the same application configuration. Gmail OAuth, the public APIs, client applications and PostgreSQL column types are unchanged. Before upgrading a deployment with existing Cloud KMS ciphertext, pin its original provider in the runtime environment and follow the compatibility guide below.
 
 ## Configuration and storage
 
@@ -12,7 +12,7 @@ AES_GCM_ACTIVE_KEY_ID=local-v1
 AES_GCM_KEYS_JSON={"local-v1":"<base64-encoded-32-byte-key>"}
 ```
 
-Key IDs are case-sensitive, immutable identifiers of 1–64 ASCII letters, digits, dots, underscores or hyphens. The keyring must be a nonempty JSON object with unique IDs and standard padded Base64 values. The active ID must exist. With Gmail OAuth enabled, invalid selected-provider settings fail application startup with sanitized errors. Google OAuth client credentials and HTTPS return URLs are still required.
+Key IDs are case-sensitive, immutable identifiers of 1–64 ASCII letters, digits, dots, underscores or hyphens. The keyring must be a nonempty JSON object with unique IDs and standard padded Base64 values. The active ID must exist. With Gmail OAuth enabled, missing or invalid selected-provider settings fail application startup with sanitized errors. When Gmail OAuth is disabled, ordinary application authentication can start without a keyring. Startup never generates a key; attempting to use AES encryption without a valid configured keyring fails closed. Google OAuth client credentials and HTTPS return URLs are still required.
 
 Each access token, refresh token or callback code is encrypted with AES-256-GCM and a fresh cryptographically random 12-byte nonce. The stored ASCII format is `aes-gcm:v1:<key-id>:<base64(nonce || ciphertext-and-tag)>`. The authentication tag is 16 bytes. Additional authenticated data is a compact UTF-8 JSON array of strings `["aes-gcm","v1","<key-id>","<binding>"]`, serialized without spaces. The unchanged binding identifies the record and purpose, such as `email:gmail:<record UUID>:refresh`. Altering it, swapping key IDs, corrupting bytes, or selecting an incompatible provider fails decryption with the existing `PROVIDER_UNAVAILABLE` error. Keys and provider credentials stay on the backend.
 
@@ -29,7 +29,7 @@ $pgBin = 'C:\Program Files\PostgreSQL\18\bin'
 
 Choose the actual local PostgreSQL port. Configure the existing local database host, role and password in `backend/.env`. Ensure `DATABASE_URL` is unset there, as it takes precedence over the separate database settings. Leave Gmail provider flags disabled for development unless live provider authorization has been cleared. Mocks exercise OAuth without accessing real mailboxes.
 
-From the repo root, generate the keyring once and retain it in a DPAPI-protected Windows file outside source control. This uses the current Windows account and machine for decryption. It never prints the key or places a literal key in PowerShell history.
+From the repo root, generate the keyring once for the fresh database and retain it in a DPAPI-protected Windows file outside source control. This uses the current Windows account and machine for decryption. It never prints the key or places a literal key in PowerShell history. The explicit provider setting in these commands also overrides any older `.env` selection of Cloud KMS.
 
 ```powershell
 $keyringPath = Join-Path $env:LOCALAPPDATA 'FinanceTracker\aes-gcm-keyring.dpapi'
@@ -101,15 +101,31 @@ Rotate keys in two deployment steps:
 
 Removing a key produces a safe decryption failure for retained ciphertext using that ID. It does not rewrite records or fall back to plaintext.
 
+For local rotation, load the existing DPAPI keyring, add a fresh 32-byte key under a new ID, and persist the expanded keyring with the same DPAPI protection. Back up the protected original, restart with the old active ID, and verify existing credentials remain readable. Then set the new active ID in the PowerShell session and update the ID used by the subsequent-session setup. For deployment, use a new pinned Secret Manager version for the expanded keyring, roll it out to every API and worker before switching the active ID, and retain earlier keys for stored ciphertext and recovery backups.
+
 ## Existing Cloud KMS credentials
 
-Provider ciphertexts are incompatible. Do not switch a database with existing Cloud KMS credentials to AES-GCM or switch AES-GCM data back to Cloud KMS without a planned transition. Run the existing read-only audit against the intended deployment database while Gmail authorization is disabled in the audit process:
+Provider ciphertexts are incompatible. Before rolling out the AES default to a deployment using Cloud KMS (including a deployment that relied on the previous implicit default), set `ENCRYPTION_PROVIDER=google_cloud_kms` and retain its original key configuration on every API and worker. Do not select AES-GCM for that database until a controlled transition is complete. Run the existing read-only audit against the intended deployment database while Gmail authorization is disabled in the audit process:
 
 ```powershell
 $env:GMAIL_OAUTH_ENABLED = 'false'
 python -m scripts.migrate_aws_kms
 ```
 
-The report counts legacy AWS, Google, AES and unknown formats; it contains no token data. The AWS migration is solely an AWS-to-Google path and refuses AES data or an AES target.
+The report counts legacy AWS, Google, AES and unknown formats; it contains no token data. The AWS migration is solely an AWS-to-Google path and refuses AES data or an AES target. If the inventory is unavailable, retain the existing provider and keys until it can be verified.
 
-For a controlled disconnect/reconnect, keep the original provider and keys available. Pause new connections and imports, back up encrypted data, and use the existing authenticated disconnect and retry endpoints for each affected connection while the old provider is active. Verify revocation results and that no retained ciphertext (including outstanding OAuth flows) still depends on the old provider; allow the existing flow lifecycle to finish or invalidate attempts through the connection API. Audit again before enabling AES-GCM, then obtain new consent for affected accounts. If any dependent records cannot be cleared safely, keep the old provider until an explicitly authorized, separately reviewed migration can decrypt with Cloud KMS, re-encrypt with AES-GCM and verify each value before writing. This enhancement performs no such migration. Preserve encrypted backups and old encryption keys for recovery.
+### Controlled disconnect and reconnect
+
+Keep the original provider and keys available. Pause new connections and imports, back up encrypted data, and use the existing authenticated disconnect and retry endpoints for each affected connection while the old provider is active. Verify revocation results and that no retained ciphertext (including outstanding OAuth flows) still depends on the old provider; allow the existing flow lifecycle to finish or invalidate attempts through the connection API. Audit again before enabling AES-GCM, then obtain new consent for affected accounts.
+
+### Proposed Cloud KMS-to-AES migration
+
+If a connection must retain its current grant, a separately reviewed maintenance procedure could preserve that grant:
+
+1. Inventory the affected fields and confirm the original Cloud KMS CryptoKey. Prepare the new AES keyring through the deployment's secret-management process. Test on disposable data and obtain explicit approval before any production credential migration.
+2. Stop API and worker writes, take an encrypted backup, and retain the original Cloud KMS key, its decrypt permission, and the new AES keyring.
+3. Under a record lock and transaction, derive each existing record-and-purpose binding and authenticate/decrypt its Cloud KMS ciphertext. Encrypt the recovered value with the AES provider using the same binding and its active key ID. Verify AES decryption returns the original value before replacing any ciphertext for that record; rollback on any failure. Never emit decrypted credentials.
+4. Make reruns resumable: verify already migrated AES fields with the retained keyring, reject unexpected versions, and inventory counts without logging token values or ciphertext.
+5. Confirm no dependent Google, legacy AWS or unknown ciphertext remains and verify the converted values before starting API and workers with the AES selection and compatible keyrings. Validate refresh and disconnect with approved test credentials.
+
+This enhancement does not execute or implement the production conversion. Keep both providers' original keys and encrypted backups available. During a paused cutover, restore the encrypted backup and previous provider configuration if rollback is required. After writers resume, a separately approved recovery or reverse conversion must preserve subsequent changes.
