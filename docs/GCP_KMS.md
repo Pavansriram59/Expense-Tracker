@@ -2,6 +2,8 @@
 
 The backend encrypts Google access tokens, refresh tokens and transient callback codes through the asynchronous `EncryptionProvider` contract. HTTP dependencies and the background Gmail worker resolve the same configured provider. The Google client uses ADC and is created lazily. Tests replace the interface or mock KMS RPCs.
 
+Cloud KMS is the default. An explicit `ENCRYPTION_PROVIDER=aes_gcm` selection uses [AES-256-GCM](AES_GCM.md) with a locally injected keyring. Existing Cloud KMS data requires the original key until a controlled transition has completed.
+
 ## Provision a software symmetric key
 
 Enable billing and install the Google Cloud CLI. Run these commands as an authorized administrator, replacing placeholders:
@@ -49,6 +51,8 @@ python -m scripts.migrate_aws_kms
 ```
 
 Authorize execution explicitly after reviewing the audit, database target and backup. The maintenance identity needs AWS `kms:Decrypt` on the original key and the new Cloud KMS key's encrypt/decrypt role. Untagged AWS blobs are decrypted with the original record-specific encryption context. The script verifies the Google-encrypted plaintext round trip before committing each record. A failure leaves the current record unchanged; reruns recognize and verify converted fields. Confirm zero legacy and unknown fields before starting the new release. Logs include aggregate counts and commit progress only.
+
+The audit also reports AES-GCM fields separately. The AWS migration's apply mode requires `ENCRYPTION_PROVIDER=google_cloud_kms` and refuses a database containing AES-GCM or unknown-version fields. It never converts AES-GCM data.
 
 For rollback during cutover, keep writers stopped and restore the encrypted pre-cutover backup with the old AWS-enabled release and configuration. If writes have resumed, plan a separate reverse migration or data recovery to preserve subsequent changes before restoring. Keep both keys and backups available until the cutover has been validated. Remove optional AWS migration tooling only after all affected deployments and recovery plans are verified.
 

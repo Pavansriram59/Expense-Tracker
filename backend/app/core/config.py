@@ -5,11 +5,19 @@ from functools import lru_cache
 from typing import Any, List, Literal, Union
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, computed_field, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationError, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
+from app.core.encryption.aes_gcm import parse_keyring
 from app.core.encryption.key_name import valid_key_name
+
+
+def _gmail_configuration_error(message: str) -> ValidationError:
+    """Suppress model-level input dictionaries that can include keyring secrets."""
+    return ValidationError.from_exception_data("Settings", [{
+        "type": "value_error", "loc": (), "input": "[redacted]", "ctx": {"error": ValueError(message)},
+    }], hide_input=True)
 
 
 class Settings(BaseSettings):
@@ -52,8 +60,10 @@ class Settings(BaseSettings):
     GOOGLE_OAUTH_REDIRECT_URI: str = ""
     GMAIL_ANGULAR_RETURN_URL: str = ""
     GMAIL_ANDROID_RETURN_URL: str = ""
-    ENCRYPTION_PROVIDER: Literal["google_cloud_kms"] = "google_cloud_kms"
+    ENCRYPTION_PROVIDER: Literal["google_cloud_kms", "aes_gcm"] = "google_cloud_kms"
     GCP_KMS_KEY_NAME: str = ""
+    AES_GCM_ACTIVE_KEY_ID: str = ""
+    AES_GCM_KEYS_JSON: SecretStr = Field(default=SecretStr(""), repr=False)
 
     # PostgreSQL Database
     POSTGRES_SERVER: str = Field(default="localhost", description="PostgreSQL host")
@@ -86,28 +96,46 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = Field(default="INFO", description="Logging level: DEBUG, INFO, WARNING, ERROR, CRITICAL")
     LOG_FORMAT: str = Field(default="json", description="Log output format: json | text")
 
+    @field_validator("AES_GCM_KEYS_JSON", mode="before")
+    @classmethod
+    def validate_aes_keyring_input(cls, value: object) -> object:
+        """Ensure a malformed input type cannot leak key material in validation errors."""
+        if not isinstance(value, (str, SecretStr)):
+            raise _gmail_configuration_error("AES_GCM_KEYS_JSON must be a JSON string")
+        return value
+
     @model_validator(mode="after")
     def validate_gmail_settings(self) -> "Settings":
-        """Require a configured web client, trusted targets, and Cloud KMS when enabled."""
-        if self.GCP_KMS_KEY_NAME and not valid_key_name(self.GCP_KMS_KEY_NAME):
-            raise ValueError("GCP_KMS_KEY_NAME must be a fully qualified Cloud KMS CryptoKey")
+        """Require trusted OAuth configuration and the selected encryption provider."""
+        if (self.ENCRYPTION_PROVIDER == "google_cloud_kms"
+                and self.GCP_KMS_KEY_NAME and not valid_key_name(self.GCP_KMS_KEY_NAME)):
+            raise _gmail_configuration_error("GCP_KMS_KEY_NAME must be a fully qualified Cloud KMS CryptoKey")
         if not self.GMAIL_OAUTH_ENABLED:
             return self
         if not self.GOOGLE_OAUTH_CLIENT_ID or not self.GOOGLE_OAUTH_CLIENT_SECRET.get_secret_value():
-            raise ValueError("Gmail integration requires Google OAuth client credentials")
+            raise _gmail_configuration_error("Gmail integration requires Google OAuth client credentials")
         targets = {
             "GOOGLE_OAUTH_REDIRECT_URI": self.GOOGLE_OAUTH_REDIRECT_URI,
             "GMAIL_ANGULAR_RETURN_URL": self.GMAIL_ANGULAR_RETURN_URL,
             "GMAIL_ANDROID_RETURN_URL": self.GMAIL_ANDROID_RETURN_URL,
         }
         for name, value in targets.items():
-            target = urlsplit(value)
-            if (target.scheme != "https" or not target.hostname or target.username is not None
+            try:
+                target = urlsplit(value)
+                hostname = target.hostname
+            except ValueError:
+                raise _gmail_configuration_error(f"{name} must be a valid HTTPS URL") from None
+            if (target.scheme != "https" or not hostname or target.username is not None
                     or target.query or target.fragment or any(c.isspace() for c in value)
                     or "?" in value or "#" in value or "\\" in value):
-                raise ValueError(f"{name} must be an absolute HTTPS URL without credentials or query")
-        if not self.GCP_KMS_KEY_NAME:
-            raise ValueError("GCP_KMS_KEY_NAME is required when Gmail authorization is enabled")
+                raise _gmail_configuration_error(f"{name} must be an absolute HTTPS URL without credentials or query")
+        if self.ENCRYPTION_PROVIDER == "aes_gcm":
+            try:
+                parse_keyring(self.AES_GCM_ACTIVE_KEY_ID, self.AES_GCM_KEYS_JSON.get_secret_value())
+            except ValueError as exc:
+                raise _gmail_configuration_error(str(exc)) from None
+        elif not self.GCP_KMS_KEY_NAME:
+            raise _gmail_configuration_error("GCP_KMS_KEY_NAME is required when Gmail authorization is enabled")
         return self
 
     @field_validator("SECRET_KEY")

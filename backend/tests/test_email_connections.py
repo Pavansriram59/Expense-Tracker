@@ -3,8 +3,11 @@
 import asyncio
 import base64
 import hashlib
+import json
 import os
+import secrets
 from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
@@ -16,7 +19,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
-from app.core.encryption.dependencies import get_encryption_provider
+from app.core.encryption.dependencies import build_encryption_provider, get_encryption_provider
+from app.core.encryption.interface import EncryptionProvider, EncryptionUnavailable
 from app.db.session import get_db
 from app.main import create_app
 from app.modules.email_connections.models import ConnectedEmailAccount, EmailOAuthFlow
@@ -98,15 +102,14 @@ class GoogleMock:
         return Response(200, json=payload)
 
 
-@pytest_asyncio.fixture(name="gmail")
-async def gmail(test_engine: AsyncEngine) -> AsyncIterator[tuple[AsyncClient, GoogleMock]]:
-    """Use the actual app and database with mocked Google HTTP responses and KMS."""
+@asynccontextmanager
+async def gmail_client(
+    test_engine: AsyncEngine, settings: Settings, encryption: EncryptionProvider | None = None,
+) -> AsyncIterator[tuple[AsyncClient, GoogleMock]]:
+    """Use the actual app and database with mocked Google HTTP responses."""
     app = create_app()
     sessions = async_sessionmaker(test_engine, expire_on_commit=False)
     google = GoogleMock()
-    settings = Settings(
-        GMAIL_IMPORT_ENABLED=True, GMAIL_ANGULAR_RETURN_URL=RETURN_WEB, GMAIL_ANDROID_RETURN_URL=RETURN_ANDROID,
-    )
 
     async def database() -> AsyncIterator[AsyncSession]:
         async with sessions() as db:
@@ -115,15 +118,25 @@ async def gmail(test_engine: AsyncEngine) -> AsyncIterator[tuple[AsyncClient, Go
 
     async with AsyncClient(transport=MockTransport(google.respond)) as google_http:
         provider = GoogleOAuthProvider(google_http, "mock-client", "mock-secret", REDIRECT)
-        vault = FakeVault()
         app.dependency_overrides.update({
             get_db: database,
             get_settings: lambda: settings,
             get_email_provider: lambda: provider,
-            get_encryption_provider: lambda: vault,
         })
+        if encryption is not None:
+            app.dependency_overrides[get_encryption_provider] = lambda: encryption
         async with AsyncClient(transport=ASGITransport(app=app), base_url="https://api.example.test") as client:
             yield client, google
+
+
+@pytest_asyncio.fixture(name="gmail")
+async def gmail(test_engine: AsyncEngine) -> AsyncIterator[tuple[AsyncClient, GoogleMock]]:
+    """Retain the existing KMS-independent mock credential fixture."""
+    settings = Settings(
+        GMAIL_IMPORT_ENABLED=True, GMAIL_ANGULAR_RETURN_URL=RETURN_WEB, GMAIL_ANDROID_RETURN_URL=RETURN_ANDROID,
+    )
+    async with gmail_client(test_engine, settings, FakeVault()) as value:
+        yield value
 
 
 async def identity(client: AsyncClient) -> dict[str, str]:
@@ -323,6 +336,65 @@ async def test_disconnect_retries_provider_revocation(
     stored = await db_session.scalar(select(ConnectedEmailAccount))
     assert stored is not None
     assert stored.access_ciphertext is stored.refresh_ciphertext is stored.subject_digest is None
+
+
+@pytest.mark.skipif(os.getenv("TEST_POSTGRES") != "1", reason="requires disposable PostgreSQL")
+async def test_aes_gcm_gmail_lifecycle(test_engine: AsyncEngine, db_session: AsyncSession) -> None:
+    """Exercise the HTTP provider factory, encrypted PostgreSQL fields, refresh and revocation."""
+    settings = Settings(
+        _env_file=None, GMAIL_OAUTH_ENABLED=True, GMAIL_IMPORT_ENABLED=True,
+        GOOGLE_OAUTH_CLIENT_ID="mock-client", GOOGLE_OAUTH_CLIENT_SECRET="mock-secret",
+        GOOGLE_OAUTH_REDIRECT_URI=REDIRECT, GMAIL_ANGULAR_RETURN_URL=RETURN_WEB,
+        GMAIL_ANDROID_RETURN_URL=RETURN_ANDROID, ENCRYPTION_PROVIDER="aes_gcm",
+        GCP_KMS_KEY_NAME="", AES_GCM_ACTIVE_KEY_ID="fixture",
+        AES_GCM_KEYS_JSON=json.dumps({"fixture": base64.b64encode(secrets.token_bytes(32)).decode()}),
+    )
+    encryption = build_encryption_provider(settings)
+    async with gmail_client(test_engine, settings) as (client, google):
+        headers = await identity(client)
+        flow_id, state = await begin(client, google, headers)
+        proof = await browser_return(client, state)
+        flow = await db_session.scalar(select(EmailOAuthFlow))
+        assert flow is not None and flow.code_ciphertext is not None
+        code = flow.code_ciphertext.decode("ascii")
+        assert code.startswith("aes-gcm:v1:fixture:")
+        assert await encryption.decrypt(code, binding=f"email:gmail:{flow.id}:code") == "fixture-code"
+        with pytest.raises(EncryptionUnavailable):
+            await encryption.decrypt(code, binding=f"email:gmail:{flow.id}:access")
+        await db_session.commit()
+
+        linked = await client.post(f"{BASE}/complete", headers=headers, json={
+            "flow_id": flow_id, "result": proof["result"],
+        })
+        assert linked.status_code == 200
+        account = await db_session.scalar(select(ConnectedEmailAccount))
+        assert account is not None and account.access_ciphertext and account.refresh_ciphertext
+        old_access, old_refresh = account.access_ciphertext, account.refresh_ciphertext
+        assert old_access.startswith(b"aes-gcm:v1:fixture:") and old_refresh.startswith(b"aes-gcm:v1:fixture:")
+        access_binding, refresh_binding = f"email:gmail:{account.id}:access", f"email:gmail:{account.id}:refresh"
+        assert await encryption.decrypt(old_access.decode(), binding=access_binding) == "synthetic-access"
+        assert await encryption.decrypt(old_refresh.decode(), binding=refresh_binding) == "synthetic-refresh"
+        with pytest.raises(EncryptionUnavailable):
+            await encryption.decrypt(old_refresh.decode(), binding=access_binding)
+        status = await client.get(f"{BASE}/status", headers=headers)
+        assert status.json()["status"] == "connected"
+        assert "synthetic-access" not in status.text and "synthetic-refresh" not in status.text
+        account.access_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        await db_session.commit()
+
+        google.rotate_refresh = True
+        sync = await client.post(f"{BASE}/sync", headers=headers)
+        assert sync.status_code == 200 and sync.json()["status"] == "completed"
+        await db_session.refresh(account)
+        assert account.access_ciphertext != old_access and account.refresh_ciphertext != old_refresh
+        assert account.access_ciphertext and account.refresh_ciphertext
+        assert await encryption.decrypt(account.access_ciphertext.decode(), binding=access_binding) == "new-access"
+        assert await encryption.decrypt(account.refresh_ciphertext.decode(), binding=refresh_binding) == "replacement-refresh"
+        await db_session.commit()
+        assert (await client.delete(f"{BASE}/disconnect", headers=headers)).status_code == 204
+        await db_session.refresh(account)
+        assert account.access_ciphertext is account.refresh_ciphertext is None
+        assert google.calls == ["authorization_code", "refresh_token", "revoke"]
 
 
 @pytest.mark.skipif(os.getenv("TEST_POSTGRES") != "1", reason="requires PostgreSQL row locking")

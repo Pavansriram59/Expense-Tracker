@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
+from app.core.encryption.aes_gcm import PREFIX as AES_PREFIX
 from app.core.encryption.dependencies import build_encryption_provider
 from app.core.encryption.google_cloud_kms import PREFIX
 from app.core.encryption.interface import EncryptionProvider, EncryptionUnavailable
@@ -28,7 +29,9 @@ LegacyDecrypt = Callable[[bytes, str], Awaitable[str]]
 def _format(value: bytes) -> str:
     if value.startswith(PREFIX.encode("ascii")):
         return "google"
-    if value.startswith(b"gcp-kms:"):
+    if value.startswith(AES_PREFIX.encode("ascii")):
+        return "aes"
+    if value.startswith((b"gcp-kms:", b"aes-gcm:")):
         return "unknown"
     return "legacy"
 
@@ -47,13 +50,15 @@ async def migrate_record(
             continue
         binding = f"email:{record.provider}:{record.id}:{purpose}"
         kind = _format(original)
-        if kind == "unknown":
+        if kind in {"aes", "unknown"}:
             raise EncryptionUnavailable()
         if kind == "google":
             await encryption.decrypt(original.decode("ascii"), binding=binding)
             continue
         plaintext = await legacy_decrypt(original, binding)
         ciphertext = await encryption.encrypt(plaintext, binding=binding)
+        if _format(ciphertext.encode("ascii")) != "google":
+            raise EncryptionUnavailable()
         verified = await encryption.decrypt(ciphertext, binding=binding)
         if not hmac.compare_digest(plaintext.encode("utf-8"), verified.encode("utf-8")):
             raise EncryptionUnavailable()
@@ -90,7 +95,7 @@ def _aws_reader(key_arn: str) -> LegacyDecrypt:
 
 
 async def _audit(sessions: async_sessionmaker[AsyncSession]) -> dict[str, int]:
-    counts = {"legacy": 0, "google": 0, "unknown": 0}
+    counts = {"legacy": 0, "google": 0, "aes": 0, "unknown": 0}
     async with sessions() as db:
         for model, fields in RECORDS:
             result = await db.stream(select(*(getattr(model, column) for column, _ in fields)))
@@ -130,13 +135,13 @@ async def main(apply: bool, key_arn: str) -> None:
         before = await _audit(sessions)
         print("Encrypted fields before:", before)
         if apply:
-            if before["unknown"]:
+            if settings.ENCRYPTION_PROVIDER != "google_cloud_kms" or before["aes"] or before["unknown"]:
                 raise EncryptionUnavailable()
             legacy_decrypt = await to_thread.run_sync(_aws_reader, key_arn)
             await _apply(sessions, legacy_decrypt, build_encryption_provider(settings))
             after = await _audit(sessions)
             print("Encrypted fields after:", after)
-            if after["legacy"] or after["unknown"]:
+            if after["legacy"] or after["aes"] or after["unknown"]:
                 raise EncryptionUnavailable()
     finally:
         await engine.dispose()

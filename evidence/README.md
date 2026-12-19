@@ -5,7 +5,7 @@ Add one row per completed phase. Link its summary and retain earlier entries.
 | Phase | Name | Completion status | Summary |
 | --- | --- | --- | --- |
 | 01 | Backend Foundation | Unified ingestion extension verified locally | [Summary](phase-01/SUMMARY.md) |
-| 02 | Authentication, Authorization, User Profiles and Gmail Connections | Phases 2A–2C published. Google Cloud KMS enhancement verified with mocks; legacy inventory and live cloud acceptance open. | [Phase 2A](phase-02/SUMMARY.md) · [Phase 2B](phase-02/2b/SUMMARY.md) · [Phase 2C](phase-02/2c/SUMMARY.md) · [Cloud KMS enhancement](phase-02/2c/gcp-kms/SUMMARY.md) |
+| 02 | Authentication, Authorization, User Profiles and Gmail Connections | Phases 2A–2C and Cloud KMS enhancement published. Optional AES-GCM verified on disposable PostgreSQL; configured legacy inventory and live cutover open. | [Phase 2A](phase-02/SUMMARY.md) · [Phase 2B](phase-02/2b/SUMMARY.md) · [Phase 2C](phase-02/2c/SUMMARY.md) · [Cloud KMS enhancement](phase-02/2c/gcp-kms/SUMMARY.md) · [AES-GCM enhancement](phase-02/2c/aes-gcm/SUMMARY.md) |
 | 03 | Android Foundation, UI Navigation, and APK Verification | 3A and 3B published on `develop`; 3C APK build verified, device verification outstanding | [Phase 3A](phase-03/SUMMARY.md) · [Phase 3B](phase-03/3b/SUMMARY.md) · [Phase 3C](phase-03/3c/SUMMARY.md) |
 | 04 | Account and Transaction Management | Phase 4A published on `develop`; Phase 4B implemented, awaiting Git approval | [Phase 4A](phase-04/SUMMARY.md) · [Phase 4B](phase-04/4b/SUMMARY.md) |
 | 05 | Angular Application Setup and UI Development | Phases 5A and 5B published; Phase 5C verified locally | [Phase 5A](phase-05/SUMMARY.md) · [Phase 5B](phase-05/5b/SUMMARY.md) · [Phase 5C](phase-05/5c/SUMMARY.md) |

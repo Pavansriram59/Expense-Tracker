@@ -24,6 +24,14 @@
 
 ---
 
+## 2026-12-19 — Phase 2C enhancement: optional AES-256-GCM
+
+- Added an opt-in async AES-256-GCM provider using the existing factory and credential bindings. Google Cloud KMS remains the default.
+- Validated secret keyrings at startup, authenticated version and key ID metadata, and supported rotation by retaining old keys. The schema, clients and Gmail business logic are unchanged.
+- Updated the legacy audit to identify AES ciphertext and prevent the AWS conversion tool from treating it as legacy data. The configured database remained unreachable; no live provider switch or credential migration was attempted. [AES-GCM setup](docs/AES_GCM.md) · [Phase evidence](evidence/phase-02/2c/aes-gcm/SUMMARY.md)
+
+---
+
 ## 2026-12-18 — Phase 2C enhancement: Google Cloud KMS
 
 - Introduced a shared authenticated encryption interface and wired Google Cloud KMS into Gmail OAuth, token renewal, revocation and background synchronization.

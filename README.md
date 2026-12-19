@@ -137,7 +137,7 @@ API Documentation will be available at: `http://localhost:8000/docs` (Swagger UI
 
 #### Gmail credential encryption
 
-The backend uses Google Cloud KMS through a reusable encryption provider. When Gmail OAuth is enabled, configure `ENCRYPTION_PROVIDER=google_cloud_kms` and `GCP_KMS_KEY_NAME` in the backend environment, then authenticate with Application Default Credentials. See [Cloud KMS setup, rotation, and legacy AWS migration](docs/GCP_KMS.md) before deploying against a database with existing connected accounts.
+The backend defaults to Google Cloud KMS through a reusable encryption provider. When Gmail OAuth is enabled, configure the selected provider. Cloud KMS uses `GCP_KMS_KEY_NAME` and Application Default Credentials; the optional `aes_gcm` provider uses an injected 256-bit keyring. See [Cloud KMS setup and migration](docs/GCP_KMS.md) and [AES-GCM setup and rotation](docs/AES_GCM.md) before deploying against a database with existing connected accounts.
 
 ### 2. Android Setup
 
