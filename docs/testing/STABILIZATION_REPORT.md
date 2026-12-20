@@ -1,0 +1,18 @@
+# Phase 10B — Application stabilization
+
+This phase builds on the published [Phase 10A security](../security/SECURITY_AUDIT.md) and [financial integrity](../security/FINANCIAL_INTEGRITY_AUDIT.md) fixes. It does not reopen those findings, change the API or database schema, or add dependencies.
+
+| Finding | Severity | Reproduction and evidence | Resolution and regression |
+| --- | --- | --- | --- |
+| STAB-01 — Gmail provider response handling | High | During a synthetic historical import, return one valid message and then a 503 with an oversized error body. Before the fix the valid message persisted, but the batch finished with errors instead of retrying the second delivery. | Classify status-only failures before streaming a body. Continue to bound successful content and inspect bounded 403 responses for scope or throttling reasons. The [retry test](../../backend/tests/test_gmail_import.py) verifies the same batch resumes without rereading the first message. |
+| STAB-02 — FastAPI worker shutdown | Medium | Enable the optional Gmail worker in a test, let it fail, then exit application lifespan. The old code propagated the task error without disposing the database engine. | Put database disposal in a nested cleanup block so it runs even when joining the worker fails. The [startup regression](../../backend/tests/test_startup.py) verifies cleanup while retaining the original failure. |
+| STAB-03 — Angular session transition | High | Hold a synthetic 401 response while signing in again. The interceptor retried the prior request after the account changed. The regression uses an in-memory HTTP transport and does not send a financial write. | Check the sign-in generation before refresh, retry, and expiry UI updates. Same-session token rotation still coalesces. See the [session tests](../../web/src/app/core/api/session.spec.ts). |
+| STAB-04 — Android acknowledged ledger overlay | High | Acknowledge an offline posting, then void it locally; the previous acknowledgement could keep it visible after the authoritative active page excluded it. Another client removing a row could also leave it showing in the default Android page. | Preserve the ID mapping and record the local void revision as a tombstone. A refreshed default page also records which acknowledgement revisions were visible to the fetch, so older overlays cannot repopulate the page while newer writes remain eligible. See the [cache tests](../../android/app/src/test/java/com/financetracker/data/transactions/PostingCacheTest.kt) and [Room test](../../android/app/src/androidTest/java/com/financetracker/data/transactions/TransactionOutboxRoomTest.kt). Device execution of the latter remains unverified. |
+
+## Trade-offs and remaining work
+
+- PostgreSQL remains authoritative for financial amounts. Only the Android cache projection changed; queued mutations, same-key retries and canonical transaction history are retained. Existing cached pages remain readable and gain acknowledgement coverage on the next default refresh.
+- The browser financial replay test uses the same bearer/idempotency contract as Android but is not a device test. The Android JVM suite covers delivery and cache projection; OS scheduling, process death on-device, Room instrumentation and actual app-to-app parity require a device or emulator.
+- No production credentials, live Gmail or KMS, hosted ingress, or production deployment was used. Existing Phase 10A release and dependency limitations remain open. Dependency audits were not repeated because there were no dependency changes.
+
+See the [test report](TEST_REPORT.md) for exact commands, outcomes and verification limits.

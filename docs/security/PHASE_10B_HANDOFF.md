@@ -1,4 +1,6 @@
-# Phase 10B handoff — not started
+# Phase 10A handoff to Phase 10B
+
+The handoff below is preserved as the starting scope. Actual execution and outstanding checks are recorded in the [Phase 10B test report](../testing/TEST_REPORT.md).
 
 ## Completed in 10A
 

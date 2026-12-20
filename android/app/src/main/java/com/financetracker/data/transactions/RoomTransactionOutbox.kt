@@ -117,12 +117,28 @@ internal class RoomTransactionOutbox @Inject constructor(
     override suspend fun acknowledge(mutation: TransactionMutation, result: WirePosting) = database.withTransaction {
         result.forOwner(mutation.owner)
         val id = mutation.localId
-        val data = Json.encodeToString(WirePosting.serializer(), result).encodeToByteArray()
-        dao.acknowledge(TransactionAcknowledgement(
-            mutation.owner, id, result.id, cipher.encrypt(mutation.owner, "ack:$id", data),
-        ))
+        val previous = dao.acknowledgement(mutation.owner, id)
+        if (previous == null || decodeAcknowledgement(previous).version < result.version) {
+            saveAcknowledgement(mutation.owner, id, result)
+        }
         dao.bindServerId(mutation.owner, id, result.id)
         dao.remove(mutation.owner, mutation.mutationId)
+    }
+
+    /** Preserve local ID mapping while preventing an older queued write from reviving a void. */
+    suspend fun rememberVoid(owner: String, result: WirePosting) = database.withTransaction {
+        result.forOwner(owner)
+        val previous = dao.acknowledgement(owner, result.id) ?: return@withTransaction
+        if (decodeAcknowledgement(previous).version <= result.version) {
+            saveAcknowledgement(owner, previous.localId, result)
+        }
+    }
+
+    private suspend fun saveAcknowledgement(owner: String, id: String, result: WirePosting) {
+        val data = Json.encodeToString(WirePosting.serializer(), result).encodeToByteArray()
+        dao.acknowledge(TransactionAcknowledgement(
+            owner, id, result.id, cipher.encrypt(owner, "ack:$id", data),
+        ))
     }
 
     private suspend fun blockedHead(owner: String, change: LocalTransactionChange): TransactionMutation {

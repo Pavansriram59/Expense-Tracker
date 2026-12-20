@@ -51,6 +51,9 @@ class TransactionOutboxRoomTest {
                 assertEquals(listOf(null to 0, "server-id" to 1), attempts)
                 assertTrue(queue.observe("owner").first().isEmpty())
                 assertEquals("13.50", queue.cachedResult("owner", "server-id")?.amount)
+                val acknowledged = checkNotNull(queue.cachedResult("owner", "server-id"))
+                queue.rememberVoid("owner", acknowledged.copy(version = 3, status = "VOIDED"))
+                assertEquals("VOIDED", queue.cachedResult("owner", "creation-key")?.status)
             }
         } finally {
             context.deleteDatabase(name)

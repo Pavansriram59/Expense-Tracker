@@ -121,7 +121,12 @@ internal data class WireCandidate(
 }
 
 @Serializable
-internal data class WirePage<T>(val items: List<T>, @SerialName("has_more") val hasMore: Boolean)
+internal data class WirePage<T>(
+    val items: List<T>,
+    @SerialName("has_more") val hasMore: Boolean,
+    // Only populated in the encrypted local cache; absent in API responses and older caches.
+    val coveredAcknowledgements: Map<String, Int> = emptyMap(),
+)
 
 @Serializable
 internal data class WireRevision(val version: Int, val draft: WireDraft)

@@ -52,4 +52,26 @@ describe('browser session interceptor', () => {
     foreign.flush([]);
     await request;
   });
+
+  it('does not replay a delayed unauthorized write after signing in again', async () => {
+    const initial = session.refresh();
+    http.expectOne('/api/v1/auth/browser/refresh').flush({ access_token: jwt(1) });
+    await initial;
+
+    const path = '/api/v1/transactions';
+    const result = firstValueFrom(TestBed.inject(HttpClient).post(path, {})).catch(error => error);
+    const original = http.expectOne(path);
+    const login = session.login({ email: 'second@example.test', password: 'synthetic-password' });
+    const replacement = 'header.' + btoa(JSON.stringify({ sub: 'second', sid: 'next-session' })) + '.signature';
+    http.expectOne('/api/v1/auth/browser/login').flush({ access_token: replacement });
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    http.expectOne('/api/v1/users/me').flush({ id: 'second' });
+    await login;
+
+    original.flush({}, { status: 401, statusText: 'Unauthorized' });
+    await Promise.resolve();
+    http.expectNone(path);
+    expect((await result).status).toBe(401);
+    expect(session.token()).toBe(replacement);
+  });
 });

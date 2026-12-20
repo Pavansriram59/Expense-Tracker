@@ -150,6 +150,9 @@ class GmailApi:
         try:
             async with self.http.stream("GET", url, params=params, headers={"Authorization": f"Bearer {token}"}) as result:
                 payload = bytearray()
+                # Only a 403 needs a body to distinguish scope loss from provider throttling.
+                if result.status_code not in {200, 403}:
+                    self._check_status(result, payload)
                 async for chunk in result.aiter_bytes(chunk_size=16_384):
                     payload.extend(chunk)
                     if len(payload) > _MAX_RESPONSE:

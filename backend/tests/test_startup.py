@@ -1,7 +1,34 @@
 """Tests verifying application initialization and startup."""
 
+import asyncio
+from unittest.mock import AsyncMock
+
 import pytest
 from httpx import AsyncClient
+
+from app import main
+from app.core.config import Settings
+
+
+async def test_lifespan_disposes_database_if_gmail_worker_has_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failed optional worker must not bypass database cleanup."""
+    crashed = asyncio.Event()
+
+    async def fail(_settings: Settings) -> None:
+        crashed.set()
+        raise RuntimeError("Synthetic worker failure")
+
+    close = AsyncMock()
+    for flag in ("GMAIL_BACKGROUND_ENABLED", "GMAIL_OAUTH_ENABLED", "GMAIL_IMPORT_ENABLED"):
+        monkeypatch.setattr(main.settings, flag, True)
+    monkeypatch.setattr(main, "setup_logging", lambda **_: None)
+    monkeypatch.setattr(main, "resume_gmail_batches", fail)
+    monkeypatch.setattr(main, "close_db_engine", close)
+    async with asyncio.timeout(3):
+        with pytest.raises(RuntimeError, match="Synthetic worker failure"):
+            async with main.lifespan(main.app):
+                await crashed.wait()
+    close.assert_awaited_once()
 
 
 @pytest.mark.asyncio

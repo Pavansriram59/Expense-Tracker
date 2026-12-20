@@ -25,6 +25,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -63,9 +64,13 @@ internal class RoomLedgerRepository @Inject constructor(
         }.flowOn(Dispatchers.IO)
 
     override suspend fun refreshPostings(session: AccountSession, filter: LedgerFilter, page: Int) {
+        // The canonical page supersedes writes already acknowledged when this request began.
+        val covered = if (page == 1 && filter == LedgerFilter()) {
+            outbox.observeAcknowledgements(session.owner).first().associate { it.id to it.version }
+        } else emptyMap()
         val response = authenticated { api.list(session.bearer, filter.toQuery(page)) }
         response.items.forEach { it.forOwner(session.owner) }
-        write(session.owner, postingKey(filter, page), postingSerializer, response)
+        write(session.owner, postingKey(filter, page), postingSerializer, response.copy(coveredAcknowledgements = covered))
     }
 
     override suspend fun refreshCandidates(session: AccountSession, status: String, page: Int) {
@@ -104,7 +109,9 @@ internal class RoomLedgerRepository @Inject constructor(
     }
 
     override suspend fun void(session: AccountSession, id: String) {
-        authenticated { api.void(session.bearer, id) }.forOwner(session.owner)
+        val serverId = outbox.cachedResult(session.owner, id)?.id ?: id
+        val voided = authenticated { api.void(session.bearer, serverId) }
+        outbox.rememberVoid(session.owner, voided)
     }
 
     override suspend fun review(session: AccountSession, id: String, version: Int, draft: PostingDraft) {
@@ -167,7 +174,7 @@ internal class RoomLedgerRepository @Inject constructor(
 }
 
 /** Overlay acknowledged writes until a server page has caught up, never displaying an ID twice. */
-private fun mergeAcknowledgements(
+internal fun mergeAcknowledgements(
     cached: WirePage<WirePosting>?, acknowledgements: List<WirePosting>, filter: LedgerFilter, page: Int,
 ): WirePage<WirePosting>? {
     val includeNew = page == 1 && filter == LedgerFilter()
@@ -175,9 +182,15 @@ private fun mergeAcknowledgements(
     val items = cached?.items.orEmpty().associateBy { it.id }.toMutableMap()
     acknowledgements.forEach { confirmed ->
         val older = items[confirmed.id]
-        if (older != null && older.version < confirmed.version) {
+        if (confirmed.status == "VOIDED") {
+            if (older != null && older.version <= confirmed.version) items.remove(confirmed.id)
+        } else if (older != null && older.version < confirmed.version) {
             if (matchesFilter(confirmed, filter)) items[confirmed.id] = confirmed else items.remove(confirmed.id)
-        } else if (older == null && includeNew) items[confirmed.id] = confirmed
+        } else if (older == null && includeNew &&
+            confirmed.version > (cached?.coveredAcknowledgements?.get(confirmed.id) ?: 0)
+        ) {
+            items[confirmed.id] = confirmed
+        }
     }
     val sorted = items.values.sortedWith(
         compareByDescending<WirePosting> { Instant.parse(it.date) }.thenByDescending { it.id },

@@ -24,6 +24,9 @@ export class BrowserSession {
   /** Return the current bearer credential without persisting it. */
   token(): string { return this.access; }
 
+  /** Identify the sign-in that owns an in-flight request, independently of token rotation. */
+  epoch(): number { return this.generation; }
+
   /** Register using the native contract, then create the browser session. */
   async register(values: Credentials, name: string): Promise<void> {
     await firstValueFrom(this.http.post<Profile>(apiRoot + '/auth/register', {
@@ -141,14 +144,19 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   if (!request.url.startsWith(apiRoot + '/') || request.url.startsWith(apiRoot + '/auth/')) return next(request);
   const session = inject(BrowserSession);
   const token = session.token();
+  const epoch = session.epoch();
   const authorized = (access: string) => request.clone({ setHeaders: { Authorization: 'Bearer ' + access } });
 
   return next(token ? authorized(token) : request).pipe(catchError((error: unknown) => {
-    if (!(error instanceof HttpErrorResponse) || error.status !== 401 || !token) return throwError(() => error);
+    if (!(error instanceof HttpErrorResponse) || error.status !== 401 || !token || session.epoch() !== epoch) {
+      return throwError(() => error);
+    }
     return from(session.refresh(token)).pipe(
-      switchMap(access => next(authorized(access))),
+      switchMap(access => session.epoch() === epoch ? next(authorized(access)) : throwError(() => error)),
       catchError((failure: unknown) => {
-        if (failure instanceof HttpErrorResponse && failure.status === 401 && session.token()) session.expire();
+        if (failure instanceof HttpErrorResponse && failure.status === 401 && session.epoch() === epoch) {
+          session.expire();
+        }
         return throwError(() => failure);
       }),
     );

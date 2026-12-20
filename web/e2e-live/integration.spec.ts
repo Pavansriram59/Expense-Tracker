@@ -103,3 +103,50 @@ test('real session and financial workflows through Angular and FastAPI', async (
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Financial overview' })).toBeVisible();
 });
+
+test('native-contract replay posts once and Angular shows the same balance', async ({ page, request, baseURL }) => {
+  const api = baseURL + '/api/v1';
+  const email = 'native-replay-' + crypto.randomUUID() + '@example.com';
+  const password = 'Synthetic-preview-456';
+  expect((await request.post(api + '/auth/register', {
+    data: { email, password, full_name: 'Sync fixture' },
+  })).status()).toBe(201);
+  const login = await request.post(api + '/auth/login', { data: { email, password } });
+  expect(login.ok()).toBe(true);
+  const headers = { Authorization: 'Bearer ' + (await login.json()).access_token };
+  const accountResponse = await request.post(api + '/accounts', {
+    headers, data: { name: 'Sync account', account_type: 'BANK', currency: 'INR', opening_balance: '500.00' },
+  });
+  expect(accountResponse.status()).toBe(201);
+  const accountId = (await accountResponse.json()).id;
+  const posting = {
+    headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() },
+    data: {
+      account_id: accountId, transaction_type: 'EXPENSE', amount: '20.01', currency: 'INR',
+      transaction_date: new Date().toISOString(), description: 'Synced draft',
+    },
+  };
+  const first = await request.post(api + '/transactions', posting);
+  const replay = await request.post(api + '/transactions', posting);
+  expect(first.status()).toBe(201);
+  expect(replay.status()).toBe(201);
+  expect((await replay.json()).id).toBe((await first.json()).id);
+
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Log in', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Financial overview' })).toBeVisible();
+  await expect(page.getByText('₹479.99', { exact: true }).first()).toBeVisible();
+  await page.getByRole('link', { name: 'Transactions', exact: true }).press('Enter');
+  await expect(page.getByRole('row').filter({ hasText: 'Synced draft' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Void Synced draft' }).press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Void transaction', exact: true }).press('Enter');
+  await expect(page.getByRole('row').filter({ hasText: 'Synced draft' })).toHaveCount(0);
+
+  const balance = await request.get(api + '/accounts/' + accountId, { headers });
+  expect(balance.ok()).toBe(true);
+  expect((await balance.json()).current_balance).toBe('500.00');
+});

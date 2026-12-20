@@ -313,3 +313,35 @@ async def test_gmail_message_retry_exhaustion_continues_page(
             await db_session.commit()
     assert response.json()["status"] == "completed_with_errors"
     assert response.json()["failed"] == response.json()["staged"] == 1
+
+
+async def test_large_gmail_outage_body_does_not_discard_retry_checkpoint(
+    gmail: tuple[AsyncClient, GoogleMock], db_session: AsyncSession,
+) -> None:
+    """A provider outage can return HTML larger than the success payload budget."""
+    client, google = gmail
+    headers = await identity(client)
+    assert (await link(client, google, headers)).status_code == 200
+    reads: list[str] = []
+
+    def respond(request: Request) -> Response:
+        operation = request.url.path.rsplit("/", 1)[1]
+        reads.append(operation)
+        if operation == "messages":
+            return Response(200, json={"messages": [{"id": "saved"}, {"id": "retry"}]})
+        if operation == "retry" and reads.count(operation) == 1:
+            return Response(503, content=b" " * (600 * 1024), headers={"Retry-After": "60"})
+        return message(operation)
+
+    google.mailbox = respond
+    key = {"batch_id": str(uuid4())}
+    first = await client.post(f"{BASE}/sync", headers=headers, json=RANGE | key)
+    assert first.status_code == 200
+    assert (first.json()["status"], first.json()["staged"]) == ("retry_wait", 1)
+    batch = await db_session.scalar(select(GmailImportBatch))
+    assert batch is not None
+    batch.retry_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db_session.commit()
+    final = await client.post(f"{BASE}/sync", headers=headers, json=key)
+    assert (final.json()["status"], final.json()["staged"]) == ("completed", 2)
+    assert reads == ["messages", "saved", "retry", "retry"]
