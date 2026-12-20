@@ -92,9 +92,7 @@ async def _target(
     kind = "EXPENSE" if facts.direction == "debit" else "INCOME"
     draft = Draft.model_validate(primary.reviewed_draft) if primary.reviewed_draft else None
     current = posting or draft
-    if current is not None and (current.transaction_type, current.currency, Decimal(current.amount)) != (
-        kind, facts.currency, facts.amount,
-    ):
+    if current is not None and (current.transaction_type, current.currency) != (kind, facts.currency):
         return None
     if posting is not None and posting.voided_at is not None:
         return None
@@ -107,6 +105,11 @@ async def _target(
         ))
         if suffix and suffix != facts.account_reference:
             match = Match("POTENTIAL", (*match.reasons, "POSTING_ACCOUNT_DIFFERS"))
+    if current is not None and Decimal(current.amount) != facts.amount:
+        if match.level != "HIGH_CONFIDENCE":
+            return None
+        # The two original observations still match. Never auto-link to a corrected amount.
+        match = Match("POTENTIAL", (*match.reasons, "POSTING_AMOUNT_DIFFERS"))
     if match.level == "HIGH_CONFIDENCE" and await _already_has_source(db, row, primary, posting):
         match = Match("POTENTIAL", (*match.reasons, "SOURCE_ALREADY_PRESENT"))
     return Opportunity(peer, primary, posting, match)

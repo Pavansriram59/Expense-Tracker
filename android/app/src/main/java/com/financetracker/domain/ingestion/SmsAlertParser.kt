@@ -65,7 +65,7 @@ internal class SmsAlertParser @Inject constructor() {
             else -> null
         }
         return when {
-            Reversal.containsMatchIn(alert) && (credit || Reversed.containsMatchIn(alert)) ->
+            Reversal.containsMatchIn(alert) && (debit || credit || Reversed.containsMatchIn(alert)) ->
                 "reversal" to direction.takeIf { it == "credit" }
             Refund.containsMatchIn(alert) && (credit || debit || Refunded.containsMatchIn(alert)) ->
                 "refund" to direction

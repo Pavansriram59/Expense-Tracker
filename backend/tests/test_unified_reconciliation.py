@@ -154,6 +154,37 @@ async def test_late_gmail_observation_attaches_to_confirmed_sms(
     assert await balance(client, headers, bank) == "800.00"
 
 
+async def test_late_gmail_after_amount_correction_requires_duplicate_review(
+    gmail: tuple[AsyncClient, GoogleMock],
+) -> None:
+    """Corrections must not hide strong source evidence of an already posted payment."""
+    client, google = gmail
+    headers = await identity(client)
+    assert (await link(client, google, headers)).status_code == 200
+    bank = await account(client, headers, "Synthetic bank", "2000")
+    original = await sms(client, headers, "corrected-sms")
+    corrected = draft(bank, "EXPENSE", "1150", transaction_date=TIME)
+    posted = await decide(client, headers, original, action="CONFIRM", draft=corrected)
+    assert posted.status_code == 200, posted.text
+    payment_id = posted.json()["transaction_id"]
+
+    mock_mail(google, {"late-email": alert("1200")})
+    await run_import(client, headers, str(uuid4()))
+    [email] = await pending(client, headers)
+    path = f"{CANDIDATES}/{email['id']}/matches"
+    [match] = (await client.get(path, headers=headers)).json()
+    assert match["transaction_id"] == payment_id
+    assert "POSTING_AMOUNT_DIFFERS" in match["reasons"]
+    blocked = await decide(client, headers, email, action="CONFIRM", draft=corrected)
+    assert blocked.status_code == 409 and blocked.json()["code"] == "POTENTIAL_DUPLICATE"
+    attached = await decide(client, headers, email, action="DUPLICATE", transaction_id=payment_id)
+    assert attached.status_code == 200, attached.text
+    [payment] = (await client.get(TX, headers=headers)).json()["items"]
+    assert payment["amount"] == "1150.00"
+    assert {item["source"] for item in payment["sources"]} == {"SMS", "GMAIL"}
+    assert await balance(client, headers, bank) == "850.00"
+
+
 @pytest.mark.parametrize("resolve", ["link", "separate"])
 async def test_uncertain_match_requires_explicit_review(
     gmail: tuple[AsyncClient, GoogleMock], resolve: str,

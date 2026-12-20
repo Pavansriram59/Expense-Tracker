@@ -13,6 +13,7 @@ Add one row per completed phase. Link its summary and retain earlier entries.
 | 07 | Gmail/SMS Ingestion, Reconciliation and Client Integration | 07A published; 07B implemented with synthetic inputs, browser runtime and physical-device verification limited | [Final summary](phase-07/SUMMARY.md) · [07A baseline](phase-07/7a/SUMMARY.md) · [07B validation](phase-07/TEST_RESULTS.md) |
 | 08 | Budgets, savings goals, analytics, recurring payments and reminders | Implemented; backend, web and Android build verified; Android device acceptance open | [Phase 08 overview](phase-08/SUMMARY.md) · [08B validation](phase-08/8b/TEST_RESULTS.md) |
 | 09 | Android Offline Synchronization; Gmail Synchronization and Cross-Platform Consistency | 09A published on develop; 09B implemented with synthetic checks, live Gmail and Android device acceptance open | [Phase 09A](phase-09/SUMMARY.md) · [Phase 09B](phase-09/9b/SUMMARY.md) |
+| 10 | Security Audit and Financial Data Integrity | Phase 10A implemented; Git approval pending, deployment and Phase 10B verification open | [Phase 10A](phase-10/SUMMARY.md) |
 
 ## Evidence map
 

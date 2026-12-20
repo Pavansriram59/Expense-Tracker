@@ -11,7 +11,7 @@ from httpx import AsyncClient
 from app.modules.recurring.calendar import next_date
 from tests.test_accounts import login
 from tests.test_email_connections import GoogleMock, gmail as gmail_fixture, identity, link  # noqa: F401
-from tests.test_transactions import CANDIDATES, TX, account, draft, post
+from tests.test_transactions import CANDIDATES, TX, account, balance, draft, post
 from tests.test_unified_reconciliation import TIME, alert, decide, mock_mail, pending, run_import, sms
 
 ROOT = "/api/v1/recurring"
@@ -71,6 +71,32 @@ async def test_recurring_http_workflow(client: AsyncClient) -> None:
     assert resumed["status"] == "ACTIVE"
     assert (await client.delete(path, headers=auth, params={"version": resumed["version"]})).json()["status"] == "CANCELLED"
     assert (await client.get(path + "/history", headers=auth)).json()[-1]["transaction_id"] == first["transaction_id"]
+
+
+@pytest.mark.asyncio
+async def test_linked_recurring_payment_rejects_incompatible_financial_edit(client: AsyncClient) -> None:
+    """Do not leave an occurrence paid by a posting that no longer matches it."""
+    auth = await login(client, "recurring-edit")
+    bank = await account(client, auth, "Synthetic account", "500")
+    today = datetime.now(UTC).date().isoformat()
+    schedule = await client.post(ROOT, headers=auth, json={
+        "name": "Synthetic bill", "account_id": bank, "transaction_type": "EXPENSE",
+        "amount": "85", "frequency": "MONTHLY", "start_date": today,
+    })
+    assert schedule.status_code == 201, schedule.text
+    payment = await post(client, auth, draft(
+        bank, "EXPENSE", "85", transaction_date=f"{today}T12:00:00Z", description="Synthetic bill",
+    ), "scheduled")
+    assert payment.status_code == 201, payment.text
+    path = f"{TX}/{payment.json()['id']}"
+
+    edited = await client.patch(path, headers=auth, json={
+        "version": 1, "draft": draft(bank, "EXPENSE", "95", transaction_date=f"{today}T12:00:00Z"),
+    })
+    assert edited.status_code == 409
+    assert edited.json()["code"] == "RECURRING_PAYMENT_LOCKED"
+    assert await balance(client, auth, bank) == "415.00"
+    assert (await client.get(path, headers=auth)).json()["version"] == 1
 
 
 @pytest.mark.skipif(os.getenv("TEST_POSTGRES") != "1", reason="Requires PostgreSQL owner locks")

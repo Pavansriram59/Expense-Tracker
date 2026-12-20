@@ -1,5 +1,8 @@
 """Tests verifying centralized Pydantic settings and env parsing."""
 
+import pytest
+from pydantic import ValidationError
+
 from app.core.config import Settings, parse_cors_origins
 
 
@@ -30,6 +33,22 @@ def test_cors_origins_parsing() -> None:
 
     # None / Empty
     assert parse_cors_origins(None) == []
+
+
+@pytest.mark.parametrize("origin", ["*", "null", "http://example.test", "https://app.example.test/path"])
+def test_production_cors_rejects_non_https_origins(origin: str) -> None:
+    """Require an explicit, exact HTTPS origin for credentialed CORS."""
+    with pytest.raises(ValidationError, match="CORS_ORIGINS"):
+        Settings(_env_file=None, ENVIRONMENT="production", CORS_ORIGINS=[origin])
+
+
+def test_production_cors_defaults_to_same_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not implicitly trust development origins in production."""
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    assert Settings(_env_file=None, ENVIRONMENT="production").CORS_ORIGINS == []
+    assert Settings(
+        _env_file=None, ENVIRONMENT="production", CORS_ORIGINS="https://app.example.test:8443",
+    ).CORS_ORIGINS == ["https://app.example.test:8443"]
 
 
 def test_computed_database_urls() -> None:

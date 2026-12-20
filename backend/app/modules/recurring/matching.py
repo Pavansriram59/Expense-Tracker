@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import and_, case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import ConflictException
 from app.modules.accounts.models import Account
 from app.modules.finance_periods import midnight
 from app.modules.ingestion.contracts import NormalizedTransaction
@@ -38,6 +39,20 @@ def same_payment(row: Occurrence, draft: Draft | Transaction) -> bool:
     return (str(draft.account_id), draft.currency, draft.transaction_type, Decimal(draft.amount)) == (
         detail["account_id"], detail["currency"], detail["transaction_type"], Decimal(detail["amount"]),
     )
+
+
+async def guard_payment_edit(db: AsyncSession, posting: Transaction, draft: Draft) -> None:
+    """Prevent a financial edit from invalidating a confirmed recurring payment."""
+    if posting.account_id == draft.account_id and posting.amount == Decimal(draft.amount):
+        return
+    occurrence = await db.scalar(select(Occurrence).where(
+        Occurrence.user_id == posting.user_id, Occurrence.transaction_id == posting.id,
+    ))
+    if occurrence is not None and not same_payment(occurrence, draft):
+        raise ConflictException(
+            "Void this payment before recording a different amount or account.",
+            code="RECURRING_PAYMENT_LOCKED",
+        )
 
 
 async def _nearby(

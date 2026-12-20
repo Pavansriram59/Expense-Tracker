@@ -12,7 +12,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
-from app.core.exceptions import register_exception_handlers
+from app.core.exceptions import register_exception_handlers, unhandled_exception_handler
 from app.core.health import router as health_router
 from app.core.logging import setup_logging
 from app.db.session import close_db_engine
@@ -51,16 +51,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # 1. CORS Middleware
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.CORS_ORIGINS,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
-    # 2. Request Tracing & Timing Middleware
+    # 1. Request tracing, timing and safe fallback before the ASGI server can log details.
     @app.middleware("http")
     async def request_tracing_middleware(
         request: Request,
@@ -70,12 +61,24 @@ def create_app() -> FastAPI:
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         request.state.request_id = request_id
 
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            response = await unhandled_exception_handler(request, exc)
 
         process_time_ms = (time.perf_counter() - start_time) * 1000.0
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Response-Time-Ms"] = f"{process_time_ms:.2f}"
         return response
+
+    # 2. CORS also applies to the sanitized error response.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     # 3. Global Exception Handlers
     register_exception_handlers(app)

@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -174,6 +174,22 @@ async def browser_return(client: AsyncClient, state: str) -> dict[str, str]:
     assert not location.query
     assert "fixture-code" not in response.headers["location"]
     return {key: value[0] for key, value in parse_qs(location.fragment).items()}
+
+
+async def test_callback_does_not_store_a_code_after_logout(
+    gmail: tuple[AsyncClient, GoogleMock], db_session: AsyncSession,
+) -> None:
+    """A revoked app session can no longer receive Google authorization artifacts."""
+    client, google = gmail
+    auth = await identity(client)
+    flow_id, state = await begin(client, google, auth)
+    assert (await client.post("/api/v1/auth/logout", headers=auth)).status_code == 204
+    response = await client.get(f"{BASE}/callback", params={"state": state, "code": "fixture-code"})
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_OAUTH_STATE"
+    flow = await db_session.scalar(select(EmailOAuthFlow).where(EmailOAuthFlow.id == UUID(flow_id)))
+    assert flow is None or (flow.code_ciphertext is None and flow.result_digest is None)
+    assert not google.calls
 
 
 async def link(client: AsyncClient, google: GoogleMock, headers: dict[str, str]) -> Response:

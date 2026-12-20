@@ -15,6 +15,7 @@ from app.core.config import Settings
 from app.core.encryption.interface import EncryptionUnavailable, stored_text
 from app.core.exceptions import AppException, NotFoundException, UnauthorizedException
 from app.core.security import hash_token
+from app.modules.auth.sessions import require_active_session
 
 from .models import EmailOAuthFlow
 from .schemas import AuthorizationResponse, ConnectionStatus, Platform
@@ -86,6 +87,10 @@ class EmailAuthorization:
         ).with_for_update())
         if flow is None:
             raise _invalid_state()
+        try:
+            await require_active_session(db, flow.user_id, flow.session_id)
+        except UnauthorizedException:
+            raise _invalid_state() from None
         flow.state_digest = None
         params = {"flow_id": str(flow.id)}
         if error or not code or len(code.encode()) > 3072:

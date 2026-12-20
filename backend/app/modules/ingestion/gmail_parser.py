@@ -76,7 +76,7 @@ def _merchant(alert: str) -> str | None:
 
 def _classification(alert: str) -> tuple[Literal["payment", "refund", "reversal"], Literal["debit", "credit"] | None] | None:
     debit, credit = bool(_DEBIT.search(alert)), bool(_CREDIT.search(alert))
-    if _REVERSAL.search(alert) and (credit or re.search(r"\breversed\b", alert, re.I)):
+    if _REVERSAL.search(alert) and (debit or credit or re.search(r"\breversed\b", alert, re.I)):
         # "Debit reversed" describes the original leg, not the direction of this observation.
         return "reversal", "credit" if credit and not debit else None
     if _REFUND.search(alert) and (credit or debit or re.search(r"\brefunded\b", alert, re.I)):

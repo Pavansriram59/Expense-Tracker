@@ -13,8 +13,8 @@ from app.core.encryption.aes_gcm import parse_keyring
 from app.core.encryption.key_name import valid_key_name
 
 
-def _gmail_configuration_error(message: str) -> ValidationError:
-    """Suppress model-level input dictionaries that can include keyring secrets."""
+def _configuration_error(message: str) -> ValidationError:
+    """Suppress model-level input dictionaries that can include secrets."""
     return ValidationError.from_exception_data("Settings", [{
         "type": "value_error", "loc": (), "input": "[redacted]", "ctx": {"error": ValueError(message)},
     }], hide_input=True)
@@ -101,7 +101,7 @@ class Settings(BaseSettings):
     def validate_aes_keyring_input(cls, value: object) -> object:
         """Ensure a malformed input type cannot leak key material in validation errors."""
         if not isinstance(value, (str, SecretStr)):
-            raise _gmail_configuration_error("AES_GCM_KEYS_JSON must be a JSON string")
+            raise _configuration_error("AES_GCM_KEYS_JSON must be a JSON string")
         return value
 
     @model_validator(mode="after")
@@ -109,11 +109,11 @@ class Settings(BaseSettings):
         """Require trusted OAuth configuration and the selected encryption provider."""
         if (self.ENCRYPTION_PROVIDER == "google_cloud_kms"
                 and self.GCP_KMS_KEY_NAME and not valid_key_name(self.GCP_KMS_KEY_NAME)):
-            raise _gmail_configuration_error("GCP_KMS_KEY_NAME must be a fully qualified Cloud KMS CryptoKey")
+            raise _configuration_error("GCP_KMS_KEY_NAME must be a fully qualified Cloud KMS CryptoKey")
         if not self.GMAIL_OAUTH_ENABLED:
             return self
         if not self.GOOGLE_OAUTH_CLIENT_ID or not self.GOOGLE_OAUTH_CLIENT_SECRET.get_secret_value():
-            raise _gmail_configuration_error("Gmail integration requires Google OAuth client credentials")
+            raise _configuration_error("Gmail integration requires Google OAuth client credentials")
         targets = {
             "GOOGLE_OAUTH_REDIRECT_URI": self.GOOGLE_OAUTH_REDIRECT_URI,
             "GMAIL_ANGULAR_RETURN_URL": self.GMAIL_ANGULAR_RETURN_URL,
@@ -124,18 +124,18 @@ class Settings(BaseSettings):
                 target = urlsplit(value)
                 hostname = target.hostname
             except ValueError:
-                raise _gmail_configuration_error(f"{name} must be a valid HTTPS URL") from None
+                raise _configuration_error(f"{name} must be a valid HTTPS URL") from None
             if (target.scheme != "https" or not hostname or target.username is not None
                     or target.query or target.fragment or any(c.isspace() for c in value)
                     or "?" in value or "#" in value or "\\" in value):
-                raise _gmail_configuration_error(f"{name} must be an absolute HTTPS URL without credentials or query")
+                raise _configuration_error(f"{name} must be an absolute HTTPS URL without credentials or query")
         if self.ENCRYPTION_PROVIDER == "aes_gcm":
             try:
                 parse_keyring(self.AES_GCM_ACTIVE_KEY_ID, self.AES_GCM_KEYS_JSON.get_secret_value())
             except ValueError as exc:
-                raise _gmail_configuration_error(str(exc)) from None
+                raise _configuration_error(str(exc)) from None
         elif not self.GCP_KMS_KEY_NAME:
-            raise _gmail_configuration_error("GCP_KMS_KEY_NAME is required when Gmail authorization is enabled")
+            raise _configuration_error("GCP_KMS_KEY_NAME is required when Gmail authorization is enabled")
         return self
 
     @field_validator("SECRET_KEY")
@@ -162,6 +162,29 @@ class Settings(BaseSettings):
         if isinstance(v, list):
             return [str(origin).strip() for origin in v if str(origin).strip()]
         return []
+
+    @model_validator(mode="after")
+    def validate_cors_origins(self) -> "Settings":
+        """Limit credentialed CORS to explicit origins, with no production default."""
+        production = self.ENVIRONMENT.casefold() == "production"
+        if production and "CORS_ORIGINS" not in self.model_fields_set:
+            self.CORS_ORIGINS = []
+        schemes = {"https"} if production else {"http", "https"}
+        for origin in self.CORS_ORIGINS:
+            try:
+                parsed = urlsplit(origin)
+                port = parsed.port  # Accessing the port validates its range and syntax.
+                if (
+                    parsed.scheme in schemes and parsed.hostname
+                    and parsed.username is None and not parsed.path
+                    and not any(character.isspace() or character in "*?#\\" for character in origin)
+                    and port != 0 and not parsed.netloc.endswith(":")
+                ):
+                    continue
+            except ValueError:
+                pass
+            raise _configuration_error("CORS_ORIGINS must list exact origins (HTTPS in production)")
+        return self
 
     @computed_field(repr=False)  # type: ignore[prop-decorator]
     @property

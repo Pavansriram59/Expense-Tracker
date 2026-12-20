@@ -6,6 +6,7 @@
   {"body":"Refund of INR 99.00 credited to card XX0912 from SAMPLE BOOKS. Ref TEST9876.","amount":"99.00","direction":"credit","kind":"refund","merchant":"SAMPLE BOOKS","account":"0912","reference":"TEST9876","timestamp":null},
   {"body":"UPI debit of INR 150.00 reversed. Ref UPI12345.","amount":"150.00","direction":null,"kind":"reversal","merchant":null,"account":null,"reference":"UPI12345","timestamp":null},
   {"body":"UPI transaction of INR 150.00 was reversed and credited to A/c XX6543. Ref UPI12345.","amount":"150.00","direction":"credit","kind":"reversal","merchant":null,"account":"6543","reference":"UPI12345","timestamp":null},
+  {"body":"Reversal of INR 150.00 debited from A/c XX6543. Ref UPI12345.","amount":"150.00","direction":null,"kind":"reversal","merchant":null,"account":"6543","reference":"UPI12345","timestamp":null},
   {"body":"INR 2,50,000 debited from account 900000004321 to SAMPLE HOLDER.","amount":"250000.00","direction":"debit","kind":"payment","merchant":"SAMPLE HOLDER","account":"4321","reference":null,"timestamp":null},
   {"body":"INR 88.00 debited from A/c XX9090 on 01/02/2026.","amount":"88.00","direction":"debit","kind":"payment","merchant":null,"account":"9090","reference":null,"timestamp":null},
   {"body":"UPI payment of INR 250 failed. No amount debited from A/c XX4321.","result":"skipped"},

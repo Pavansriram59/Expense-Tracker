@@ -362,3 +362,10 @@ flowchart LR
 - Extended the existing Gmail import batches with durable incremental history IDs, serialized/coalesced retries, recovery scans and gap reporting. Added default-off continuation of due user-started batches, preserving the restricted-scope and server-side credential boundaries.
 - Updated the existing Angular and Android Gmail destinations with backend progress, authorization recovery and shared review. Android refreshes Room read snapshots without changing the Phase 09A mutation queue. The existing canonical ledger still owns all posting, split and settlement effects.
 - See [Phase 09B evidence](evidence/phase-09/9b/SUMMARY.md) for validation, synthetic artifacts and open live-device checks. Phase 10 was not started.
+
+## 2026-12-20 — Phase 10A: Security Audit and Financial Data Integrity
+
+- Restricted production CORS to explicitly configured HTTPS origins, sanitized unexpected request failures and logs, and stopped Gmail callbacks for inactive initiating sessions. Kept the existing JWT, refresh, OAuth and AES-GCM implementations and wire formats.
+- Preserved duplicate review for matching SMS/Gmail observations after a corrected amount, rejected changes that invalidate linked recurring payments, and corrected debit-form reversal classification in the shared Android/Gmail fixture. No database schema change or historical data rewrite.
+- Updated Angular and charting dependencies within their existing major versions, including focused build-tool security patches. Recorded residual build-time advisories and deployment risks in the [security audit](docs/security/SECURITY_AUDIT.md).
+- Affected PostgreSQL suites: 229 passed, 1 explicit live-KMS skip. Angular typecheck and production build passed, with 27 Chrome Headless tests passing and no production dependency findings. The Android SMS parser JVM test passed. See [validation evidence](evidence/phase-10/TEST_RESULTS.md) for the dependency audits and chronological runs. The [financial integrity audit](docs/security/FINANCIAL_INTEGRITY_AUDIT.md) and [handoff](docs/security/PHASE_10B_HANDOFF.md) record limits and next-phase checks. Phase 10B was not started.

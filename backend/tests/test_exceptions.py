@@ -71,3 +71,26 @@ async def test_domain_app_exception_envelope(test_settings: Settings) -> None:
         assert data["code"] == "ACCOUNT_CONFLICT"
         assert "already exists" in data["detail"]
         assert "request_id" in data
+
+
+@pytest.mark.asyncio
+async def test_unexpected_exception_is_contained_and_log_is_sanitized(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Keep synthetic exception data out of both the API response and server logs."""
+    app = create_app()
+    private_detail = "synthetic-private-financial-record"
+
+    @app.get("/test-unexpected")
+    async def unexpected() -> None:
+        raise RuntimeError(private_detail)
+
+    # The default transport re-raises unhandled exceptions just like the ASGI server.
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/test-unexpected")
+    assert response.status_code == 500
+    assert response.json()["code"] == "INTERNAL_SERVER_ERROR"
+    assert response.headers["X-Request-ID"] == response.json()["request_id"]
+    assert "RuntimeError" in caplog.text
+    assert private_detail not in caplog.text + response.text
+    assert all(record.exc_info is None for record in caplog.records)

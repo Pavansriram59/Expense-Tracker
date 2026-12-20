@@ -1,5 +1,9 @@
 # System Architecture & Technical Design
 
+Phase 10A records confirmed findings, tested safeguards and operational gaps in the
+[security audit](security/SECURITY_AUDIT.md) and [financial integrity audit](security/FINANCIAL_INTEGRITY_AUDIT.md).
+The separate [Phase 10B handoff](security/PHASE_10B_HANDOFF.md) lists deferred cross-platform verification.
+
 > **Project:** Personal Finance Tracker  
 > **Status:** Approved Architecture Blueprint  
 > **Last Updated:** 2026-11-16  

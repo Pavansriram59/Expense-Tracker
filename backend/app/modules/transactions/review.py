@@ -194,12 +194,18 @@ async def attach(db: AsyncSession, row: PendingCandidate, target_id: UUID) -> No
         if row.reviewed_draft is not None
         else None
     )
-    if (
-        target.voided_at is not None
-        or (target.transaction_type, target.currency, target.amount)
-        != (kind, facts.currency, facts.amount)
-        or (reviewed is not None and target.account_id != reviewed.account_id)
-    ):
+    compatible = (
+        target.voided_at is None
+        and (target.transaction_type, target.currency) == (kind, facts.currency)
+        and (reviewed is None or target.account_id == reviewed.account_id)
+    )
+    if compatible and target.amount != facts.amount:
+        compatible = any(
+            item.posting is not None and item.posting.id == target.id
+            and "POSTING_AMOUNT_DIFFERS" in item.match.reasons
+            for item in await opportunities(db, row)
+        )
+    if not compatible:
         raise ConflictException(
             "The selected transaction is not compatible.",
             code="INCOMPATIBLE_TRANSACTION",

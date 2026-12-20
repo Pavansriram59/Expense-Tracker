@@ -204,6 +204,7 @@ class TransactionService:
                 or row.transaction_date.replace(tzinfo=row.transaction_date.tzinfo or UTC) != draft.transaction_date
             ),
         )
+        await recurring.guard_payment_edit(db, row, draft)
         await apply_effects(db, owner, previous=row, replacement=draft)
         for field, value in draft_values(draft).items():
             setattr(row, field, value)

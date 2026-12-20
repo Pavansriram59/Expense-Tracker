@@ -175,7 +175,7 @@ def build_error_response(
 
 async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:
     """Handle custom application domain exceptions."""
-    logger.warning("Domain exception occurred [%s]: %s", exc.code, exc.detail)
+    logger.warning("Domain exception occurred [%s]", exc.code)
     response = build_error_response(
         status_code=exc.status_code,
         code=exc.code,
@@ -213,6 +213,11 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     """Handle standard Starlette / FastAPI HTTPExceptions."""
+    if exc.status_code >= 500:
+        return build_error_response(
+            exc.status_code, "SERVICE_UNAVAILABLE" if exc.status_code == 503 else "INTERNAL_SERVER_ERROR",
+            "The service could not complete the request.", request,
+        )
     code_map = {
         400: "BAD_REQUEST",
         401: "UNAUTHORIZED",
@@ -220,8 +225,6 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
         404: "RESOURCE_NOT_FOUND",
         405: "METHOD_NOT_ALLOWED",
         429: "TOO_MANY_REQUESTS",
-        500: "INTERNAL_SERVER_ERROR",
-        503: "SERVICE_UNAVAILABLE",
     }
     code = code_map.get(exc.status_code, "HTTP_ERROR")
     return build_error_response(
@@ -233,8 +236,8 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """Fallback handler for unhandled exceptions (500). Prevents internal leaks."""
-    logger.exception("Unhandled server exception: %s", str(exc))
+    """Return a generic 500 and log the error type, never raw details or traceback."""
+    logger.error("Unhandled server exception (%s)", type(exc).__name__)
     return build_error_response(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         code="INTERNAL_SERVER_ERROR",
