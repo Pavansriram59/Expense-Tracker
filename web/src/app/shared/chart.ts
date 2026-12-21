@@ -1,3 +1,4 @@
+import { Preferences } from '../core/preferences';
 import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, input, signal, viewChild } from '@angular/core';
 import { BarChart, PieChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
@@ -12,11 +13,11 @@ use([BarChart, PieChart, GridComponent, TooltipComponent, CanvasRenderer]);
 @Component({
   selector: 'app-chart',
   imports: [StateMessage],
-  template: `<div #plot class="chart" aria-hidden="true" [hidden]="failed()"></div>
-    @if (failed()) { <app-state-message kind="error" title="Chart unavailable" message="The figures are listed below." /> }`,
+  styleUrl: './chart.css', templateUrl: './chart.html',
 })
 export class Chart {
   readonly options = input.required<EChartsOption>();
+  private readonly preferences = inject(Preferences);
   readonly failed = signal(false);
   private readonly plot = viewChild.required<ElementRef<HTMLDivElement>>('plot');
   private readonly chart = signal<EChartsType | null>(null);
@@ -35,6 +36,31 @@ export class Chart {
         this.failed.set(true);
       }
     });
-    effect(() => this.chart()?.setOption(this.options(), { notMerge: true }));
+    effect(() => {
+      this.preferences.theme();
+      const chart = this.chart();
+      if (!chart) return;
+      const css = getComputedStyle(this.plot().nativeElement);
+      const token = (name: string) => css.getPropertyValue(name).trim();
+      const axis = {
+        axisLabel: { color: token('--muted') },
+        splitLine: { lineStyle: { color: token('--line') } },
+      };
+      const options = this.options();
+      chart.setOption({
+        color: Array.from({ length: 5 }, (_, i) => token('--chart-' + (i + 1))),
+        textStyle: { color: token('--text') },
+        ...options,
+        tooltip: {
+          backgroundColor: token('--surface'), borderColor: token('--boundary'),
+          textStyle: { color: token('--text') }, confine: true, renderMode: 'richText',
+          ...options.tooltip,
+        },
+        animation: !matchMedia('(prefers-reduced-motion: reduce)').matches && (options.animation ?? false),
+        animationDuration: 180,
+        xAxis: options.xAxis ? [options.xAxis].flat().map(item => ({ ...axis, ...item })) : undefined,
+        yAxis: options.yAxis ? [options.yAxis].flat().map(item => ({ ...axis, ...item })) : undefined,
+      }, { notMerge: true });
+    });
   }
 }

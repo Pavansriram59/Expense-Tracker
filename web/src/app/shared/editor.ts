@@ -18,35 +18,7 @@ interface EditorData { title: string; fields: Field[]; action?: string; message?
 /** Shared accessible editor with validation and inline save errors. */
 @Component({
   imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatInputModule, MatSelectModule],
-  template: `
-    <h2 mat-dialog-title>{{ data.title }}</h2>
-    <form [formGroup]="form" (ngSubmit)="submit()">
-      <mat-dialog-content class="editor-fields">
-        @if (data.message) { <p>{{ data.message }}</p> }
-        @for (field of data.fields; track field.key) {
-          <mat-form-field appearance="outline" [floatLabel]="field.options ? 'always' : 'auto'">
-            <mat-label>{{ field.label }}</mat-label>
-            @if (field.options; as options) {
-              <mat-select [formControlName]="field.key" [required]="!field.optional">
-                @for (option of options; track option.value) {
-                  <mat-option [value]="option.value">{{ option.label }}</mat-option>
-                }
-              </mat-select>
-            } @else {
-              <input matInput [type]="field.type ?? 'text'" [formControlName]="field.key"
-                [required]="!field.optional" [attr.inputmode]="field.type === 'text' && field.label.includes('INR') ? 'decimal' : null">
-            }
-            <mat-error>Enter a valid {{ field.label.toLowerCase() }}.</mat-error>
-          </mat-form-field>
-        }
-        @if (error) { <p class="form-error" role="alert">{{ error }}</p> }
-      </mat-dialog-content>
-      <mat-dialog-actions align="end">
-        <button type="button" mat-button mat-dialog-close [disabled]="saving()">Cancel</button>
-        <button type="submit" mat-flat-button [disabled]="saving()">{{ saving() ? 'Saving…' : data.action ?? 'Save' }}</button>
-      </mat-dialog-actions>
-    </form>
-  `,
+  styleUrl: './editor.css', templateUrl: './editor.html',
 })
 export class Editor {
   readonly data = inject<EditorData>(MAT_DIALOG_DATA);

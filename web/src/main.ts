@@ -10,7 +10,7 @@ import { routes } from './app/app.routes';
 import { FINANCE_REPOSITORY } from './app/core/finance-repository';
 
 
-@Component({ selector: 'app-root', imports: [RouterOutlet], template: '<router-outlet />' })
+@Component({ selector: 'app-root', imports: [RouterOutlet], styleUrl: './main.css', templateUrl: './main.html' })
 class App {}
 
 async function start(): Promise<void> {

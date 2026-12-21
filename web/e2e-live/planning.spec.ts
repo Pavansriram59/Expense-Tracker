@@ -43,7 +43,7 @@ test('budgets, savings and date-range analytics use the live ledger', async ({ p
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(budget.getByText('Over budget', { exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Savings goals', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Savings goals', exact: true }).click();
   await page.getByRole('button', { name: 'Create savings goal', exact: true }).click();
   await page.getByLabel('Goal name').fill('Emergency fund');
   await page.getByLabel('Target (INR)').fill('1000');

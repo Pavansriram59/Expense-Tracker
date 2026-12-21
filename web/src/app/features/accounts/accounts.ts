@@ -17,30 +17,7 @@ import { StateMessage } from '../../shared/state-message';
 /** Accounts list, details and local create/edit actions. */
 @Component({
   imports: [MatButtonModule, StateMessage, RequestStatus],
-  template: `
-    <div class="page-head">
-      <div><h1>Accounts</h1><p>Keep track of where your money lives.</p></div>
-      <button mat-flat-button (click)="edit()">Add account</button>
-    </div>
-    <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
-    @if (store.demo || request.value()) { <div class="cards">
-      @for (row of rows(); track row.id) {
-        <article class="panel stat">
-          <div><span class="badge">{{ row.kind }}</span></div>
-          <h2>{{ row.name }}</h2><strong>{{ balance(row) }}</strong>
-          <small>{{ row.kind === 'Card' ? 'Current balance, including debt' : 'Current balance' }}</small>
-          <div>
-            <button mat-button (click)="details(row)">Details</button>
-            @if (archived(row)) { <span class="badge">Archived</span> }
-            @else {
-              <button mat-button (click)="edit(row)">Edit</button>
-              @if (!store.demo) { <button mat-button (click)="archive(row)">Archive</button> }
-            }
-          </div>
-        </article>
-      } @empty { <app-state-message title="No accounts yet" message="Add an account to track a balance." /> }
-    </div> }
-  `,
+  styleUrl: './accounts.css', templateUrl: './accounts.html',
 })
 export class Accounts {
   readonly store = inject(FinanceStore);

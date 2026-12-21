@@ -2,7 +2,10 @@ import { Component, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
-import { MatButtonModule } from '@angular/material/button';
+import { BrnButton } from '@spartan-ng/brain/button';
+import { BrnTooltip, provideBrnTooltipDefaultOptions } from '@spartan-ng/brain/tooltip';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { icons } from '../shared/icons';
 import { MatMenuModule } from '@angular/material/menu';
 import { FinanceStore } from '../state/finance-store';
 import { BrowserSession } from './api/session';
@@ -11,19 +14,24 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Preferences } from './preferences';
 
 const navigation = [
-  { path: 'dashboard', name: 'Overview', icon: '▦' },
-  { path: 'accounts', name: 'Accounts', icon: '▤' },
-  { path: 'transactions', name: 'Transactions', icon: '⇄' },
-  { path: 'categories', name: 'Categories', icon: '◇' },
-  { path: 'budgets', name: 'Budgets', icon: '◔' },
-  { path: 'splits', name: 'Split expenses', icon: '⑂' },
-  { path: 'settings', name: 'Settings', icon: '⚙' },
+  { path: 'dashboard', name: 'Overview', icon: icons.dashboard },
+  { path: 'accounts', name: 'Accounts', icon: icons.accounts },
+  { path: 'transactions', name: 'Transactions', icon: icons.transactions },
+  { path: 'categories', name: 'Categories', icon: icons.categories },
+  { path: 'budgets', name: 'Budgets', icon: icons.budgets },
+  { path: 'splits', name: 'Split expenses', icon: icons.splits },
+  { path: 'transactions/review', name: 'Pending review', icon: icons.review },
+  { path: 'analytics', name: 'Analytics', icon: icons.analytics, liveOnly: true },
+  { path: 'savings-goals', name: 'Savings goals', icon: icons.goals, liveOnly: true },
+  { path: 'recurring', name: 'Recurring payments', icon: icons.recurring, liveOnly: true },
+  { path: 'settings', name: 'Settings', icon: icons.settings },
 ];
 
 /** Responsive app navigation and profile actions. */
 @Component({
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatButtonModule, MatMenuModule],
-  templateUrl: './shell.html',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrnButton, BrnTooltip, FaIconComponent, MatMenuModule],
+  providers: [provideBrnTooltipDefaultOptions({ tooltipContentClasses: 'finance-tooltip', position: 'bottom' })],
+  styleUrl: './shell.css', templateUrl: './shell.html',
 })
 export class Shell {
   readonly store = inject(FinanceStore);
@@ -33,6 +41,7 @@ export class Shell {
   readonly signingOut = signal(false);
   readonly preferences = inject(Preferences);
   readonly links = navigation;
+  readonly icons = icons;
   readonly menuOpen = signal(false);
   readonly title = signal('Overview');
   private readonly router = inject(Router);
@@ -43,6 +52,19 @@ export class Shell {
       this.title.set(current ?? 'Overview');
       this.menuOpen.set(false);
     });
+  }
+
+  /** Open the preceding navigation region at its first link. */
+  toggleMenu(nav: HTMLElement): void {
+    this.menuOpen.update(open => !open);
+    if (this.menuOpen()) requestAnimationFrame(() => nav.querySelector<HTMLAnchorElement>('nav a')?.focus());
+  }
+
+  /** Dismiss the mobile disclosure and restore its keyboard trigger. */
+  closeMenu(trigger: HTMLButtonElement): void {
+    if (!this.menuOpen()) return;
+    this.menuOpen.set(false);
+    trigger.focus();
   }
 
   /** End the local demo session. */

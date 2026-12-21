@@ -1,0 +1,2 @@
+:host { display: block; min-width: 0; }
+.chart { height: clamp(12rem, 25vw, 16rem); }

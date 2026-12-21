@@ -1,3 +1,4 @@
+import { BrnInput } from '@spartan-ng/brain/input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
@@ -27,8 +28,8 @@ function isCode(error: unknown, code: string): boolean {
 
 /** Shared Gmail state and deliberately isolated synthetic import history. */
 @Component({
-  imports: [DatePipe, RouterLink, MatButtonModule, RequestStatus, StateMessage],
-  templateUrl: './connected-accounts.html',
+  imports: [BrnInput, DatePipe, RouterLink, MatButtonModule, RequestStatus, StateMessage],
+  styleUrl: './connected-accounts.css', templateUrl: './connected-accounts.html',
 })
 export class ConnectedAccounts {
   private readonly api = inject(GmailApi);

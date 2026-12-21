@@ -67,8 +67,8 @@
   @if (error()) { <app-state-message kind="error" [title]="error()" /> }
   @if (!demo) {
     <div class="flex flex-wrap gap-4 section-gap">
-      <label>From (UTC) <input #start type="date" [disabled]="!!activeImport()" (input)="dateFrom.set(start.value)"></label>
-      <label>Until (exclusive UTC) <input #end type="date" [disabled]="!!activeImport()" (input)="dateTo.set(end.value)"></label>
+      <label>From (UTC) <input brnInput #start type="date" [disabled]="!!activeImport()" (input)="dateFrom.set(start.value)"></label>
+      <label>Until (exclusive UTC) <input brnInput #end type="date" [disabled]="!!activeImport()" (input)="dateTo.set(end.value)"></label>
     </div>
     <p class="panel-sub">Leave dates blank to import the last seven UTC calendar days.</p>
     @if (progress(); as batch) {

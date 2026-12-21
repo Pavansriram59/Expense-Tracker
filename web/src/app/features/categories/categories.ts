@@ -13,32 +13,7 @@ import { openEditor, options } from '../../shared/editor';
 /** Default and user-created categories. */
 @Component({
   imports: [MatButtonModule, RequestStatus],
-  template: `
-    <div class="page-head">
-      <div><h1>Categories</h1><p>Organize income and spending for clearer reports.</p></div>
-      <button mat-flat-button (click)="edit()">Add category</button>
-    </div>
-    <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
-    @if (store.demo || request.value()) { <div class="two-columns">
-      @for (direction of directions; track direction) {
-        <section class="panel">
-          <h2>{{ direction }} categories</h2>
-          <ul class="mt-3">
-            @for (row of rows(); track row.id) {
-              @if (row.direction === direction) {
-                <li class="flex min-h-12 flex-wrap items-center justify-between gap-2">
-                  <span>{{ row.name }}</span>
-                  <div class="flex items-center gap-2"><span class="badge">{{ row.builtIn ? 'Default' : 'Custom' }}</span>
-                    @if (!row.builtIn) { <button mat-button (click)="edit(row)">Edit</button> }
-                  </div>
-                </li>
-              }
-            }
-          </ul>
-        </section>
-      }
-    </div> }
-  `,
+  styleUrl: './categories.css', templateUrl: './categories.html',
 })
 export class Categories {
   readonly store = inject(FinanceStore);

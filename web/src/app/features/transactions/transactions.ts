@@ -19,7 +19,7 @@ import { StateMessage } from '../../shared/state-message';
 /** Searchable transaction ledger with mock manual entry and import review. */
 @Component({
   imports: [MatButtonModule, MatInputModule, MatSelectModule, StateMessage, RequestStatus, RouterLink],
-  templateUrl: './transactions.html',
+  styleUrl: './transactions.css', templateUrl: './transactions.html',
 })
 export class Transactions {
   readonly store = inject(FinanceStore);

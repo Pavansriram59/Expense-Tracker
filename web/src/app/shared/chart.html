@@ -1,0 +1,2 @@
+<div #plot class="chart" aria-hidden="true" [hidden]="failed()"></div>
+    @if (failed()) { <app-state-message kind="error" title="Chart unavailable" message="The figures are listed below." /> }

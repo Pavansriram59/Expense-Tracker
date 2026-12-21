@@ -29,7 +29,7 @@ test('a bill reminder remains expected until a user confirms payment', async ({ 
 
   await page.goto('/dashboard');
   await expect(page.getByText('No recent transactions')).toBeVisible();
-  await page.getByRole('link', { name: 'Recurring payments' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Recurring payments' }).click();
   await expected.getByRole('button', { name: 'Confirm payment' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await expect(expected).toHaveCount(0);

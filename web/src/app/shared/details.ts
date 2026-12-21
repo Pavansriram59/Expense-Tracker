@@ -11,18 +11,7 @@ type DetailField = { label: string; value: string };
 /** Read-only details surface shared by financial features. */
 @Component({
   imports: [MatDialogModule, MatButtonModule, RequestStatus],
-  template: `
-    <h2 mat-dialog-title>{{ data.title }}</h2>
-    <mat-dialog-content>
-      <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
-      <dl class="details">
-        @for (field of request.value() ?? data.fields ?? []; track field.label) {
-          <div><dt>{{ field.label }}</dt><dd>{{ field.value }}</dd></div>
-        }
-      </dl>
-    </mat-dialog-content>
-    <mat-dialog-actions align="end"><button mat-button mat-dialog-close>Close</button></mat-dialog-actions>
-  `,
+  styleUrl: './details.css', templateUrl: './details.html',
 })
 export class Details {
   readonly data = inject<{ title: string; fields?: DetailField[]; load?: Observable<DetailField[]> }>(MAT_DIALOG_DATA);
