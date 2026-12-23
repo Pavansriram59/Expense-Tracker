@@ -1,1 +1,5 @@
 :host { display: block; }
+
+@media (min-width: 1025px) {
+  .overview-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

@@ -1,5 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { IsActiveMatchOptions, NavigationEnd, NavigationSkipped, NavigationSkippedCode, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { BrnButton } from '@spartan-ng/brain/button';
@@ -14,17 +14,21 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Preferences } from './preferences';
 
 const navigation = [
-  { path: 'dashboard', name: 'Overview', icon: icons.dashboard },
-  { path: 'accounts', name: 'Accounts', icon: icons.accounts },
-  { path: 'transactions', name: 'Transactions', icon: icons.transactions },
-  { path: 'categories', name: 'Categories', icon: icons.categories },
-  { path: 'budgets', name: 'Budgets', icon: icons.budgets },
-  { path: 'splits', name: 'Split expenses', icon: icons.splits },
-  { path: 'transactions/review', name: 'Pending review', icon: icons.review },
-  { path: 'analytics', name: 'Analytics', icon: icons.analytics, liveOnly: true },
-  { path: 'savings-goals', name: 'Savings goals', icon: icons.goals, liveOnly: true },
-  { path: 'recurring', name: 'Recurring payments', icon: icons.recurring, liveOnly: true },
-  { path: 'settings', name: 'Settings', icon: icons.settings },
+  { name: 'Workspace', links: [
+    { path: 'dashboard', name: 'Overview', icon: icons.dashboard },
+    { path: 'accounts', name: 'Accounts', icon: icons.accounts },
+    { path: 'transactions', name: 'Transactions', icon: icons.transactions },
+    { path: 'transactions/review', name: 'Pending review', icon: icons.review },
+    { path: 'categories', name: 'Categories', icon: icons.categories },
+  ] },
+  { name: 'Planning', links: [
+    { path: 'budgets', name: 'Budgets', icon: icons.budgets },
+    { path: 'splits', name: 'Split expenses', icon: icons.splits },
+    { path: 'analytics', name: 'Analytics', icon: icons.analytics, liveOnly: true },
+    { path: 'savings-goals', name: 'Savings goals', icon: icons.goals, liveOnly: true },
+    { path: 'recurring', name: 'Recurring payments', icon: icons.recurring, liveOnly: true },
+  ] },
+  { name: 'Preferences', links: [{ path: 'settings', name: 'Settings', icon: icons.settings }] },
 ];
 
 /** Responsive app navigation and profile actions. */
@@ -40,24 +44,33 @@ export class Shell {
   readonly userName = () => this.store.demo ? this.store.data().user.name : this.session.profile()?.full_name ?? '';
   readonly signingOut = signal(false);
   readonly preferences = inject(Preferences);
-  readonly links = navigation;
+  readonly navigation = navigation;
+  readonly ledgerMatch: IsActiveMatchOptions = { paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored' };
   readonly icons = icons;
   readonly menuOpen = signal(false);
   readonly title = signal('Overview');
   private readonly router = inject(Router);
+  private readonly content = viewChild<ElementRef<HTMLElement>>('content');
 
   constructor() {
-    this.router.events.pipe(filter(event => event instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => {
+    this.router.events.pipe(filter(event => event instanceof NavigationEnd ||
+      (event instanceof NavigationSkipped && event.code === NavigationSkippedCode.IgnoredSameUrlNavigation)),
+      takeUntilDestroyed()).subscribe(() => {
       const current = this.router.routerState.snapshot.root.firstChild?.firstChild?.title;
       this.title.set(current ?? 'Overview');
-      this.menuOpen.set(false);
+      if (this.menuOpen()) {
+        this.menuOpen.set(false);
+        this.content()?.nativeElement.focus({ preventScroll: true });
+      }
     });
   }
 
   /** Open the preceding navigation region at its first link. */
   toggleMenu(nav: HTMLElement): void {
     this.menuOpen.update(open => !open);
-    if (this.menuOpen()) requestAnimationFrame(() => nav.querySelector<HTMLAnchorElement>('nav a')?.focus());
+    if (this.menuOpen()) requestAnimationFrame(() => {
+      if (this.menuOpen()) nav.querySelector<HTMLAnchorElement>('nav a')?.focus();
+    });
   }
 
   /** Dismiss the mobile disclosure and restore its keyboard trigger. */

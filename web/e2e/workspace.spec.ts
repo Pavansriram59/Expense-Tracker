@@ -44,7 +44,6 @@ test('desktop dashboard, pending review, and account and category editors', asyn
 test('mobile dark layout, budget, custom and equal splits, and settlement', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await demo(page);
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('canvas')).toHaveCount(2);
   expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBe(390);

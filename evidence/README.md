@@ -32,4 +32,4 @@ Use the [model-decision template](MODEL_DECISIONS_TEMPLATE.md) for each phase's 
 | Update | Status | Summary |
 | --- | --- | --- |
 | Gmail transaction ingestion | Documentation reviewed and ready for Git approval | [Summary](planning-gmail/SUMMARY.md) |
-| UI/UX Phase 02 — Design system and Angular shell | Implemented and checked locally; live API verification outstanding | [Summary](phase-02/ui-ux/SUMMARY.md) |
+| UI/UX Phase 02 — Design system and Angular shell | Dark-first refresh verified locally; live API verification outstanding | [Original Phase 2](phase-02/ui-ux/SUMMARY.md) · [Dark-first refresh](phase-02/ui-ux/dark-refresh/SUMMARY.md) |

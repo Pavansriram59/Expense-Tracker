@@ -9,7 +9,6 @@ import { requestState } from '../../core/api/request-state';
 import { RequestStatus } from '../../shared/request-status';
 import { decimalCurrency, inr } from '../../models/money';
 import { FinanceStore } from '../../state/finance-store';
-import { Preferences } from '../../core/preferences';
 import { Chart } from '../../shared/chart';
 import { StateMessage } from '../../shared/state-message';
 
@@ -23,7 +22,6 @@ const statementMonth = '2026-12';
 })
 export class Dashboard {
   readonly store = inject(FinanceStore);
-  readonly preferences = inject(Preferences);
   private readonly api = inject(FinanceApi);
   readonly request = requestState<DashboardResponse>();
   readonly month = signal(this.store.demo ? statementMonth : new Date().toISOString().slice(0, 7));
@@ -68,13 +66,11 @@ export class Dashboard {
     ...this.monthTotals(month),
   })));
   readonly cashFlow = computed<EChartsOption>(() => {
-    const text = this.preferences.theme() === 'dark' ? '#b2c5b8' : '#52665c';
     return {
-      animation: false, color: ['#49936c', '#a0b791'], tooltip: { trigger: 'axis', valueFormatter: value => inr(Math.round(Number(value) * 100), this.currency()) },
+      animation: false, tooltip: { trigger: 'axis', valueFormatter: value => inr(Math.round(Number(value) * 100), this.currency()) },
       grid: { top: 14, left: 53, right: 12, bottom: 27 },
-      xAxis: { type: 'category', data: this.trend().map(item => item.label), axisLabel: { color: text } },
-      yAxis: { type: 'value', axisLabel: { color: text, formatter: value => value === 0 ? '0' : value / 1000 + 'k' },
-        splitLine: { lineStyle: { color: this.preferences.theme() === 'dark' ? '#34463a' : '#e4ebe4' } } },
+      xAxis: { type: 'category', data: this.trend().map(item => item.label) },
+      yAxis: { type: 'value', axisLabel: { formatter: value => value === 0 ? '0' : value / 1000 + 'k' } },
       series: [
         { name: 'Income', type: 'bar', data: this.trend().map(item => typeof item.income === 'number' ? item.income / 100 : Number(item.income)), barMaxWidth: 25, itemStyle: { borderRadius: [4, 4, 0, 0] } },
         { name: 'Expenses', type: 'bar', data: this.trend().map(item => typeof item.expense === 'number' ? item.expense / 100 : Number(item.expense)), barMaxWidth: 25, itemStyle: { borderRadius: [4, 4, 0, 0] } },
@@ -82,7 +78,7 @@ export class Dashboard {
     };
   });
   readonly spending = computed<EChartsOption>(() => ({
-    animation: false, color: ['#49936c', '#a0b791', '#d0a45d', '#718eab', '#ab86ad'],
+    animation: false,
     tooltip: { trigger: 'item', valueFormatter: value => inr(Math.round(Number(value) * 100), this.currency()) },
     series: [{ type: 'pie', radius: ['58%', '85%'], label: { show: false }, data: this.categories() }],
   }));

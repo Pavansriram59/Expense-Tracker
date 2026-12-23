@@ -1,15 +1,23 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 <div class="app-shell" (keydown.escape)="closeMenu(menuButton)">
   <aside #nav class="sidebar" [class.open]="menuOpen()" id="app-navigation">
-    <a class="brand" routerLink="/dashboard"><span aria-hidden="true" class="brand-mark"><fa-icon [icon]="icons.brand" /></span><span>Canopy<small>PERSONAL FINANCE</small></span></a>
+    <a class="brand" routerLink="/dashboard"><span aria-hidden="true" class="brand-mark"><fa-icon [icon]="icons.brand" /></span>Canopy</a>
     <nav aria-label="Main navigation">
-      @for (link of links; track link.path) { @if (!link.liveOnly || !store.demo) {
-        <a [routerLink]="'/' + link.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: link.path === 'transactions' }" ariaCurrentWhenActive="page">
-          <span aria-hidden="true" class="nav-icon"><fa-icon [icon]="link.icon" /></span>{{ link.name }}
-        </a>
-      }}
+      @for (group of navigation; track group.name) {
+        <div class="nav-group">
+          <p class="nav-label">{{ group.name }}</p>
+          @for (link of group.links; track link.path) {
+            @if (!link.liveOnly || !store.demo) {
+              <a [routerLink]="'/' + link.path" routerLinkActive="active"
+                [routerLinkActiveOptions]="link.path === 'transactions' ? ledgerMatch : { exact: false }" ariaCurrentWhenActive="page">
+                <span aria-hidden="true" class="nav-icon"><fa-icon [icon]="link.icon" /></span>{{ link.name }}
+              </a>
+            }
+          }
+        </div>
+      }
     </nav>
-    <div class="sidebar-footer"><span class="status-dot"></span> {{ store.demo ? 'Demo workspace' : 'Personal workspace' }}</div>
+    <div class="sidebar-footer">{{ store.demo ? 'Demo workspace' : 'Personal workspace' }}</div>
   </aside>
   <div class="workspace">
     <header class="topbar">
@@ -33,6 +41,6 @@
         </mat-menu>
       </div>
     </header>
-    <main id="main-content" tabindex="-1" class="page"><router-outlet /></main>
+    <main #content id="main-content" tabindex="-1" class="page"><router-outlet /></main>
   </div>
 </div>

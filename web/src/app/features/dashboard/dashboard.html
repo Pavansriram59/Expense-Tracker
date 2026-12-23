@@ -18,7 +18,7 @@
 <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
 @if (store.demo || request.value()) {
 
-<div class="cards">
+<div class="cards overview-metrics">
   <section class="panel stat stat-main"><span class="stat-label">Total balance</span><strong>{{ money(balance()) }}</strong><small class="muted">{{ store.demo ? 'Across ' + store.data().accounts.length + ' accounts' : currency() + ' accounts' }}</small></section>
   <section class="panel stat"><span class="stat-label">Monthly income</span><strong>{{ money(totals().income) }}</strong><small>Posted income</small></section>
   <section class="panel stat">

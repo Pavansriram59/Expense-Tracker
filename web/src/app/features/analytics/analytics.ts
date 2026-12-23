@@ -5,7 +5,6 @@ import { MatInputModule } from '@angular/material/input';
 import type { EChartsOption } from 'echarts';
 import { FinancialReport, PlanningApi } from '../../core/api/planning-api';
 import { requestState } from '../../core/api/request-state';
-import { Preferences } from '../../core/preferences';
 import { decimalCurrency } from '../../models/money';
 import { Chart } from '../../shared/chart';
 import { RequestStatus } from '../../shared/request-status';
@@ -19,7 +18,6 @@ import { StateMessage } from '../../shared/state-message';
 })
 export class Analytics {
   private readonly api = inject(PlanningApi);
-  private readonly preferences = inject(Preferences);
   readonly request = requestState<FinancialReport>();
   readonly filterError = signal('');
   readonly editedStart = signal<string | null>(null);
@@ -27,14 +25,12 @@ export class Analytics {
   readonly money = decimalCurrency;
   readonly trend = computed<EChartsOption>(() => {
     const monthly = this.request.value()?.trend ?? [];
-    const color = this.preferences.theme() === 'dark' ? '#b2c5b8' : '#52665c';
     return {
       animation: false,
-      color: ['#49936c', '#a0b791'],
       tooltip: { trigger: 'axis' },
       grid: { top: 18, left: 70, right: 20, bottom: 28 },
-      xAxis: { type: 'category', data: monthly.map(row => row.month), axisLabel: { color } },
-      yAxis: { type: 'value', axisLabel: { color } },
+      xAxis: { type: 'category', data: monthly.map(row => row.month) },
+      yAxis: { type: 'value' },
       series: [
         { name: 'Income', type: 'bar', data: monthly.map(row => Number(row.income)) },
         { name: 'Expenses', type: 'bar', data: monthly.map(row => Number(row.expenses)) },

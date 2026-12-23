@@ -1,10 +1,10 @@
 import { Preferences } from '../core/preferences';
-import { Component, DestroyRef, ElementRef, afterNextRender, effect, inject, input, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, afterRenderEffect, inject, input, signal, viewChild } from '@angular/core';
 import { BarChart, PieChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import { EChartsType, init, use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
-import type { EChartsOption } from 'echarts';
+import type { EChartsOption, XAXisComponentOption, YAXisComponentOption } from 'echarts';
 import { StateMessage } from './state-message';
 
 use([BarChart, PieChart, GridComponent, TooltipComponent, CanvasRenderer]);
@@ -36,30 +36,34 @@ export class Chart {
         this.failed.set(true);
       }
     });
-    effect(() => {
+    afterRenderEffect(() => {
       this.preferences.theme();
       const chart = this.chart();
       if (!chart) return;
       const css = getComputedStyle(this.plot().nativeElement);
       const token = (name: string) => css.getPropertyValue(name).trim();
       const axis = {
-        axisLabel: { color: token('--muted') },
+        axisLine: { lineStyle: { color: token('--line-strong') } },
         splitLine: { lineStyle: { color: token('--line') } },
       };
+      const styleAxis = <T extends XAXisComponentOption | YAXisComponentOption>(item: T) => ({
+        ...axis, ...item,
+        axisLabel: { color: token('--subtle'), ...item.axisLabel },
+      });
       const options = this.options();
       chart.setOption({
         color: Array.from({ length: 5 }, (_, i) => token('--chart-' + (i + 1))),
         textStyle: { color: token('--text') },
         ...options,
         tooltip: {
-          backgroundColor: token('--surface'), borderColor: token('--boundary'),
+          backgroundColor: token('--surface-overlay'), borderColor: token('--line-strong'),
           textStyle: { color: token('--text') }, confine: true, renderMode: 'richText',
           ...options.tooltip,
         },
         animation: !matchMedia('(prefers-reduced-motion: reduce)').matches && (options.animation ?? false),
         animationDuration: 180,
-        xAxis: options.xAxis ? [options.xAxis].flat().map(item => ({ ...axis, ...item })) : undefined,
-        yAxis: options.yAxis ? [options.yAxis].flat().map(item => ({ ...axis, ...item })) : undefined,
+        xAxis: options.xAxis ? [options.xAxis].flat().map(styleAxis) : undefined,
+        yAxis: options.yAxis ? [options.yAxis].flat().map(styleAxis) : undefined,
       }, { notMerge: true });
     });
   }
