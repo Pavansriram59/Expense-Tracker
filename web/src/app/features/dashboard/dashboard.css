@@ -1,4 +1,16 @@
 :host { display: block; }
+.overview-metrics .stat { align-content: start; }
+.stat-label { display: flex; align-items: center; gap: var(--space-sm); }
+.stat-label app-finance-icon { color: var(--subtle); }
+.metric-link { font-size: .875rem; width: fit-content; }
+.donut { position: relative; }
+.donut-caption { position: absolute; inset: 0; display: grid; align-content: center; text-align: center; pointer-events: none; }
+.donut-caption strong { font-size: 1.5rem; }
+.category-legend { display: grid; }
+.category-legend li { display: flex; justify-content: space-between; gap: var(--space-sm); }
+.category-legend b { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
+.budget-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-md); }
+.budget-item { display: grid; gap: var(--space-sm); padding: var(--space-field); background: var(--surface-raised); border-radius: var(--control-radius); }
 
 @media (min-width: 1025px) {
   .overview-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }

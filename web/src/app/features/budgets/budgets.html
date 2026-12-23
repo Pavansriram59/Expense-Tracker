@@ -2,7 +2,7 @@
   <div><h1>Budgets</h1><p>Track personal spending against monthly category limits.</p></div>
   <div class="flex flex-wrap items-center gap-2">
     @if (!store.demo) { <a mat-button routerLink="/savings-goals">Savings goals</a> }
-    <button mat-flat-button [disabled]="catalog.loading()" (click)="edit()">Create budget</button>
+    <button mat-flat-button [disabled]="catalog.loading()" (click)="edit()"><app-finance-icon name="add" /> Create budget</button>
   </div>
 </div>
 @if (!store.demo) {
@@ -16,21 +16,22 @@
 @if (store.demo || request.value()) {
   <div class="cards">
     @for (row of rows(); track row.id) {
-      <article class="panel stat">
+      <article class="panel stat budget-card" [class.needs-attention]="row.overspent">
         <div class="progress-text">
-          <h2>{{ row.category }}</h2>
+          <h2><app-finance-icon name="budgets" /> {{ row.category }}</h2>
           <span class="badge" [class.pending]="row.overspent || row.threshold_reached">
             {{ row.overspent ? 'Over budget' : row.threshold_reached ? 'Threshold reached' : 'On track' }}
           </span>
         </div>
         @if (store.demo) { <small>{{ row.month }}</small> }
-        <div class="progress-text"><span>{{ money(row.spent, row.currency) }} spent</span><span>{{ money(row.limit_amount, row.currency) }} limit</span></div>
-        <progress [value]="percentage(row.utilization_percent)" max="100" [attr.aria-label]="row.category + ' budget utilization'"></progress>
+        <div class="budget-amount"><strong>{{ money(row.spent, row.currency) }}</strong><small>of {{ money(row.limit_amount, row.currency) }} limit</small></div>
+        <app-finance-progress [label]="row.category + ' budget utilization'" [percent]="row.utilization_percent"
+          [warning]="row.threshold_reached || row.overspent" />
         <small>{{ row.utilization_percent }}% used · {{ row.overspent
           ? money(row.overspent_amount, row.currency) + ' over budget' : money(row.remaining, row.currency) + ' remaining' }}</small>
         @if (!store.demo) {
           <small>{{ row.threshold_percent === null ? 'Alert disabled' : 'Alert at ' + row.threshold_percent + '%' }}</small>
-          <div class="flex flex-wrap gap-2">
+          <div class="tile-actions">
             <button mat-button (click)="edit(row)">Edit</button>
             <button mat-button (click)="remove(row)">Delete</button>
           </div>

@@ -1,22 +1,24 @@
 import { Preferences } from '../core/preferences';
 import { Component, DestroyRef, ElementRef, afterNextRender, afterRenderEffect, inject, input, signal, viewChild } from '@angular/core';
-import { BarChart, PieChart } from 'echarts/charts';
+import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import { EChartsType, init, use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption, XAXisComponentOption, YAXisComponentOption } from 'echarts';
 import { StateMessage } from './state-message';
 
-use([BarChart, PieChart, GridComponent, TooltipComponent, CanvasRenderer]);
+use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, CanvasRenderer]);
 
 /** Resizable ECharts canvas with a textual equivalent provided by its parent. */
 @Component({
   selector: 'app-chart',
   imports: [StateMessage],
   styleUrl: './chart.css', templateUrl: './chart.html',
+  host: { '[class.compact]': 'compact()' },
 })
 export class Chart {
   readonly options = input.required<EChartsOption>();
+  readonly compact = input(false);
   private readonly preferences = inject(Preferences);
   readonly failed = signal(false);
   private readonly plot = viewChild.required<ElementRef<HTMLDivElement>>('plot');
@@ -60,8 +62,9 @@ export class Chart {
           textStyle: { color: token('--text') }, confine: true, renderMode: 'richText',
           ...options.tooltip,
         },
-        animation: !matchMedia('(prefers-reduced-motion: reduce)').matches && (options.animation ?? false),
+        animation: !matchMedia('(prefers-reduced-motion: reduce)').matches && !this.compact() && (options.animation ?? true),
         animationDuration: 180,
+        animationDurationUpdate: 120,
         xAxis: options.xAxis ? [options.xAxis].flat().map(styleAxis) : undefined,
         yAxis: options.yAxis ? [options.yAxis].flat().map(styleAxis) : undefined,
       }, { notMerge: true });

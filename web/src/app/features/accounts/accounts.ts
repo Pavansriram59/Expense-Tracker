@@ -1,3 +1,4 @@
+import { FinanceIcon } from '../../shared/finance-icon';
 import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -16,7 +17,7 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Accounts list, details and local create/edit actions. */
 @Component({
-  imports: [MatButtonModule, StateMessage, RequestStatus],
+  imports: [FinanceIcon, MatButtonModule, StateMessage, RequestStatus],
   styleUrl: './accounts.css', templateUrl: './accounts.html',
 })
 export class Accounts {

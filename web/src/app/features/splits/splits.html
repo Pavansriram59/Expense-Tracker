@@ -1,6 +1,6 @@
 <div class="page-head">
   <div><h1>Split expenses</h1><p>Share a payment without changing the original expense.</p></div>
-  <button mat-flat-button (click)="open()" [disabled]="creating() || !canMutate() || (!store.demo && !request.value())">New split</button>
+  <button mat-flat-button (click)="open()" [disabled]="creating() || !canMutate() || (!store.demo && !request.value())"><app-finance-icon name="add" /> New split</button>
 </div>
 <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
 @if (creating()) {
@@ -35,7 +35,7 @@
             </mat-select>
           </mat-form-field>
         </div>
-        <fieldset>
+        <fieldset class="split-participants">
           <legend>Friends sharing this payment with you</legend>
           @if (!store.demo && mode() !== 'Equal') {
             <mat-form-field floatLabel="always" appearance="outline">
@@ -56,10 +56,13 @@
         </fieldset>
       </fieldset>
       @if (store.demo && payment() && people().length && demoPersonal() >= 0) {
-        <p class="mt-2">Your share: <strong>{{ inr(demoPersonal()) }}</strong></p>
-        @for (share of demoAllocation(); track share.friendId) {
-          <p class="muted">{{ friendName(share.friendId) }}: {{ inr(share.amount) }}</p>
-        }
+        <div class="status-note mt-2">
+          <p>Original transaction: <strong>{{ inr(payment()!.amount, payment()!.currency) }}</strong></p>
+          <p>Your share: <strong>{{ inr(demoPersonal()) }}</strong></p>
+          @for (share of demoAllocation(); track share.friendId) {
+            <p class="muted">{{ friendName(share.friendId) }} owes {{ inr(share.amount) }}</p>
+          }
+        </div>
       }
     } @else if (!expenses.loading() && !requested.loading()) {
       <app-state-message title="No eligible payments" message="Add or post an unsplit expense first." />
@@ -75,11 +78,12 @@
 @if (store.demo || request.value()) {
   <div class="two-columns">
     <section class="panel">
-      <h2>Shared payments</h2>
+      <h2><app-finance-icon name="splits" /> Shared payments</h2>
       @if (store.demo) {
         @for (row of store.data().splits; track row.id) {
-          <article class="section-gap">
+          <article class="split-payment">
             <h3>{{ paymentName(row.transactionId) }}</h3>
+            <p class="panel-sub">Amounts owed by friends</p>
             <ul>
               @for (share of row.shares; track share.friendId) {
                 <li class="flex flex-wrap items-center justify-between gap-1">
@@ -95,11 +99,11 @@
         } @empty { <app-state-message title="No split expenses yet" /> }
       } @else {
         @for (bill of request.value()?.bills; track bill.id) {
-          <article class="section-gap">
-            <h3>{{ bill.description ?? 'Shared payment' }} · {{ money(bill.gross_amount, bill.currency) }}</h3>
+          <article class="split-payment">
+            <h3>{{ bill.description ?? 'Shared payment' }}</h3><p class="panel-sub">Original transaction: <strong>{{ money(bill.gross_amount, bill.currency) }}</strong></p>
             @if (bill.voided) { <span class="badge">Voided</span> }
             @else {
-              <p>Your share: {{ money(bill.personal_amount, bill.currency) }}
+              <p class="panel-sub">Your share: <strong>{{ money(bill.personal_amount, bill.currency) }}</strong>
                 @if (bill.refunded_amount !== '0.00') { · Refunded {{ money(bill.refunded_amount, bill.currency) }} }
               </p>
               @if (bill.refunded_amount !== bill.gross_amount) {
@@ -107,6 +111,7 @@
                 <button mat-button (click)="refund(bill)" [disabled]="!canMutate()">Record refund</button>
               }
             }
+            <p class="panel-sub">Amounts owed by friends</p>
             <ul>
               @for (share of bill.shares; track share.friend_id) {
                 <li class="flex flex-wrap items-center justify-between gap-1">
@@ -147,7 +152,7 @@
   <section class="panel section-gap">
     <h2>Settlement history</h2>
     @if (store.demo ? store.data().settlements.length : request.value()?.history?.length) {
-      <div class="table-scroll"><table class="ledger">
+      <div class="table-scroll" role="region" aria-label="Settlement history table" tabindex="0"><table class="ledger">
         <thead><tr><th>Friend or merchant</th><th>Date</th><th class="amount">Amount</th></tr></thead>
         <tbody>
           @if (store.demo) {

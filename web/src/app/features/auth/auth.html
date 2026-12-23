@@ -2,19 +2,24 @@
       <section class="panel auth-card" aria-labelledby="auth-title">
         <div class="brand"><span class="brand-mark" aria-hidden="true"><fa-icon [icon]="brandIcon" /></span>Canopy</div>
         <h1 id="auth-title">{{ mode === 'register' ? 'Create an account' : mode === 'reset' ? 'Reset password' : 'Welcome back' }}</h1>
-        <p class="panel-sub">{{ store.demo ? 'Demo only. Use synthetic information, not a real password.' : 'Sign in to manage your personal finances.' }}</p>
-        <form [formGroup]="form" (ngSubmit)="submit()">
+        <p class="panel-sub">{{ store.demo ? 'Demo only. Use synthetic information, not a real password.' :
+          mode === 'register' ? 'Set up your personal finance workspace.' :
+          mode === 'reset' ? 'Preview password recovery. No email will be sent.' : 'Sign in to manage your personal finances.' }}</p>
+        <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="saving()">
           @if (mode === 'register') {
             <mat-form-field appearance="outline"><mat-label>Name</mat-label><input matInput formControlName="name" required autocomplete="name"><mat-error>Enter your name.</mat-error></mat-form-field>
           }
           <mat-form-field appearance="outline"><mat-label>Email</mat-label><input matInput formControlName="email" type="email" required autocomplete="email"><mat-error>Enter a valid email address.</mat-error></mat-form-field>
           @if (mode !== 'reset') {
-            <mat-form-field appearance="outline"><mat-label>Password</mat-label><input matInput formControlName="password" type="password" required [attr.autocomplete]="mode === 'register' ? 'new-password' : 'current-password'"><mat-error>Use at least 8 characters.</mat-error></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Password</mat-label><input matInput formControlName="password" type="password" required [attr.autocomplete]="mode === 'register' ? 'new-password' : 'current-password'">
+              <mat-error>{{ form.controls.password.hasError('required') ? 'Enter your password.' : form.controls.password.hasError('maxlength') ? 'Use no more than 128 characters.' : 'Use at least 8 characters.' }}</mat-error>
+            </mat-form-field>
           }
-          <button mat-flat-button type="submit" [disabled]="saving()">{{ mode === 'reset' ? 'Preview reset' : mode === 'register' ? (store.demo ? 'Create demo account' : 'Create account') : 'Log in' }}</button>
+          <button mat-flat-button type="submit" [disabled]="saving()">{{ saving() ? 'Please wait…' :
+            mode === 'reset' ? 'Preview reset' : mode === 'register' ? (store.demo ? 'Create demo account' : 'Create account') : 'Log in' }}</button>
         </form>
-        @if (error()) { <p class="form-error section-gap" role="alert">{{ error() }}</p> }
-        @if (notice()) { <p class="section-gap" role="status">{{ notice() }}</p> }
+        @if (error()) { <p class="form-error status-note warning section-gap" role="alert">{{ error() }}</p> }
+        @if (notice()) { <p class="status-note section-gap" role="status">{{ notice() }}</p> }
         <div class="flex flex-wrap justify-between gap-2 section-gap">
           @if (mode === 'login') {
             <a routerLink="/register">Create account</a><a routerLink="/forgot-password">Forgot password?</a>

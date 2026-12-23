@@ -16,10 +16,13 @@ import { FinanceStore } from '../../state/finance-store';
 import { openEditor } from '../../shared/editor';
 import { RequestStatus } from '../../shared/request-status';
 import { StateMessage } from '../../shared/state-message';
+import { demoBudgetRows } from '../../mocks/budget-progress';
+import { FinanceIcon } from '../../shared/finance-icon';
+import { FinanceProgress } from '../../shared/finance-progress';
 
 /** Monthly category limits and server-owned spending progress. */
 @Component({
-  imports: [MatButtonModule, MatInputModule, RouterLink, RequestStatus, StateMessage],
+  imports: [MatButtonModule, MatInputModule, RouterLink, RequestStatus, StateMessage, FinanceIcon, FinanceProgress],
   templateUrl: './budgets.html',
   styleUrl: './budgets.css',
 })
@@ -34,8 +37,7 @@ export class Budgets {
   readonly catalog = requestState<Category[]>();
   readonly month = signal(this.store.demo ? statementMonth : new Date().toISOString().slice(0, 7));
   readonly money = decimalCurrency;
-  readonly percentage = Number;
-  readonly rows = computed(() => this.store.demo ? this.demoRows() : this.request.value() ?? []);
+  readonly rows = computed(() => this.store.demo ? demoBudgetRows(this.store) : this.request.value() ?? []);
 
   constructor() {
     if (!this.store.demo) {
@@ -103,19 +105,4 @@ export class Budgets {
     this.store.save('budgets', { id: crypto.randomUUID(), categoryId: category, month, limit });
   }
 
-  private demoRows(): BudgetView[] {
-    return this.store.data().budgets.map(row => {
-      const spent = this.store.posted().filter(item => item.direction === 'Expense' &&
-        item.categoryId === row.categoryId && item.date.startsWith(row.month))
-        .reduce((sum, item) => sum + this.store.personalAmount(item), 0);
-      const decimal = (number: number) => (number / 100).toFixed(2);
-      return {
-        id: row.id, month: row.month, category: this.store.data().categories.find(item => item.id === row.categoryId)?.name ?? 'Category',
-        limit_amount: decimal(row.limit), currency: 'INR', threshold_percent: 80, spent: decimal(spent),
-        remaining: decimal(Math.max(0, row.limit - spent)), overspent_amount: decimal(Math.max(0, spent - row.limit)),
-        utilization_percent: (spent * 100 / row.limit).toFixed(2), threshold_reached: spent >= row.limit * 0.8,
-        overspent: spent > row.limit,
-      };
-    });
-  }
 }

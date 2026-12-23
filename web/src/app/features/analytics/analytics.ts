@@ -2,17 +2,19 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatInputModule } from '@angular/material/input';
-import type { EChartsOption } from 'echarts';
 import { FinancialReport, PlanningApi } from '../../core/api/planning-api';
 import { requestState } from '../../core/api/request-state';
 import { decimalCurrency } from '../../models/money';
 import { Chart } from '../../shared/chart';
 import { RequestStatus } from '../../shared/request-status';
 import { StateMessage } from '../../shared/state-message';
+import { FinanceIcon } from '../../shared/finance-icon';
+import { FinanceProgress } from '../../shared/finance-progress';
+import { cashFlowChart, categoryComparison, moneyTrend } from '../../shared/financial-charts';
 
 /** Explore personal spending and monthly comparisons across a UTC date range. */
 @Component({
-  imports: [RouterLink, MatButtonModule, MatInputModule, Chart, RequestStatus, StateMessage],
+  imports: [RouterLink, MatButtonModule, MatInputModule, Chart, RequestStatus, StateMessage, FinanceIcon, FinanceProgress],
   templateUrl: './analytics.html',
   styleUrl: './analytics.css',
 })
@@ -23,20 +25,17 @@ export class Analytics {
   readonly editedStart = signal<string | null>(null);
   readonly editedEnd = signal<string | null>(null);
   readonly money = decimalCurrency;
-  readonly trend = computed<EChartsOption>(() => {
-    const monthly = this.request.value()?.trend ?? [];
-    return {
-      animation: false,
-      tooltip: { trigger: 'axis' },
-      grid: { top: 18, left: 70, right: 20, bottom: 28 },
-      xAxis: { type: 'category', data: monthly.map(row => row.month) },
-      yAxis: { type: 'value' },
-      series: [
-        { name: 'Income', type: 'bar', data: monthly.map(row => Number(row.income)) },
-        { name: 'Expenses', type: 'bar', data: monthly.map(row => Number(row.expenses)) },
-      ],
-    };
-  });
+  private readonly monthly = computed(() => this.request.value()?.trend ?? []);
+  private readonly currency = computed(() => this.request.value()?.currency ?? 'INR');
+  readonly trend = computed(() => cashFlowChart(this.monthly().map(row => ({
+    label: row.month, income: row.income, expense: row.expenses,
+  })), this.currency()));
+  readonly spendingTrend = computed(() => moneyTrend(this.monthly().map(row => ({
+    label: row.month, amount: row.expenses,
+  })), 'Expenses', this.currency(), true));
+  readonly categories = computed(() => categoryComparison((this.request.value()?.categories ?? []).slice()
+    .sort((a, b) => Number(b.amount) - Number(a.amount)).slice(0, 6)
+    .map(row => ({ label: row.name, amount: row.amount })), this.currency()));
 
   constructor() { this.request.load(this.api.report()); }
 
@@ -47,6 +46,6 @@ export class Analytics {
       return;
     }
     this.filterError.set('');
-    this.request.load(this.api.report(start, end));
+    this.request.load(this.api.report(start, end), true);
   }
 }

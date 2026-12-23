@@ -3,12 +3,12 @@
   <a mat-button routerLink="/settings">Back to settings</a>
 </div>
 @if (demo) {
-  <p class="badge pending mb-4">Synthetic demo · No Google access or live ledger writes</p>
+  <p class="status-note mb-4">Synthetic demo · No Google access or live ledger writes</p>
 }
 <div class="two-columns">
   <section class="panel" aria-labelledby="gmail-connection">
     <div class="flex flex-wrap justify-between items-center gap-2">
-      <h2 id="gmail-connection">Gmail connection</h2><span class="badge">{{ statusText() }}</span>
+      <h2 id="gmail-connection"><app-finance-icon name="gmail" /> Gmail connection</h2><span class="badge">{{ statusText() }}</span>
     </div>
     @if (demo && sandbox.connected()) {
       <p class="panel-sub">{{ sandbox.mailbox }}</p>
@@ -37,7 +37,7 @@
     </div>
   </section>
   <section class="panel">
-    <h2>Permissions and privacy</h2>
+    <h2><app-finance-icon name="privacy" /> Permissions and privacy</h2>
     <p class="panel-sub">Google consent is optional and separate from signing in to Canopy. The backend requests read-only Gmail access; provider credentials stay on the server.</p>
     <p class="section-gap">When mailbox import is enabled, it reads the chosen history window. Imported candidates require review before they can affect balances.</p>
   </section>
@@ -45,7 +45,7 @@
 
 <section class="panel section-gap" aria-labelledby="import-history">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <div><h2 id="import-history">Import history</h2>
+    <div><h2 id="import-history"><app-finance-icon name="sync" /> Import history</h2>
       <p class="panel-sub">Last successful sync:
         @if (lastSync()) { {{ lastSync() | date:'medium' }} }
         @else { Never }
@@ -58,8 +58,8 @@
       </button>
       @if (demo && sandbox.connected()) { <button mat-button (click)="sync(true)">Simulate import failure</button> }
       @if (!demo) {
-        <button mat-stroked-button (click)="syncNew()"
-          [disabled]="busy() || !!activeImport() || connection()?.status !== 'connected'">Sync new messages</button>
+        <button brnButton class="finance-button" (click)="syncNew()"
+          [disabled]="busy() || !!activeImport() || connection()?.status !== 'connected'"><app-finance-icon name="sync" /> Sync new messages</button>
       }
     </div>
   </div>
@@ -72,7 +72,7 @@
     </div>
     <p class="panel-sub">Leave dates blank to import the last seven UTC calendar days.</p>
     @if (progress(); as batch) {
-      <p role="status">{{ stageLabels[batch.stage] }} · {{ batchLabels[batch.status] }}:
+      <p class="status-note section-gap" role="status">{{ stageLabels[batch.stage] }} · {{ batchLabels[batch.status] }}:
         {{ batch.pages_processed }} pages read, {{ batch.staged }} new observations,
         {{ batch.duplicates }} already imported, {{ batch.skipped }} skipped, {{ batch.failed }} failed.
         @if (batch.retry_at) { Retry after {{ batch.retry_at | date:'medium' }}. }
@@ -96,7 +96,7 @@
       @if (!history.loading() && !history.error()) { <app-state-message title="No imports yet" /> }
     }
   } @else if (sandbox.imports().length) {
-    <div class="table-scroll">
+    <div class="table-scroll" role="region" aria-label="Gmail import history table" tabindex="0">
       <table class="ledger">
         <thead><tr><th scope="col">Attempt</th><th scope="col">Status</th><th scope="col">Gmail candidates</th></tr></thead>
         <tbody>@for (item of sandbox.imports(); track item.id) {

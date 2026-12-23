@@ -1,3 +1,4 @@
+import { FinanceIcon } from '../../shared/finance-icon';
 import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -12,7 +13,7 @@ import { openEditor, options } from '../../shared/editor';
 
 /** Default and user-created categories. */
 @Component({
-  imports: [MatButtonModule, RequestStatus],
+  imports: [FinanceIcon, MatButtonModule, RequestStatus],
   styleUrl: './categories.css', templateUrl: './categories.html',
 })
 export class Categories {

@@ -1,3 +1,6 @@
+import { FinanceIcon } from '../../shared/finance-icon';
+import { SourceLabel } from '../../shared/source-label';
+import { BrnInput } from '@spartan-ng/brain/input';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -18,7 +21,7 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Searchable transaction ledger with mock manual entry and import review. */
 @Component({
-  imports: [MatButtonModule, MatInputModule, MatSelectModule, StateMessage, RequestStatus, RouterLink],
+  imports: [FinanceIcon, SourceLabel, BrnInput, MatButtonModule, MatInputModule, MatSelectModule, StateMessage, RequestStatus, RouterLink],
   styleUrl: './transactions.css', templateUrl: './transactions.html',
 })
 export class Transactions {

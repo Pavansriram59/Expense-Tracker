@@ -1,7 +1,7 @@
 <h2 mat-dialog-title>{{ data.title }}</h2>
-    <form [formGroup]="form" (ngSubmit)="submit()">
+    <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="saving()">
       <mat-dialog-content class="editor-fields">
-        @if (data.message) { <p>{{ data.message }}</p> }
+        @if (data.message) { <p class="status-note">{{ data.message }}</p> }
         @for (field of data.fields; track field.key) {
           <mat-form-field appearance="outline" [floatLabel]="field.options ? 'always' : 'auto'">
             <mat-label>{{ field.label }}</mat-label>
@@ -18,7 +18,7 @@
             <mat-error>Enter a valid {{ field.label.toLowerCase() }}.</mat-error>
           </mat-form-field>
         }
-        @if (error) { <p class="form-error" role="alert">{{ error }}</p> }
+        @if (error) { <p class="form-error status-note warning" role="alert">{{ error }}</p> }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button type="button" mat-button mat-dialog-close [disabled]="saving()">Cancel</button>

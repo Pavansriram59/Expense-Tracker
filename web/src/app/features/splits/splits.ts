@@ -1,3 +1,4 @@
+import { FinanceIcon } from '../../shared/finance-icon';
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -20,7 +21,7 @@ type Workspace = { friends: FriendBalance[]; bills: SplitBill[]; history: CashEv
 
 /** Allocate an existing payment and manage the resulting receivables. */
 @Component({
-  imports: [MatButtonModule, MatCheckboxModule, MatInputModule, MatSelectModule, StateMessage, RequestStatus],
+  imports: [FinanceIcon, MatButtonModule, MatCheckboxModule, MatInputModule, MatSelectModule, StateMessage, RequestStatus],
   templateUrl: './splits.html',
   styleUrl: './splits.css',
 })

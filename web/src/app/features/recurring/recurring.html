@@ -1,8 +1,8 @@
 <div class="page-head">
   <div><h1>Recurring payments</h1><p>Plan expected payments separately from confirmed spending.</p></div>
   <div class="flex flex-wrap gap-2">
-    <button mat-button (click)="refresh()" [disabled]="data.loading()">Refresh</button>
-    <button mat-flat-button (click)="edit()" [disabled]="!accounts().length">Create recurring schedule</button>
+    <button brnButton class="finance-button" (click)="refresh()" [disabled]="data.loading()"><app-finance-icon name="sync" /> Refresh</button>
+    <button mat-flat-button (click)="edit()" [disabled]="!accounts().length"><app-finance-icon name="add" /> Create recurring schedule</button>
   </div>
 </div>
 <app-request-status [loading]="data.loading() || catalog.loading()" [error]="data.error() || catalog.error()" (retry)="data.error() ? data.retry() : catalog.retry()" />
@@ -12,7 +12,7 @@
 @if (data.value(); as workspace) {
   <section class="panel">
     <div class="section-heading">
-      <h2>Bill reminders</h2><button mat-button (click)="preferences(workspace.preferences)">Reminder preferences</button>
+      <h2><app-finance-icon name="recurring" /> Bill reminders</h2><button mat-button (click)="preferences(workspace.preferences)">Reminder preferences</button>
     </div>
     @if (!workspace.preferences.enabled) { <p>In-app reminders are off.</p> }
     @for (bill of reminders(); track bill.id) {
@@ -23,14 +23,14 @@
   <section class="panel section-gap">
     <h2>Expected payments</h2>
     @if (workspace.more_due) { <p>Older schedules are still catching up. Refresh to process another batch.</p> }
-    <div class="table-scroll"><table class="ledger">
-      <thead><tr><th>Payment</th><th>Due (UTC)</th><th>State</th><th>Amount</th><th></th></tr></thead>
+    <div class="table-scroll" role="region" aria-label="Expected payments table" tabindex="0"><table class="ledger">
+      <thead><tr><th>Payment</th><th>Due (UTC)</th><th>State</th><th class="amount">Amount</th><th>Actions</th></tr></thead>
       <tbody>
         @for (item of workspace.upcoming; track item.id) {
           <tr><td>{{ item.name }}<small class="block">{{ item.transaction_type === 'INCOME' ? 'Income' : 'Expense' }}</small>
             @if (item.last_error_detail) { <small class="form-error">{{ item.last_error_detail }}</small> }</td>
             <td>{{ item.due_date }}</td><td><span class="badge" [class.pending]="item.status === 'OVERDUE'">{{ item.status }}</span></td>
-            <td>{{ money(item.amount, item.currency) }}</td><td><button mat-button (click)="pay(item)">Confirm payment</button></td></tr>
+            <td class="amount">{{ money(item.amount, item.currency) }}</td><td><button mat-button (click)="pay(item)">Confirm payment</button></td></tr>
         } @empty { <tr><td colspan="5">No expected payments in the processed window.</td></tr> }
       </tbody>
     </table></div>

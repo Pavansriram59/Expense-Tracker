@@ -65,7 +65,7 @@ test('budgets, savings and date-range analytics use the live ledger', async ({ p
   await expect(page.getByText('Food & dining', { exact: true })).toBeVisible();
   await expect(page.getByText(/2026-06 · Food & dining/)).toBeVisible();
   await expect(page.getByText('Emergency fund', { exact: true })).toBeVisible();
-  await expect(page.locator('canvas')).toHaveCount(1);
+  await expect(page.locator('canvas')).toHaveCount(3);
   await page.getByRole('link', { name: 'Manage budgets', exact: true }).click();
   await page.getByLabel('Budget month (UTC)').fill('2026-06');
   await page.getByLabel('Budget month (UTC)').dispatchEvent('change');

@@ -33,3 +33,4 @@ Use the [model-decision template](MODEL_DECISIONS_TEMPLATE.md) for each phase's 
 | --- | --- | --- |
 | Gmail transaction ingestion | Documentation reviewed and ready for Git approval | [Summary](planning-gmail/SUMMARY.md) |
 | UI/UX Phase 02 — Design system and Angular shell | Dark-first refresh verified locally; live API verification outstanding | [Original Phase 2](phase-02/ui-ux/SUMMARY.md) · [Dark-first refresh](phase-02/ui-ux/dark-refresh/SUMMARY.md) |
+| UI/UX Phase 03 — Screen modernization and financial visualization | Implemented and visually verified; see test results for coverage | [Summary](phase-03/ui-ux/SUMMARY.md) |

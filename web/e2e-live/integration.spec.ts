@@ -73,8 +73,10 @@ test('real session and financial workflows through Angular and FastAPI', async (
 
   await page.getByRole('link', { name: 'Overview' }).click();
   await expect(page.getByText('₹4,874.50', { exact: true })).toBeVisible();
-  await expect(page.getByText('Cinema ₹175.50')).toBeVisible();
-  await expect(page.locator('canvas')).toHaveCount(2);
+  const cinema = page.getByRole('list', { name: 'Exact spending by category' })
+    .getByRole('listitem').filter({ hasText: 'Cinema' });
+  await expect(cinema).toContainText('₹175.50');
+  await expect(page.locator('app-chart:not(.compact) canvas')).toHaveCount(2);
   if (process.env['EVIDENCE_SCREENSHOTS'] === '1') {
     await page.screenshot({ path: '../evidence/phase-05/5b/dashboard-api.png', fullPage: true });
   }

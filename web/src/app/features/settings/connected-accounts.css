@@ -1,1 +1,4 @@
 :host { display: block; }
+[brnInput] { display: block; width: 100%; margin-top: var(--space-xs); }
+label { flex: 1 1 12rem; min-width: 0; color: var(--muted); font-size: .875rem; }
+.status-note { margin-block-end: var(--space-md); }

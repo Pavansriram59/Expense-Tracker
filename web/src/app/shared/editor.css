@@ -1,1 +1,3 @@
 :host { display: block; }
+mat-dialog-actions button { min-height: 44px; }
+.editor-fields .status-note { margin-bottom: var(--space-sm); }

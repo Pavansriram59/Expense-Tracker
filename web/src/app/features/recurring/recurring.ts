@@ -1,3 +1,5 @@
+import { FinanceIcon } from '../../shared/finance-icon';
+import { BrnButton } from '@spartan-ng/brain/button';
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -15,7 +17,7 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Manage recurring schedules and confirm or reconcile actual payments. */
 @Component({
-  imports: [MatButtonModule, RouterLink, RequestStatus, StateMessage],
+  imports: [FinanceIcon, BrnButton, MatButtonModule, RouterLink, RequestStatus, StateMessage],
   templateUrl: './recurring.html',
   styleUrl: './recurring.css',
 })

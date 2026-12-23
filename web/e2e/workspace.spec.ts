@@ -15,7 +15,7 @@ async function select(page: Page, label: string, option: string) {
 test('desktop dashboard, pending review, and account and category editors', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await demo(page);
-  await expect(page.locator('canvas')).toHaveCount(2);
+  await expect(page.locator('app-chart:not(.compact) canvas')).toHaveCount(2);
   if (process.env['EVIDENCE_SCREENSHOTS'] === '1') await page.screenshot({ path: '../evidence/phase-05/dashboard-light.png', fullPage: true });
   await page.getByRole('link', { name: '2 pending' }).click();
   await expect(page.getByText('Paper & Pine Books')).toBeVisible();
@@ -45,11 +45,11 @@ test('mobile dark layout, budget, custom and equal splits, and settlement', asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await demo(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('canvas')).toHaveCount(2);
+  await expect(page.locator('app-chart:not(.compact) canvas')).toHaveCount(2);
   expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBe(390);
   if (process.env['EVIDENCE_SCREENSHOTS'] === '1') await page.screenshot({ path: '../evidence/phase-05/dashboard-mobile-dark.png', fullPage: true });
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('link', { name: 'Budgets' }).click();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Budgets', exact: true }).click();
   await page.getByRole('button', { name: 'Create budget' }).click();
   await select(page, 'Category', 'Housing');
   await page.getByLabel('Limit (INR)').fill('30000');
@@ -118,4 +118,6 @@ test('manual transaction validation, filters and edit', async ({ page }) => {
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await row.getByRole('button', { name: 'Details for Demo cinema' }).click();
   await expect(page.getByRole('dialog')).toContainText('₹349.90');
+  await page.keyboard.press('Escape');
+  await expect(row.getByRole('button', { name: 'Details for Demo cinema' })).toBeFocused();
 });

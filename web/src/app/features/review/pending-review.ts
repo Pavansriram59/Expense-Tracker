@@ -1,3 +1,5 @@
+import { FinanceIcon } from '../../shared/finance-icon';
+import { SourceLabel } from '../../shared/source-label';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -26,7 +28,7 @@ export function compatible(candidate: ReviewCandidate, other: LedgerRow): boolea
 
 /** Candidate review for all backend sources, with an isolated synthetic mode. */
 @Component({
-  imports: [RouterLink, MatButtonModule, RequestStatus, StateMessage],
+  imports: [FinanceIcon, SourceLabel, RouterLink, MatButtonModule, RequestStatus, StateMessage],
   templateUrl: './pending-review.html',
   styleUrl: './pending-review.css',
   host: { '(window:focus)': 'refreshReview()' },

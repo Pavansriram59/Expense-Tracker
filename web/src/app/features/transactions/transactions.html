@@ -1,25 +1,25 @@
 <div class="page-head">
   <div><h1>Transactions</h1><p>Browse income, expenses and imported activity.</p></div>
   <div class="flex flex-wrap gap-2">
-    <a mat-button [routerLink]="store.demo ? '/transactions/review/demo' : '/transactions/review'">Review imports</a>
+    <a mat-button [routerLink]="store.demo ? '/transactions/review/demo' : '/transactions/review'"><app-finance-icon name="review" /> Review imports</a>
     @if (!store.demo) { <button mat-stroked-button (click)="transfer()" [disabled]="!choices.value()?.accounts?.length">Transfer funds</button> }
-    <button mat-flat-button (click)="edit()" [disabled]="!store.demo && !choices.value()?.accounts?.length">Add transaction</button>
+    <button mat-flat-button (click)="edit()" [disabled]="!store.demo && !choices.value()?.accounts?.length"><app-finance-icon name="add" /> Add transaction</button>
   </div>
 </div>
 <app-request-status [loading]="choices.loading()" [error]="choices.error()" (retry)="loadChoices()" />
 <section class="panel" aria-label="Transaction history">
-  <div class="toolbar">
+  <div class="filter-bar" role="group" aria-label="Transaction filters">
     @if (store.demo || status() !== 'Pending') {
-    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Search transactions</mat-label><input matInput #search [value]="query()" maxlength="200" (input)="filter('query', search.value)"></mat-form-field>
-    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Type</mat-label><mat-select [value]="direction()" (selectionChange)="filter('direction', $event.value)">
+    <label class="filter-search">Search transactions<input brnInput type="search" #search [value]="query()" maxlength="200" (input)="filter('query', search.value)"></label>
+    <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic"><mat-label>Type</mat-label><mat-select [value]="direction()" (selectionChange)="filter('direction', $event.value)">
       <mat-option value="">All types</mat-option><mat-option value="Income">Income</mat-option><mat-option value="Expense">Expense</mat-option>
       @if (!store.demo) { <mat-option value="Transfer">Transfer</mat-option> }
     </mat-select></mat-form-field>
-    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Source</mat-label><mat-select [value]="source()" (selectionChange)="filter('source', $event.value)">
+    <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic"><mat-label>Source</mat-label><mat-select [value]="source()" (selectionChange)="filter('source', $event.value)">
       <mat-option value="">All sources</mat-option><mat-option value="Manual">Manual</mat-option><mat-option value="SMS">SMS</mat-option><mat-option value="Gmail">Gmail</mat-option>
     </mat-select></mat-form-field>
     }
-    <mat-form-field floatLabel="always" appearance="outline"><mat-label>Status</mat-label><mat-select [value]="status()" (selectionChange)="filter('status', $event.value)">
+    <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic"><mat-label>Status</mat-label><mat-select [value]="status()" (selectionChange)="filter('status', $event.value)">
       <mat-option value="">{{ store.demo ? 'All statuses' : 'Posted' }}</mat-option>
       @if (store.demo) { <mat-option value="Posted">Posted</mat-option> }
       @else { <mat-option value="All history">Include voided</mat-option> }
@@ -29,14 +29,14 @@
   <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
   @if (rows().length) {
     <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable transaction table">
-      <table class="ledger"><thead><tr><th>Description</th><th>Date</th><th>Account</th><th>Source</th><th>Status</th><th class="amount">Amount</th><th>Actions</th></tr></thead>
-        <tbody>@for (row of rows(); track row.id) {
-          <tr><td>{{ row.name }}<br><small>{{ categoryName(row.categoryId) }}</small></td><td>{{ row.date }}</td>
-            <td>{{ accountName(row.accountId) }} @if (row.draft?.to_account_id; as destination) { → {{ accountName(destination) }} }</td>
-            <td>@for (source of row.sources?.length ? row.sources : [row.source]; track source) { <span class="badge">{{ source }}</span> }</td>
-            <td><span class="badge" [class.pending]="row.status === 'Pending'">{{ row.status }}</span></td>
-            <td class="amount" [class.income]="row.direction === 'Income'">{{ row.direction === 'Transfer' ? '⇄ ' : row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount, row.currency) }}</td>
-            <td><div class="flex">
+      <table class="ledger responsive-ledger" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Description</th><th role="columnheader">Date</th><th role="columnheader">Account</th><th role="columnheader">Source</th><th role="columnheader">Status</th><th role="columnheader" class="amount">Amount</th><th role="columnheader">Actions</th></tr></thead>
+        <tbody role="rowgroup">@for (row of rows(); track row.id) {
+          <tr role="row"><td role="cell"><div class="row-identity"><app-finance-icon [name]="row.direction === 'Income' ? 'income' : row.direction === 'Transfer' ? 'transactions' : 'expense'" /><div><strong>{{ row.name }}</strong><small class="block">{{ categoryName(row.categoryId) }}</small></div></div></td><td role="cell"><span class="mobile-label" aria-hidden="true">Date</span><time [attr.datetime]="row.date">{{ row.date }}</time></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Account</span>{{ accountName(row.accountId) }} @if (row.draft?.to_account_id; as destination) { → {{ accountName(destination) }} }</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Source</span><div class="flex flex-wrap gap-1">@for (source of row.sources?.length ? row.sources : [row.source]; track source) { <app-source-label [source]="source" /> }</div></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Status</span><span class="badge" [class.pending]="row.status === 'Pending'">{{ row.status }}</span></td>
+            <td role="cell" class="amount" [class.income]="row.direction === 'Income'"><span class="mobile-label" aria-hidden="true">Amount</span>{{ row.direction === 'Transfer' ? '⇄ ' : row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount, row.currency) }}</td>
+            <td role="cell" class="row-action-cell"><div class="row-actions">
               <button mat-button (click)="details(row)" [attr.aria-label]="'Details for ' + row.name">Details</button>
               @if (row.status === 'Pending') { <button mat-button (click)="edit(row, true)" [disabled]="!store.demo && !choices.value()" [attr.aria-label]="'Review ' + row.name">Review</button> }
               @else if (row.status === 'Posted') {

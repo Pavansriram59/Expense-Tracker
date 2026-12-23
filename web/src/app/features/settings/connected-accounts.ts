@@ -1,3 +1,5 @@
+import { FinanceIcon } from '../../shared/finance-icon';
+import { BrnButton } from '@spartan-ng/brain/button';
 import { BrnInput } from '@spartan-ng/brain/input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
@@ -28,7 +30,7 @@ function isCode(error: unknown, code: string): boolean {
 
 /** Shared Gmail state and deliberately isolated synthetic import history. */
 @Component({
-  imports: [BrnInput, DatePipe, RouterLink, MatButtonModule, RequestStatus, StateMessage],
+  imports: [FinanceIcon, BrnButton, BrnInput, DatePipe, RouterLink, MatButtonModule, RequestStatus, StateMessage],
   styleUrl: './connected-accounts.css', templateUrl: './connected-accounts.html',
 })
 export class ConnectedAccounts {

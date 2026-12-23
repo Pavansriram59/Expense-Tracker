@@ -1,15 +1,15 @@
 <div class="page-head">
       <div><h1>Accounts</h1><p>Keep track of where your money lives.</p></div>
-      <button mat-flat-button (click)="edit()">Add account</button>
+      <button mat-flat-button (click)="edit()"><app-finance-icon name="add" /> Add account</button>
     </div>
     <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
     @if (store.demo || request.value()) { <div class="cards">
       @for (row of rows(); track row.id) {
         <article class="panel stat">
-          <div><span class="badge">{{ row.kind }}</span></div>
+          <div class="account-kind"><app-finance-icon [name]="row.kind === 'Card' ? 'card' : 'accounts'" /><span class="badge">{{ row.kind }}</span></div>
           <h2>{{ row.name }}</h2><strong>{{ balance(row) }}</strong>
           <small>{{ row.kind === 'Card' ? 'Current balance, including debt' : 'Current balance' }}</small>
-          <div>
+          <div class="tile-actions">
             <button mat-button (click)="details(row)">Details</button>
             @if (archived(row)) { <span class="badge">Archived</span> }
             @else {

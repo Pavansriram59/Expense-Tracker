@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -11,10 +11,14 @@ import { decimalCurrency } from '../../models/money';
 import { openEditor } from '../../shared/editor';
 import { RequestStatus } from '../../shared/request-status';
 import { StateMessage } from '../../shared/state-message';
+import { FinanceIcon } from '../../shared/finance-icon';
+import { FinanceProgress } from '../../shared/finance-progress';
+import { Chart } from '../../shared/chart';
+import { moneyTrend } from '../../shared/financial-charts';
 
 /** Manage targets, contributions and the selected goal's history. */
 @Component({
-  imports: [DatePipe, MatButtonModule, RequestStatus, StateMessage],
+  imports: [DatePipe, MatButtonModule, RequestStatus, StateMessage, FinanceIcon, FinanceProgress, Chart],
   templateUrl: './savings-goals.html',
   styleUrl: './savings-goals.css',
 })
@@ -27,7 +31,12 @@ export class SavingsGoals {
   readonly history = requestState<Contribution[]>();
   readonly historyId = signal<string | null>(null);
   readonly money = decimalCurrency;
-  readonly percentage = Number;
+  readonly contributions = computed(() => {
+    const current = this.goals.value()?.find(goal => goal.id === this.historyId());
+    return moneyTrend((this.history.value() ?? []).slice().reverse().map(entry => ({
+      label: entry.created_at.slice(0, 10), amount: entry.amount,
+    })), 'Contribution', current?.currency ?? 'INR');
+  });
 
   constructor() { this.goals.load(this.api.goals()); }
 
