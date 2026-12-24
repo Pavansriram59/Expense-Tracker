@@ -1,7 +1,6 @@
 """Categories module package."""
 
-from app.modules.categories.router import router
-
-from app.modules.categories.service import CategoryService
+from app.modules._exports import lazy_exports
 
 __all__ = ["router", "CategoryService"]
+__getattr__ = lazy_exports(__name__, "CategoryService")

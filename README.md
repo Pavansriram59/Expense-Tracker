@@ -135,6 +135,10 @@ uvicorn app.main:app --reload --port 8000
 ```
 API Documentation will be available at: `http://localhost:8000/docs` (Swagger UI).
 
+### Render and Neon deployment
+
+The [deployment runbook](docs/DEPLOYMENT.md) covers the Render Free Docker backend, Neon Free PostgreSQL, explicit Alembic migrations, the separately hosted Angular proxy, and Android's HTTPS build configuration. Keep Gmail disabled until its release and encryption prerequisites are satisfied. The local Docker Compose workflow above is unchanged.
+
 #### Gmail credential encryption
 
 The backend defaults to AES-256-GCM through a reusable encryption provider. When Gmail OAuth is enabled, provision and retain the AES keyring or explicitly select Google Cloud KMS with `ENCRYPTION_PROVIDER=google_cloud_kms`, a CryptoKey and Application Default Credentials. Existing Cloud KMS installations must retain that explicit selection until any provider transition is complete. See [AES-GCM setup and rotation](docs/AES_GCM.md) and [Cloud KMS setup and migration](docs/GCP_KMS.md) before deploying against a database with existing connected accounts.
@@ -186,6 +190,7 @@ Keep the release private key in a restricted secret store and back it up securel
 | [**ARCHITECTURE.md**](docs/ARCHITECTURE.md) | System topology, Android Clean Architecture, SMS pipeline, offline sync sequence diagrams, and security model. |
 | [**DATABASE_SCHEMA.md**](docs/DATABASE_SCHEMA.md) | Complete PostgreSQL table definitions, `NUMERIC(14,2)` precision, indexes, ERD, and Room mapping. |
 | [**API_CONTRACT.md**](docs/API_CONTRACT.md) | RESTful API specifications, JSON request/response structures, JWT family rotation, and sync payloads. |
+| [**DEPLOYMENT.md**](docs/DEPLOYMENT.md) | Render and Neon configuration, migration procedure, client setup, and rollback. |
 | [**AGENTS.md**](AGENTS.md) | Strict coding standards and architectural guardrails for AI coding assistants. |
 | [**DEVELOPMENT_LOG.md**](DEVELOPMENT_LOG.md) | Architectural decision logs, milestone roadmaps, acceptance criteria, and testing strategies. |
 

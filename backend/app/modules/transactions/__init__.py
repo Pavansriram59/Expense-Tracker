@@ -1,6 +1,6 @@
 """Transactions module package."""
 
-from app.modules.transactions.router import router
-from app.modules.transactions.service import TransactionService
+from app.modules._exports import lazy_exports
 
 __all__ = ["router", "TransactionService"]
+__getattr__ = lazy_exports(__name__, "TransactionService")

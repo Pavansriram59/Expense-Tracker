@@ -3,7 +3,7 @@
 # =============================================================================
 
 # Stage 1: Build stage
-FROM python:3.12-slim AS builder
+FROM python:3.12-slim-bookworm AS builder
 
 WORKDIR /app
 
@@ -17,12 +17,13 @@ COPY requirements.lock .
 RUN pip install --no-cache-dir --user -r requirements.lock
 
 # Stage 2: Runtime stage
-FROM python:3.12-slim AS runtime
+FROM python:3.12-slim-bookworm AS runtime
 
 WORKDIR /app
 
-# Install runtime dependencies (libpq and curl for health checks)
+# Retain curl for local Compose health checks and system CAs for verified TLS.
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
     libpq5 \
     curl \
     && rm -rf /var/lib/apt/lists/*
@@ -34,8 +35,10 @@ RUN groupadd -g 1001 appgroup && \
 # Copy installed Python packages from builder
 COPY --from=builder /root/.local /home/appuser/.local
 
-# Copy application source and configuration
-COPY --chown=appuser:appgroup . .
+# Copy only runtime and migration sources, not the rest of the build context.
+COPY app/ ./app/
+COPY alembic/ ./alembic/
+COPY alembic.ini ./
 
 USER appuser
 ENV PATH="/home/appuser/.local/bin:$PATH"
@@ -45,6 +48,7 @@ ENV PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -fsS "http://127.0.0.1:${PORT:-8000}/health" || exit 1
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# The shell expands PORT, then exec makes Uvicorn PID 1 for Render's SIGTERM.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --workers 1 --timeout-graceful-shutdown 25 --no-access-log"]

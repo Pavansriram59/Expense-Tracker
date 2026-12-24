@@ -24,6 +24,14 @@
 
 ---
 
+## 2026-12-23 — Phase 11: Render and Neon deployment preparation
+
+- Reused the backend image and ASGI entry point with dynamic port binding, one worker, and graceful shutdown. Local Compose was not changed by this phase.
+- Added verified PostgreSQL TLS, conservative production pooling, an explicit direct Alembic connection, and production configuration checks. No schema revisions or automatic migration were added.
+- Preserved Angular's first-party refresh cookie behind a separate hosting proxy, Android's build-time HTTPS configuration, and existing Gmail OAuth, token storage, and user-initiated sync.
+- Verified 258 backend tests on disposable PostgreSQL (one skipped), all 16 Alembic revisions, verified TLS and stale-connection recovery, production-mode startup, and the Angular build. Docker was unavailable, so the image build remains unverified.
+- See the [deployment runbook](docs/DEPLOYMENT.md) and [Phase 11 evidence](evidence/phase-11/SUMMARY.md) for rollout steps, verification, and Free-tier limits. No cloud resources were provisioned or deployed, and no production database was changed.
+
 ## 2026-12-19 — Phase 2C enhancement: AES-256-GCM default
 
 - Made AES-GCM the default selection in settings and kept Google Cloud KMS explicitly selectable through the same HTTP and worker factory.

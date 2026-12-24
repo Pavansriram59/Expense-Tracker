@@ -415,11 +415,12 @@ services:
       - "4200:80"
 ```
 
-### 8.2 Production Deployment Path
-- **Backend:** Containerized FastAPI app served via Uvicorn behind an Nginx reverse proxy providing automated Let's Encrypt SSL termination.
-- **Database:** Managed PostgreSQL instance with automated daily snapshots and write-ahead log (WAL) archiving.
-- **Android CI/CD:** GitHub Actions workflow running `./gradlew test` (unit tests), `ktlintCheck`, and producing unsigned APKs / release AABs.
-- **Backend CI/CD:** GitHub Actions workflow running `ruff` linting, `mypy` type validation, and `pytest` with a live PostgreSQL service container.
+### 8.2 Render and Neon Deployment Path
+
+- **Backend:** One Uvicorn worker in the Render Docker web service, behind Render's HTTPS edge. Render checks `/health` without contacting PostgreSQL; operators can check `/health/db` separately.
+- **Database:** Neon PostgreSQL with verified TLS and a bounded application pool. Run Alembic as the schema owner over a separate direct connection in a trusted shell or CI job. Startup never runs migrations.
+- **Clients:** Angular is hosted separately with a same-origin API proxy to retain its existing refresh cookie. Android connects directly over HTTPS with the release build URL and uses the existing App Link for Gmail.
+- **CI and rollout:** The backend CI workflow runs Ruff and the backend suite against disposable PostgreSQL. Cloud backups, restore windows and available resources depend on the Neon plan. See the [deployment runbook](DEPLOYMENT.md) for manual release and rollback.
 
 ## 9. Shared Transaction Ingestion and Gmail Authorization
 

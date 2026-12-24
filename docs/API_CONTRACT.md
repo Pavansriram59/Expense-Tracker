@@ -718,7 +718,7 @@ Use a same-origin HTTPS reverse proxy for `/api/v1` (Angular's dev server proxie
 | POST /auth/browser/refresh | No body; rotates the cookie with existing token family rules and returns the same access response. Invalid or expired refresh returns 401. |
 | POST /auth/browser/logout | Bearer access required; revokes the authenticated session and clears the cookie; returns 204. |
 
-Browser session endpoints require a same-host Origin and `X-Canopy-Session: 1`. Only loopback origins may use HTTP in development; preserve the original Host at the reverse proxy. Auth responses are not cacheable. Angular holds the access token in memory and restores from the cookie on a new load, serializing rotations in the tab and across tabs using Web Locks. Production hosting must not cache authenticated responses. Production permits no cross-origin API access unless exact HTTPS origins are configured.
+Browser session endpoints require `X-Canopy-Session: 1` and a matching Origin. A separately hosted same-origin proxy may send the backend's Host upstream; in that case configure the one exact HTTPS `BROWSER_SESSION_ORIGIN`. Without that setting, the Origin must match the request host; only loopback origins may use HTTP in development. Auth responses are not cacheable. Angular holds the access token in memory and restores from the cookie on a new load, serializing rotations in the tab and across tabs using Web Locks. Production hosting must not cache authenticated responses. CORS permits only explicitly configured HTTPS origins in production and does not replace this browser session check.
 
 | Method and path | Contract |
 | --- | --- |

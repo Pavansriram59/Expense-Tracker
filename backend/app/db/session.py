@@ -17,16 +17,17 @@ from app.core.config import get_settings
 logger = logging.getLogger(__name__)
 
 settings = get_settings()
+database_url, connect_args = settings.database_connection()
 
 # Engine creation parameters
 engine_kwargs: Dict[str, Any] = {
     "echo": settings.DEBUG,
     "hide_parameters": True,
+    "connect_args": connect_args,
 }
 
-if "sqlite" in settings.async_database_url:
+if database_url.get_backend_name() == "sqlite":
     engine_kwargs["poolclass"] = NullPool
-    engine_kwargs["connect_args"] = {"check_same_thread": False}
 else:
     engine_kwargs["pool_size"] = settings.DB_POOL_SIZE
     engine_kwargs["max_overflow"] = settings.DB_MAX_OVERFLOW
@@ -34,7 +35,7 @@ else:
     engine_kwargs["pool_pre_ping"] = True
 
 engine: AsyncEngine = create_async_engine(
-    settings.async_database_url,
+    database_url,
     **engine_kwargs,
 )
 

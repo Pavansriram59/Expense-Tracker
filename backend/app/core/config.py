@@ -7,10 +7,11 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, ValidationError, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import URL
+from sqlalchemy.engine import URL
 
 from app.core.encryption.aes_gcm import parse_keyring
 from app.core.encryption.key_name import valid_key_name
+from app.db.connection import async_url, postgres_connection
 
 
 def _configuration_error(message: str) -> ValidationError:
@@ -20,8 +21,8 @@ def _configuration_error(message: str) -> ValidationError:
     }], hide_input=True)
 
 
-class Settings(BaseSettings):
-    """Application configuration settings."""
+class DatabaseSettings(BaseSettings):
+    """Connection settings shared by the API and standalone Alembic commands."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -31,12 +32,70 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
+    ENVIRONMENT: Literal["development", "staging", "production", "test"] = "development"
+    POSTGRES_SERVER: str = "localhost"
+    POSTGRES_PORT: int = 5432
+    POSTGRES_USER: str = "postgres"
+    POSTGRES_PASSWORD: str = Field(default="postgres_password", repr=False)
+    POSTGRES_DB: str = "financetracker"
+    DATABASE_URL: str | None = Field(default=None, repr=False)
+    MIGRATION_DATABASE_URL: str | None = Field(default=None, repr=False)
+    DB_CONNECT_TIMEOUT: int = Field(default=10, ge=1, le=60)
+
+    @field_validator("ENVIRONMENT", mode="before")
+    @classmethod
+    def normalize_environment(cls, value: object) -> object:
+        """Keep environment names case-insensitive while catching typos."""
+        return value.casefold() if isinstance(value, str) else value
+
+    @computed_field(repr=False)  # type: ignore[prop-decorator]
+    @property
+    def async_database_url(self) -> str:
+        """Return the explicit application URL or the local Compose-compatible fallback."""
+        if self.DATABASE_URL:
+            return async_url(self.DATABASE_URL).render_as_string(hide_password=False)
+        return URL.create(
+            "postgresql+asyncpg",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_SERVER,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        ).render_as_string(hide_password=False)
+
+    @computed_field(repr=False)  # type: ignore[prop-decorator]
+    @property
+    def sync_database_url(self) -> str:
+        """Return the driver-neutral sync URL for compatibility with existing tools."""
+        url = async_url(self.async_database_url)
+        return url.set(drivername=url.get_backend_name()).render_as_string(hide_password=False)
+
+    def database_connection(self, *, migration: bool = False) -> tuple[URL, dict[str, Any]]:
+        """Resolve the target and asyncpg options without connecting to PostgreSQL."""
+        override = self.MIGRATION_DATABASE_URL if migration else self.DATABASE_URL
+        production = self.ENVIRONMENT == "production"
+        if production and not override:
+            name = "MIGRATION_DATABASE_URL" if migration else "DATABASE_URL"
+            raise ValueError(f"{name} is required in production")
+        url = async_url(override or self.async_database_url)
+        if not production and url.drivername == "sqlite+aiosqlite":
+            return url, {"check_same_thread": False}
+        if url.drivername != "postgresql+asyncpg":
+            raise ValueError("A PostgreSQL connection URL using asyncpg is required")
+        return postgres_connection(
+            url, production=production, migration=migration, timeout=self.DB_CONNECT_TIMEOUT,
+        )
+
+
+class Settings(DatabaseSettings):
+    """Application configuration settings."""
+
     # General
     PROJECT_NAME: str = "Personal Finance Tracker"
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
-    ENVIRONMENT: str = Field(default="development", description="development | staging | production | test")
     DEBUG: bool = Field(default=False, description="Debug mode flag")
+    FORWARDED_ALLOW_IPS: str = "127.0.0.1"
 
     # Security
     SECRET_KEY: str = Field(
@@ -65,22 +124,11 @@ class Settings(BaseSettings):
     AES_GCM_ACTIVE_KEY_ID: str = ""
     AES_GCM_KEYS_JSON: SecretStr = Field(default=SecretStr(""), repr=False)
 
-    # PostgreSQL Database
-    POSTGRES_SERVER: str = Field(default="localhost", description="PostgreSQL host")
-    POSTGRES_PORT: int = Field(default=5432, description="PostgreSQL port")
-    POSTGRES_USER: str = Field(default="postgres", description="PostgreSQL user")
-    POSTGRES_PASSWORD: str = Field(default="postgres_password", description="PostgreSQL password", repr=False)
-    POSTGRES_DB: str = Field(default="financetracker", description="PostgreSQL database name")
-    DATABASE_URL: str | None = Field(
-        default=None,
-        description="Async database connection string. If omitted, built from POSTGRES_* settings.",
-        repr=False,
-    )
-
     # Database Pool Settings
-    DB_POOL_SIZE: int = Field(default=5, description="Queue pool size")
-    DB_MAX_OVERFLOW: int = Field(default=10, description="Max overflow connections")
-    DB_POOL_TIMEOUT: int = Field(default=30, description="Pool connection timeout in seconds")
+    DB_POOL_SIZE: int = Field(default=5, ge=1, description="Queue pool size")
+    DB_MAX_OVERFLOW: int = Field(default=10, ge=0, description="Max overflow connections")
+    DB_POOL_TIMEOUT: int = Field(default=30, ge=1, description="Pool connection timeout in seconds")
+    BROWSER_SESSION_ORIGIN: str = ""
 
     # CORS Allowed Origins
     CORS_ORIGINS: Union[List[str], str] = Field(
@@ -123,12 +171,16 @@ class Settings(BaseSettings):
             try:
                 target = urlsplit(value)
                 hostname = target.hostname
+                port = target.port
             except ValueError:
                 raise _configuration_error(f"{name} must be a valid HTTPS URL") from None
             if (target.scheme != "https" or not hostname or target.username is not None
                     or target.query or target.fragment or any(c.isspace() for c in value)
+                    or port == 0 or target.netloc.endswith(":")
                     or "?" in value or "#" in value or "\\" in value):
                 raise _configuration_error(f"{name} must be an absolute HTTPS URL without credentials or query")
+        if self.ENVIRONMENT == "production":
+            self._validate_gmail_return_paths()
         if self.ENCRYPTION_PROVIDER == "aes_gcm":
             try:
                 parse_keyring(self.AES_GCM_ACTIVE_KEY_ID, self.AES_GCM_KEYS_JSON.get_secret_value())
@@ -137,6 +189,21 @@ class Settings(BaseSettings):
         elif not self.GCP_KMS_KEY_NAME:
             raise _configuration_error("GCP_KMS_KEY_NAME is required when Gmail authorization is enabled")
         return self
+
+    def _validate_gmail_return_paths(self) -> None:
+        callback = "/email-connections/gmail/callback"
+        if urlsplit(self.GOOGLE_OAUTH_REDIRECT_URI).path not in {
+            f"{self.API_V1_STR}{callback}", f"/v1{callback}",
+        }:
+            raise _configuration_error("GOOGLE_OAUTH_REDIRECT_URI must point to the Gmail callback route")
+        angular = urlsplit(self.GMAIL_ANGULAR_RETURN_URL)
+        if (angular.path != "/settings/gmail" or (
+            self.BROWSER_SESSION_ORIGIN and f"{angular.scheme}://{angular.netloc}" != self.BROWSER_SESSION_ORIGIN
+        )):
+            raise _configuration_error("GMAIL_ANGULAR_RETURN_URL must use the frontend's /settings/gmail route")
+        android = urlsplit(self.GMAIL_ANDROID_RETURN_URL)
+        if android.path != "/gmail" or android.netloc != android.hostname:
+            raise _configuration_error("GMAIL_ANDROID_RETURN_URL must use the Android App Link host and /gmail")
 
     @field_validator("SECRET_KEY")
     @classmethod
@@ -171,46 +238,46 @@ class Settings(BaseSettings):
             self.CORS_ORIGINS = []
         schemes = {"https"} if production else {"http", "https"}
         for origin in self.CORS_ORIGINS:
-            try:
-                parsed = urlsplit(origin)
-                port = parsed.port  # Accessing the port validates its range and syntax.
-                if (
-                    parsed.scheme in schemes and parsed.hostname
-                    and parsed.username is None and not parsed.path
-                    and not any(character.isspace() or character in "*?#\\" for character in origin)
-                    and port != 0 and not parsed.netloc.endswith(":")
-                ):
-                    continue
-            except ValueError:
-                pass
-            raise _configuration_error("CORS_ORIGINS must list exact origins (HTTPS in production)")
+            if not _valid_origin(origin, schemes):
+                raise _configuration_error("CORS_ORIGINS must list exact origins (HTTPS in production)")
         return self
 
-    @computed_field(repr=False)  # type: ignore[prop-decorator]
-    @property
-    def async_database_url(self) -> str:
-        """Return the async database URL, generating from parts if not explicitly provided."""
-        if self.DATABASE_URL:
-            return self.DATABASE_URL
-        return URL.create(
-            "postgresql+asyncpg",
-            username=self.POSTGRES_USER,
-            password=self.POSTGRES_PASSWORD,
-            host=self.POSTGRES_SERVER,
-            port=self.POSTGRES_PORT,
-            database=self.POSTGRES_DB,
-        ).render_as_string(hide_password=False)
+    @model_validator(mode="after")
+    def validate_deployment(self) -> "Settings":
+        """Fail closed on unsafe production configuration before serving requests."""
+        if self.BROWSER_SESSION_ORIGIN and not _valid_origin(self.BROWSER_SESSION_ORIGIN, {"https"}):
+            raise _configuration_error("BROWSER_SESSION_ORIGIN must be one exact HTTPS origin")
+        if self.ENVIRONMENT != "production":
+            return self
+        if self.DEBUG:
+            raise _configuration_error("DEBUG must be false in production")
+        if "*" in self.FORWARDED_ALLOW_IPS:
+            raise _configuration_error("FORWARDED_ALLOW_IPS cannot trust all peers in production")
+        try:
+            self.database_connection()
+        except ValueError as error:
+            raise _configuration_error(str(error)) from None
+        if "DB_POOL_SIZE" not in self.model_fields_set:
+            self.DB_POOL_SIZE = 2
+        if "DB_MAX_OVERFLOW" not in self.model_fields_set:
+            self.DB_MAX_OVERFLOW = 0
+        if "DB_POOL_TIMEOUT" not in self.model_fields_set:
+            self.DB_POOL_TIMEOUT = 10
+        return self
 
-    @computed_field(repr=False)  # type: ignore[prop-decorator]
-    @property
-    def sync_database_url(self) -> str:
-        """Return a sync driver URL (for Alembic or tools requiring sync drivers)."""
-        url = self.async_database_url
-        if "+asyncpg" in url:
-            return url.replace("+asyncpg", "")
-        if "+aiosqlite" in url:
-            return url.replace("+aiosqlite", "")
-        return url
+
+def _valid_origin(value: str, schemes: set[str]) -> bool:
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme in schemes and bool(parsed.hostname)
+        and parsed.username is None and not parsed.path
+        and not any(character.isspace() or character in "*?#\\" for character in value)
+        and port != 0 and not parsed.netloc.endswith(":")
+    )
 
 
 def parse_cors_origins(v: Any) -> List[str]:

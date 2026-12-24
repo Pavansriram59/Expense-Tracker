@@ -14,6 +14,7 @@ Add one row per completed phase. Link its summary and retain earlier entries.
 | 08 | Budgets, savings goals, analytics, recurring payments and reminders | Implemented; backend, web and Android build verified; Android device acceptance open | [Phase 08 overview](phase-08/SUMMARY.md) · [08B validation](phase-08/8b/TEST_RESULTS.md) |
 | 09 | Android Offline Synchronization; Gmail Synchronization and Cross-Platform Consistency | 09A published on develop; 09B implemented with synthetic checks, live Gmail and Android device acceptance open | [Phase 09A](phase-09/SUMMARY.md) · [Phase 09B](phase-09/9b/SUMMARY.md) |
 | 10 | Security, Financial Integrity and Application Stabilization | Phase 10A published; Phase 10B local verification recorded, publication and device checks pending | [Phase 10A](phase-10/SUMMARY.md) · [Phase 10B](phase-10/10b/SUMMARY.md) |
+| 11 | Render and Neon deployment preparation | Prepared locally; Docker image and hosted verification pending | [Summary](phase-11/SUMMARY.md) |
 
 ## Evidence map
 

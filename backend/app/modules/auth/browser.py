@@ -23,8 +23,15 @@ Owner = Annotated[AuthenticatedUser, Depends(get_authenticated_user)]
 
 def require_origin(request: Request, settings: Annotated[Settings, Depends(get_settings)]) -> None:
     """Reject cross-origin calls and simple form submissions before reading cookies."""
+    # A separately hosted frontend proxies the same-origin browser request to Render.
+    # Use a configured origin in that case, never a client-supplied forwarded host.
+    raw_origin = request.headers.get("origin", "")
+    if settings.BROWSER_SESSION_ORIGIN:
+        if raw_origin != settings.BROWSER_SESSION_ORIGIN or request.headers.get("x-canopy-session") != "1":
+            raise ForbiddenException("Browser session requests must be same-origin.")
+        return
     try:
-        origin = urlsplit(request.headers.get("origin", ""))
+        origin = urlsplit(raw_origin)
     except ValueError as error:
         raise ForbiddenException("Browser session requests must be same-origin.") from error
     loopback = settings.ENVIRONMENT == "development" and origin.hostname in {"localhost", "127.0.0.1", "::1"}
