@@ -146,6 +146,7 @@ test('native-contract replay posts once and Angular shows the same balance', asy
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Void transaction', exact: true }).press('Enter');
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole('row').filter({ hasText: 'Synced draft' })).toHaveCount(0);
 
   const balance = await request.get(api + '/accounts/' + accountId, { headers });

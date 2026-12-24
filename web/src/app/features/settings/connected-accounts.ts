@@ -1,14 +1,11 @@
+import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { FinanceIcon } from '../../shared/finance-icon';
-import { BrnButton } from '@spartan-ng/brain/button';
-import { BrnInput } from '@spartan-ng/brain/input';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { catchError, firstValueFrom, timer } from 'rxjs';
 import { GmailApi, GmailBatch, GmailImportRequest, GmailStatus } from '../../core/api/gmail-api';
 import { GMAIL_RETURN, googleConsentUrl, rememberGmailFlow } from '../../core/api/gmail-return';
@@ -30,13 +27,12 @@ function isCode(error: unknown, code: string): boolean {
 
 /** Shared Gmail state and deliberately isolated synthetic import history. */
 @Component({
-  imports: [FinanceIcon, BrnButton, BrnInput, DatePipe, RouterLink, MatButtonModule, RequestStatus, StateMessage],
+  imports: [FinanceIcon, HlmButton, HlmInput, DatePipe, RouterLink, RequestStatus, StateMessage],
   styleUrl: './connected-accounts.css', templateUrl: './connected-accounts.html',
 })
 export class ConnectedAccounts {
   private readonly api = inject(GmailApi);
-  private readonly dialog = inject(MatDialog);
-  private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(BrnDialogService);
   private readonly destroyRef = inject(DestroyRef);
   readonly sandbox = inject(GmailDemo);
   readonly demo = inject(FinanceStore).demo || inject(ActivatedRoute).snapshot.data['synthetic'] === true;
@@ -114,7 +110,7 @@ export class ConnectedAccounts {
   /** Ask for confirmation because disconnection stops future access. */
   disconnect(): void {
     if (this.busy()) return;
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Disconnect Gmail?', fields: [], action: 'Disconnect',
       message: 'This stops mailbox access. Transactions already posted remain in your ledger.',
       save: async () => {

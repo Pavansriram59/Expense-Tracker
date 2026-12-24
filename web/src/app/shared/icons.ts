@@ -1,4 +1,4 @@
-import { faArrowDown, faArrowRightArrowLeft, faArrowUp, faBars, faCalendarDays, faChartColumn, faCircleCheck,
+import { faArrowDown, faArrowRightArrowLeft, faArrowUp, faBars, faCalendarDays, faChartColumn, faCheck, faChevronDown, faCircleCheck,
   faCreditCard, faEnvelope, faGear, faLayerGroup, faLeaf, faListCheck, faLock, faMessage, faMoon,
   faPen, faPiggyBank, faPlus, faRotate, faSun, faTableCellsLarge, faTags, faTriangleExclamation, faUsers, faWallet, faXmark } from '@fortawesome/free-solid-svg-icons';
 
@@ -9,5 +9,5 @@ export const icons = {
   review: faListCheck, analytics: faChartColumn, goals: faPiggyBank, recurring: faCalendarDays,
   brand: faLeaf, menu: faBars, close: faXmark, sun: faSun, moon: faMoon, success: faCircleCheck,
   income: faArrowDown, expense: faArrowUp, card: faCreditCard, gmail: faEnvelope, sms: faMessage,
-  manual: faPen, add: faPlus, sync: faRotate, privacy: faLock, warning: faTriangleExclamation,
+  manual: faPen, add: faPlus, sync: faRotate, privacy: faLock, warning: faTriangleExclamation, check: faCheck, chevron: faChevronDown,
 };

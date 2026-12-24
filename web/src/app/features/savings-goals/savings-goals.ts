@@ -1,8 +1,7 @@
+import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { HlmButton } from '../../shared/helm-controls';
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
 import { Contribution, GoalView, PlanningApi } from '../../core/api/planning-api';
 import { requestState } from '../../core/api/request-state';
@@ -18,15 +17,14 @@ import { moneyTrend } from '../../shared/financial-charts';
 
 /** Manage targets, contributions and the selected goal's history. */
 @Component({
-  imports: [DatePipe, MatButtonModule, RequestStatus, StateMessage, FinanceIcon, FinanceProgress, Chart],
+  imports: [DatePipe, HlmButton, RequestStatus, StateMessage, FinanceIcon, FinanceProgress, Chart],
   templateUrl: './savings-goals.html',
   styleUrl: './savings-goals.css',
 })
 export class SavingsGoals {
   private readonly api = inject(PlanningApi);
   private readonly session = inject(BrowserSession);
-  private readonly dialog = inject(MatDialog);
-  private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(BrnDialogService);
   readonly goals = requestState<GoalView[]>();
   readonly history = requestState<Contribution[]>();
   readonly historyId = signal<string | null>(null);
@@ -43,7 +41,7 @@ export class SavingsGoals {
   /** Open an editor with the goal's fixed currency. */
   edit(goal?: GoalView): void {
     const currency = goal?.currency ?? this.session.profile()?.base_currency ?? '';
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: goal ? 'Edit savings goal' : 'Create savings goal',
       fields: [
         { key: 'name', label: 'Goal name', value: goal?.name },
@@ -62,7 +60,7 @@ export class SavingsGoals {
   /** Record one virtual allocation per editor, including after an interrupted response. */
   contribute(goal: GoalView): void {
     const key = crypto.randomUUID();
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Contribute to ' + goal.name,
       fields: [{ key: 'amount', label: 'Amount (' + goal.currency + ')' }],
       save: async value => {
@@ -82,7 +80,7 @@ export class SavingsGoals {
 
   /** Confirm deletion of the goal and its history. */
   remove(goal: GoalView): void {
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Delete savings goal?', message: 'This also removes the contribution history. Your accounts are not affected.',
       action: 'Delete', fields: [],
       save: async () => {

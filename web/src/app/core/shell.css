@@ -50,10 +50,11 @@
 .topbar-title { font-weight: 600; }
 .profile-name { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-high); color: var(--text); font-weight: 600; }
-[brnButton] { display: inline-flex; gap: var(--space-sm); align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding-inline: var(--space-sm); border-radius: var(--control-radius); }
-[brnButton]:hover { background: var(--surface-raised); }
-[brnButton]:active { background: var(--surface-high); }
 .mobile-menu { display: none; }
+.profile-menu { display: grid; gap: var(--space-xs); min-width: 10rem; padding: var(--space-xs); background: var(--surface-overlay); border: 1px solid var(--line-strong); border-radius: var(--control-radius); }
+.profile-menu [cdkMenuItem] { display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-field); text-align: start; text-decoration: none; color: var(--text); border-radius: var(--control-radius); }
+.profile-menu [cdkMenuItem]:hover, .profile-menu [cdkMenuItem]:focus-visible { background: var(--surface-high); }
+.profile-menu [aria-disabled='true'] { opacity: .55; cursor: default; }
 .page { max-width: var(--page-width); margin-inline: auto; padding: clamp(16px, 3vw, 32px); }
 
 @media (max-width: 1024px) { .app-shell { grid-template-columns: 190px minmax(0, 1fr); } }

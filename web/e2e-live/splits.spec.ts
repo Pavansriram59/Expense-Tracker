@@ -4,8 +4,14 @@ test('allocate and settle a posted expense without counting the receipt as incom
   const email = 'split-' + crypto.randomUUID() + '@example.com';
   const password = 'Synthetic-split-demo-123';
   const api = '/api/v1';
-  expect((await request.post(api + '/auth/register', { data: { email, password, full_name: 'Split Demo' } })).status()).toBe(201);
-  const login = await request.post(api + '/auth/login', { data: { email, password } });
+  await page.goto('/register');
+  await page.getByLabel('Name', { exact: true }).fill('Split Demo');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  // Seed the ledger with the browser session's token instead of performing a second login.
+  const loginResponse = page.waitForResponse(response => new URL(response.url()).pathname === api + '/auth/browser/login');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  const login = await loginResponse;
   expect(login.ok()).toBeTruthy();
   const headers = { Authorization: 'Bearer ' + (await login.json()).access_token };
   const bank = await request.post(api + '/accounts', {
@@ -19,10 +25,6 @@ test('allocate and settle a posted expense without counting the receipt as incom
   });
   expect(posted.status()).toBe(201);
 
-  await page.goto('/login');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await page.getByRole('link', { name: 'Split expenses' }).click();
   await page.getByRole('button', { name: 'Add friend' }).click();
   const dialog = page.getByRole('dialog');

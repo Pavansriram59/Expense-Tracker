@@ -1,8 +1,7 @@
+import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { HlmButton } from '../../shared/helm-controls';
 import { FinanceIcon } from '../../shared/finance-icon';
 import { Component, computed, inject } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
 import { FinanceApi } from '../../core/api/finance-api';
 import { requestState } from '../../core/api/request-state';
@@ -13,7 +12,7 @@ import { openEditor, options } from '../../shared/editor';
 
 /** Default and user-created categories. */
 @Component({
-  imports: [FinanceIcon, MatButtonModule, RequestStatus],
+  imports: [FinanceIcon, HlmButton, RequestStatus],
   styleUrl: './categories.css', templateUrl: './categories.html',
 })
 export class Categories {
@@ -29,12 +28,11 @@ export class Categories {
   }
 
   readonly directions = ['Expense', 'Income'] as const;
-  private readonly dialog = inject(MatDialog);
-  private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(BrnDialogService);
 
   /** Add a category or rename an existing custom category. */
   edit(row?: Category): void {
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: row ? 'Edit category' : 'Add category',
       fields: [
         { key: 'name', label: 'Name', value: row?.name },

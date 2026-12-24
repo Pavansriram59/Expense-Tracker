@@ -1,7 +1,6 @@
+import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatInputModule } from '@angular/material/input';
 import { FinancialReport, PlanningApi } from '../../core/api/planning-api';
 import { requestState } from '../../core/api/request-state';
 import { decimalCurrency } from '../../models/money';
@@ -14,7 +13,7 @@ import { cashFlowChart, categoryComparison, moneyTrend } from '../../shared/fina
 
 /** Explore personal spending and monthly comparisons across a UTC date range. */
 @Component({
-  imports: [RouterLink, MatButtonModule, MatInputModule, Chart, RequestStatus, StateMessage, FinanceIcon, FinanceProgress],
+  imports: [RouterLink, HlmButton, HlmInput, Chart, RequestStatus, StateMessage, FinanceIcon, FinanceProgress],
   templateUrl: './analytics.html',
   styleUrl: './analytics.css',
 })

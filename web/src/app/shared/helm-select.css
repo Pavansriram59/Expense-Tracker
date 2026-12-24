@@ -1,0 +1,21 @@
+:host { display: grid; min-width: 0; gap: var(--space-xs); }
+brn-popover { display: block; min-width: 0; }
+button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: var(--space-sm) var(--space-field);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--boundary);
+  border-radius: var(--control-radius);
+  text-align: start;
+  font-size: .875rem;
+}
+button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+button span[data-placeholder], app-finance-icon { color: var(--muted); }
+button[data-matches-spartan-invalid] { border-color: var(--danger); }
+button:disabled { opacity: .55; cursor: default; }

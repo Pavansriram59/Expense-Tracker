@@ -15,6 +15,7 @@ const displaySources: Record<WireSource, Source> = { MANUAL: 'Manual', SMS: 'SMS
 interface WireAccount {
   id: string; name: string; account_type: WireAccountKind; currency: string;
   opening_balance: string; current_balance: string; account_number_suffix: string | null; archived_at: string | null;
+  created_at: string; updated_at: string;
 }
 interface WireCategory { id: string; name: string; direction: 'INCOME' | 'EXPENSE'; built_in: boolean }
 export interface Draft {
@@ -91,6 +92,23 @@ function account(row: WireAccount): RealAccount {
     current: paise(row.current_balance), currency: row.currency, archived: row.archived_at !== null, suffix: row.account_number_suffix };
 }
 
+function compareAccountTimestamps(left: string, right: string): number {
+  // PostgreSQL can distinguish writes within the same JavaScript millisecond.
+  const fraction = (value: string) => Number('0.' + (value.match(/\.(\d+)/)?.[1] ?? '0'));
+  return Date.parse(left) - Date.parse(right) || fraction(left) - fraction(right);
+}
+
+function includeAcknowledgedAccount(rows: WireAccount[], acknowledged?: WireAccount): WireAccount[] {
+  if (!acknowledged) return rows;
+  const current = rows.find(row => row.id === acknowledged.id);
+  if (!current) {
+    return [...rows, acknowledged].sort((left, right) =>
+      compareAccountTimestamps(left.created_at, right.created_at) || left.id.localeCompare(right.id));
+  }
+  if (compareAccountTimestamps(current.updated_at, acknowledged.updated_at) >= 0) return rows;
+  return rows.map(row => row.id === acknowledged.id ? acknowledged : row);
+}
+
 function category(row: WireCategory): Category {
   return { id: row.id, name: row.name, direction: row.direction === 'INCOME' ? 'Income' : 'Expense', builtIn: row.built_in };
 }
@@ -100,8 +118,11 @@ function category(row: WireCategory): Category {
 export class FinanceApi {
   private readonly http = inject(HttpClient);
 
-  /** Read accounts including archived rows with authoritative balances. */
-  accounts() { return this.http.get<WireAccount[]>(apiRoot + '/accounts').pipe(map(rows => rows.map(account))); }
+  /** Read accounts without letting a stale list replace a server-acknowledged write. */
+  accounts(acknowledged?: WireAccount) {
+    return this.http.get<WireAccount[]>(apiRoot + '/accounts')
+      .pipe(map(rows => includeAcknowledgedAccount(rows, acknowledged).map(account)));
+  }
   /** Reload live account detail. */
   account(id: string) { return this.http.get<WireAccount>(apiRoot + '/accounts/' + id).pipe(map(account)); }
   /** Create an account and its opening position. */

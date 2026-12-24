@@ -95,6 +95,10 @@ test('registration, settings and reset placeholder', async ({ page }) => {
   await page.getByLabel('Full name').fill('Updated Demo');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByRole('status')).toContainText('Demo profile updated');
+  await page.getByRole('radio', { name: 'Dark', exact: true }).press('ArrowLeft');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByText('Dark', { exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
 test('manual transaction validation, filters and edit', async ({ page }) => {

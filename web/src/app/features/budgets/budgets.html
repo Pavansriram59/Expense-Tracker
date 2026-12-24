@@ -1,15 +1,15 @@
 <div class="page-head">
   <div><h1>Budgets</h1><p>Track personal spending against monthly category limits.</p></div>
   <div class="flex flex-wrap items-center gap-2">
-    @if (!store.demo) { <a mat-button routerLink="/savings-goals">Savings goals</a> }
-    <button mat-flat-button [disabled]="catalog.loading()" (click)="edit()"><app-finance-icon name="add" /> Create budget</button>
+    @if (!store.demo) { <a hlmButton routerLink="/savings-goals">Savings goals</a> }
+    <button hlmButton data-variant="primary" [disabled]="catalog.loading()" (click)="edit()"><app-finance-icon name="add" /> Create budget</button>
   </div>
 </div>
 @if (!store.demo) {
-  <mat-form-field floatLabel="always" appearance="outline">
-    <mat-label>Budget month (UTC)</mat-label>
-    <input matInput type="month" min="1900-01" max="9998-12" #filter [value]="month()" (change)="selectMonth(filter.value)">
-  </mat-form-field>
+  <label class="field">
+      <span class="field-label">Budget month (UTC)</span>
+      <input hlmInput type="month" min="1900-01" max="9998-12" #filter [value]="month()" (change)="selectMonth(filter.value)">
+    </label>
   <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
   <app-request-status [loading]="catalog.loading()" [error]="catalog.error()" (retry)="catalog.retry()" />
 }
@@ -32,8 +32,8 @@
         @if (!store.demo) {
           <small>{{ row.threshold_percent === null ? 'Alert disabled' : 'Alert at ' + row.threshold_percent + '%' }}</small>
           <div class="tile-actions">
-            <button mat-button (click)="edit(row)">Edit</button>
-            <button mat-button (click)="remove(row)">Delete</button>
+            <button hlmButton (click)="edit(row)">Edit</button>
+            <button hlmButton (click)="remove(row)">Delete</button>
           </div>
         }
       </article>

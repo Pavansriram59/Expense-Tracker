@@ -257,7 +257,7 @@ The Web application is structured for desktop and tablet users who require large
 - **Standalone Components:** No `NgModule` boilerplate; lazy-loaded feature routes.
 - **Signals + RxJS:** Angular Signals for local component reactivity; RxJS for complex asynchronous streams and HTTP pipelines.
 - **NgRx Store / SignalStore:** Centralized state management for accounts, active filters, and cached financial summaries.
-- **Styling & UI:** Tailwind CSS for layout utility; Spartan UI / Angular Material for accessible UI primitives; Apache ECharts for rendering smooth time-series graphs and categorical sunburst/donut charts.
+- **Styling & UI:** Tailwind CSS for layout utility; Spartan Brain and shared TrueSpend Helm controls for interactive UI, backed by design tokens. Semantic HTML and CDK cover cases without a suitable Spartan equivalent. Font Awesome Free supplies application icons. Bklit-inspired charts retain the shared Apache ECharts renderer.
 - **HTTP Interceptor:** Transparent JWT bearer attachment, proactive token refresh upon receiving 401 Unauthorized, and graceful redirect to login.
 
 ---

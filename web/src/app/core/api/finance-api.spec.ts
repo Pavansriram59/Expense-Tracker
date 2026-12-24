@@ -24,6 +24,27 @@ describe('FastAPI finance adapter', () => {
     expect((await result)[0]?.current).toBe(12345);
   });
 
+  it('keeps the confirmed account edit when the immediate list response is older', async () => {
+    const original = {
+      id: 'id', name: 'Cash', account_type: 'CASH', currency: 'INR', opening_balance: '100.00',
+      current_balance: '123.45', account_number_suffix: null, archived_at: null,
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-02T00:00:00.000001Z',
+    };
+    const edit = firstValueFrom(api.updateAccount('id', 'Reserve', null));
+    http.expectOne('/api/v1/accounts/id').flush({ ...original, name: 'Reserve', updated_at: '2026-12-02T00:00:00.000002Z' });
+    const acknowledged = await edit;
+
+    const stale = firstValueFrom(api.accounts(acknowledged));
+    http.expectOne('/api/v1/accounts').flush([original]);
+    expect((await stale)[0]?.name).toBe('Reserve');
+
+    const fresh = firstValueFrom(api.accounts(acknowledged));
+    http.expectOne('/api/v1/accounts').flush([{
+      ...original, name: 'Reserve', current_balance: '128.45', updated_at: '2026-12-02T00:00:00.000003Z',
+    }]);
+    expect((await fresh)[0]?.current).toBe(12845);
+  });
+
   it('posts two-legged transfers with an idempotency key', async () => {
     const draft: Draft = {
       transaction_type: 'TRANSFER', account_id: 'from', to_account_id: 'to', currency: 'INR',

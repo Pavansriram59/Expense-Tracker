@@ -1,0 +1,26 @@
+<div class="field-caption">
+  <label class="field-label" [for]="controlId">{{ label() }}</label>
+  @if (required()) { <span aria-hidden="true">*</span> }
+</div>
+<brn-popover #popover="brnPopover" brnSelect align="start" [sideOffset]="4" [value]="selection()" [disabled]="isDisabled()"
+  [autoFocus]="'#' + listId" [closeDelay]="0" [aria-label]="label()"
+  [itemToString]="itemToString" (valueChange)="choose($event)" (closed)="touch()">
+  <button type="button" brnSelectTrigger [id]="controlId" [forceInvalid]="invalid()"
+    [attr.aria-required]="required() || null" [attr.aria-invalid]="invalid() || null"
+    [attr.aria-controls]="popover.stateComputed() === 'open' ? listId : null"
+    [attr.aria-describedby]="describedBy()" (blur)="popover.stateComputed() !== 'open' && touch()">
+    <span brnSelectValue [placeholder]="placeholder()"></span>
+    <app-finance-icon name="chevron" />
+  </button>
+  <ng-template brnPopoverContent class="finance-select-overlay">
+    <div brnSelectContent class="hlm-select-content">
+      <div brnSelectList [id]="listId" [attr.aria-label]="label()" tabindex="-1"
+        [attr.aria-activedescendant]="brain()?.keyManager?.activeItem?.id() ?? null"
+        (keydown)="navigateOptions($event, popover)">
+        @for (option of options(); track option.value) {
+          <div brnSelectItem [value]="option.value">{{ option.label }}</div>
+        }
+      </div>
+    </div>
+  </ng-template>
+</brn-popover>

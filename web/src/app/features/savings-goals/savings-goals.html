@@ -1,6 +1,6 @@
 <div class="page-head">
   <div><h1>Savings goals</h1><p>Track allocations without changing your account balances.</p></div>
-  <button mat-flat-button (click)="edit()"><app-finance-icon name="add" /> Create savings goal</button>
+  <button hlmButton data-variant="primary" (click)="edit()"><app-finance-icon name="add" /> Create savings goal</button>
 </div>
 <app-request-status [loading]="goals.loading()" [error]="goals.error()" (retry)="goals.retry()" />
 @if (goals.value(); as items) {
@@ -18,10 +18,10 @@
           </div>
         </div>
         <div class="tile-actions">
-          <button mat-stroked-button (click)="contribute(goal)">Contribute</button>
-          <button mat-button [attr.aria-expanded]="historyId() === goal.id" (click)="toggleHistory(goal)">History</button>
-          <button mat-button (click)="edit(goal)">Edit</button>
-          <button mat-button (click)="remove(goal)">Delete</button>
+          <button hlmButton data-variant="outline" (click)="contribute(goal)">Contribute</button>
+          <button hlmButton [attr.aria-expanded]="historyId() === goal.id" (click)="toggleHistory(goal)">History</button>
+          <button hlmButton (click)="edit(goal)">Edit</button>
+          <button hlmButton (click)="remove(goal)">Delete</button>
         </div>
         @if (historyId() === goal.id) {
           <app-request-status [loading]="history.loading()" [error]="history.error()" (retry)="history.retry()" />

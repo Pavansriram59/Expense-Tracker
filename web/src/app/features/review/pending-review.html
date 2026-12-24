@@ -1,6 +1,6 @@
 <div class="page-head">
   <div><h1>Pending transaction review</h1><p>Check amount, account and source before posting an imported payment.</p></div>
-  <a mat-button [routerLink]="demo ? '/settings/gmail/demo' : '/transactions'">{{ demo ? 'Back to demo imports' : 'Back to transactions' }}</a>
+  <a hlmButton [routerLink]="demo ? '/settings/gmail/demo' : '/transactions'">{{ demo ? 'Back to demo imports' : 'Back to transactions' }}</a>
 </div>
 @if (demo) { <p class="status-note mb-4">Synthetic demo · Decisions stay here and do not affect your ledger</p> }
 <app-request-status [loading]="request.loading() || context.loading()" [error]="request.error() || context.error()"
@@ -30,12 +30,12 @@
                 <td role="cell" class="amount"><span class="mobile-label" aria-hidden="true">Amount</span>{{ inr(row.amount, row.currency) }}</td>
                 <td role="cell" class="row-action-cell">
                   <div class="row-actions">
-                    <button mat-button (click)="edit(row)" [disabled]="!choices() || adjustment(row)" [attr.aria-label]="'Edit ' + row.name">Edit</button>
-                    <button mat-stroked-button (click)="edit(row, true)" [disabled]="!choices() || adjustment(row)" [attr.aria-label]="'Confirm ' + row.name">Confirm</button>
-                    <button mat-button (click)="reject(row)" [attr.aria-label]="'Reject ' + row.name">Reject</button>
-                    <button mat-button (click)="findMatch(row)" [disabled]="!canFindMatch(row)" [attr.aria-label]="'Find match for ' + row.name">Find match</button>
+                    <button hlmButton (click)="edit(row)" [disabled]="!choices() || adjustment(row)" [attr.aria-label]="'Edit ' + row.name">Edit</button>
+                    <button hlmButton data-variant="outline" (click)="edit(row, true)" [disabled]="!choices() || adjustment(row)" [attr.aria-label]="'Confirm ' + row.name">Confirm</button>
+                    <button hlmButton (click)="reject(row)" [attr.aria-label]="'Reject ' + row.name">Reject</button>
+                    <button hlmButton (click)="findMatch(row)" [disabled]="!canFindMatch(row)" [attr.aria-label]="'Find match for ' + row.name">Find match</button>
                     @if (row.direction === 'Expense' && !adjustment(row)) {
-                      <button mat-button (click)="edit(row, true, true)" [disabled]="!choices()" [attr.aria-label]="'Confirm shared expense ' + row.name">Confirm shared</button>
+                      <button hlmButton (click)="edit(row, true, true)" [disabled]="!choices()" [attr.aria-label]="'Confirm shared expense ' + row.name">Confirm shared</button>
                     }
                   </div>
                 </td>
@@ -49,9 +49,9 @@
     }
     @if (request.value(); as result) {
       <div class="flex items-center justify-between section-gap">
-        <button mat-button [disabled]="page() === 1 || request.loading()" (click)="page.set(page() - 1)">Previous</button>
+        <button hlmButton [disabled]="page() === 1 || request.loading()" (click)="page.set(page() - 1)">Previous</button>
         <span>Page {{ result.page }}</span>
-        <button mat-button [disabled]="!result.has_more || request.loading()" (click)="page.set(page() + 1)">Next</button>
+        <button hlmButton [disabled]="!result.has_more || request.loading()" (click)="page.set(page() + 1)">Next</button>
       </div>
     }
   </section>

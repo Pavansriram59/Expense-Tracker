@@ -1,11 +1,11 @@
+import { HlmButton } from './helm-controls';
 import { Component, input, output } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
 import { StateMessage } from './state-message';
 
 /** Shared feedback for loading and retryable API reads. */
 @Component({
   selector: 'app-request-status',
-  imports: [StateMessage, MatButtonModule],
+  imports: [StateMessage, HlmButton],
   styleUrl: './request-status.css', templateUrl: './request-status.html',
 })
 export class RequestStatus {

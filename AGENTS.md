@@ -61,10 +61,10 @@
 ### 3.5 Web UI design and modernization
 
 - Read `web/DESIGN.md` before any web UI work. If the maintainer supplies an authoritative design reference in another location, read that reference instead; do not create or rename a design file to fill the gap. Never modify the design specification without explicit approval.
-- Prefer Spartan UI for suitable, accessible primitives when its published peers match the project's Angular, CDK, and Tailwind versions. Style the Angular primitives with the project's design tokens; retain working Angular Material or native controls when Spartan is incompatible or does not meet the interaction or accessibility requirements. Do not force peer dependencies.
+- Spartan UI is the primary Angular component library. Reuse the shared, token-styled Helm components and Spartan Brain primitives. Use accessible native Angular/HTML or CDK controls when Spartan has no suitable primitive. Do not reintroduce Angular Material or force peer dependencies.
 - Standardize application icons on individually imported Font Awesome Free icons via the official Angular integration. Give icon-only controls an accessible name and hide decorative icons from assistive technology. Do not replace semantic money signs, currency symbols, or text labels with icons.
 - Follow the approved Bklit-inspired visualization patterns using Angular and the existing ECharts renderer. Preserve exact textual equivalents, currency and status distinctions, and keyboard and reduced-motion support. Do not introduce React, React Native, shadcn/ui, or a second frontend framework.
-- Keep Angular UI components in separate `.ts`, `.html`, and `.css` files; do not use inline templates or styles. Reuse the existing routes, components, services, and state where practical. Preserve functionality, backend integrations, financial calculations, and API contracts unless the maintainer explicitly requests a behavior change.
+- Keep Angular UI components in separate `.ts`, `.html`, and `.css` files; do not use inline templates or styles. Reuse shared UI components and the existing routes, services, and state where practical. Preserve functionality, backend integrations, financial calculations, and API contracts unless the maintainer explicitly requests a behavior change.
 
 ---
 

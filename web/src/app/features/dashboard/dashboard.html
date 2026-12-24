@@ -1,18 +1,14 @@
 <div class="page-head">
   <div><h1>Financial overview</h1><p>Balances, spending and cash flow for {{ monthLabel(month()) }}.</p></div>
-  @if (store.demo) { <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Statement month</mat-label>
-    <mat-select [value]="month()" (selectionChange)="month.set($event.value)">
-      @for (item of months(); track item) { <mat-option [value]="item">{{ monthLabel(item) }}</mat-option> }
-    </mat-select>
-  </mat-form-field> } @else {
+  @if (store.demo) { <app-select label="Statement month" [value]="month()" [options]="monthOptions()"
+    (valueChange)="selectMonth($event ?? month())" /> } @else {
     <div class="flex flex-wrap gap-2">
-      <a mat-button routerLink="/analytics">Explore analytics</a>
-      <a mat-button routerLink="/recurring">Recurring payments</a>
+      <a hlmButton routerLink="/analytics">Explore analytics</a>
+      <a hlmButton routerLink="/recurring">Recurring payments</a>
     </div>
-    <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
-      <mat-label>Statement month (UTC)</mat-label><input matInput type="month" min="1900-01" max="9998-12" #statement [value]="month()" (change)="selectMonth(statement.value)">
-    </mat-form-field>
+    <label class="field"><span class="field-label">Statement month (UTC)</span>
+      <input hlmInput type="month" min="1900-01" max="9998-12" #statement [value]="month()" (change)="selectMonth(statement.value)">
+    </label>
   }
 </div>
 <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
@@ -85,9 +81,9 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div><h2 id="recent">Recent transactions</h2><p class="panel-sub">Latest activity across your accounts</p></div>
     <div class="flex flex-wrap items-center gap-2">
-      <a mat-stroked-button [routerLink]="store.demo ? '/transactions' : '/transactions/review'"
+      <a hlmButton data-variant="outline" [routerLink]="store.demo ? '/transactions' : '/transactions/review'"
         [queryParams]="store.demo ? {status: 'Pending'} : null"><app-finance-icon name="review" /> {{ pending() }} pending</a>
-      <a mat-button routerLink="/transactions">View all</a>
+      <a hlmButton routerLink="/transactions">View all</a>
     </div>
   </div>
   @if (!recent().length) { <app-state-message title="No recent transactions" /> }
@@ -107,7 +103,7 @@
       <h2 id="overview-budgets"><app-finance-icon name="budgets" /> Budget progress</h2>
       <p class="panel-sub">{{ monthLabel(month()) }} limits and spending</p>
     </div>
-    <a mat-button routerLink="/budgets">View budgets</a>
+    <a hlmButton routerLink="/budgets">View budgets</a>
   </div>
   <app-request-status [loading]="budgetRequest.loading()" [error]="budgetRequest.error()" (retry)="budgetRequest.retry()" />
   <div class="budget-overview">

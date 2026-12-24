@@ -1,31 +1,32 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { BrnDialogClose, BrnDialogDescription, BrnDialogRef, BrnDialogService, BrnDialogTitle,
+  injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 
 import { apiError } from '../core/api/request-state';
+import { HlmButton, HlmInput } from './helm-controls';
+import { HlmSelect, SelectOption } from './helm-select';
+import { notify } from './notification';
 
 export interface Field {
   key: string; label: string; value?: string; type?: string; optional?: boolean;
-  options?: { value: string; label: string }[];
+  options?: SelectOption[];
 }
 type Values = Record<string, string>;
 interface EditorData { title: string; fields: Field[]; action?: string; message?: string; save: (values: Values) => void | Promise<void> }
 
 /** Shared accessible editor with validation and inline save errors. */
 @Component({
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatInputModule, MatSelectModule],
+  imports: [ReactiveFormsModule, HlmButton, HlmInput, HlmSelect, BrnDialogClose, BrnDialogDescription, BrnDialogTitle],
   styleUrl: './editor.css', templateUrl: './editor.html',
 })
 export class Editor {
-  readonly data = inject<EditorData>(MAT_DIALOG_DATA);
+  readonly data = injectBrnDialogContext<EditorData>();
   readonly form = new FormRecord(Object.fromEntries(this.data.fields.map(field => [
     field.key, new FormControl(field.value ?? '', { nonNullable: true, validators: field.optional ? [] : [Validators.required] }),
   ])));
-  private readonly ref = inject(MatDialogRef<Editor>);
+  private readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
+  readonly fieldPrefix = 'editor-' + this.ref.dialogId + '-';
   error = '';
   readonly saving = signal(false);
 
@@ -43,22 +44,25 @@ export class Editor {
     }
     try {
       this.saving.set(true);
-      this.ref.disableClose = true;
+      this.ref.updateOptions({ disableClose: true, closeOnBackdropClick: false });
       await this.data.save(values);
+      this.ref.updateOptions({ disableClose: false });
       this.ref.close(true);
     } catch (error) {
       this.error = apiError(error);
     } finally {
-      this.ref.disableClose = false;
+      if (this.ref.open) this.ref.updateOptions({ disableClose: false, closeOnBackdropClick: true });
       this.saving.set(false);
     }
   }
 }
 
 /** Open a feature editor and announce successful saves. */
-export function openEditor(dialog: MatDialog, snack: MatSnackBar, data: EditorData): void {
-  dialog.open<Editor, EditorData, boolean>(Editor, { width: '480px', data }).afterClosed().subscribe(saved => {
-    if (saved) snack.open('Saved.', 'Dismiss', { duration: 3500 });
+export function openEditor(dialog: BrnDialogService, data: EditorData): void {
+  dialog.open(Editor, undefined, data, {
+    panelClass: 'finance-dialog', backdropClass: 'finance-scrim', closeOnOutsidePointerEvents: false,
+  }).closed$.subscribe(saved => {
+    if (saved) notify('Saved.', 3500);
   });
 }
 
