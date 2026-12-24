@@ -24,6 +24,10 @@
 
 ---
 
+## 2026-12-24 — Phase 11 follow-up: Supabase production default
+
+- When `DB_PROVIDER` is omitted in production, FastAPI and Alembic now select Supabase. Existing Neon deployments must explicitly set `DB_PROVIDER=neon` before deploying this change if they are not ready to switch. Local Compose is unchanged; no deployment, migration, or data transfer was performed.
+
 ## 2026-12-24 — Phase 11 enhancement: Supabase PostgreSQL alternative
 
 - Added startup-only PostgreSQL provider selection shared by FastAPI and Alembic. Neon remains the production default; Supabase accepts direct or session endpoints with verified TLS. Local Compose explicitly selects its existing database.
