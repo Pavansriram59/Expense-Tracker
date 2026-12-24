@@ -91,6 +91,8 @@ When using a proxy, confirm the API sees the expected client-address behavior be
 
 ## 4. Connect Angular and Android
 
+For the production TrueSpend Pages project, follow the [Cloudflare Pages deployment guide](CLOUDFLARE_PAGES_DEPLOYMENT.md) for the specific Render URL, build settings, origin, and OAuth configuration.
+
 **Angular:** From `web/`, use the Node version allowed in `package.json`, run `npm ci` and `npm run build -- --configuration production`. Publish `dist/finance/browser` to a separate HTTPS frontend host. The existing Angular production environment intentionally uses the relative `/api/v1` API root; no client secret or backend-specific source edit is needed.
 
 - On the frontend host, configure a **server-side proxy/rewrite** for `/api/v1/*` to `https://<render-service>.onrender.com/api/v1/*`, with the rule evaluated **before** the SPA fallback. Use the Render hostname for upstream TLS and Host. Preserve the browser's `Origin`, `X-Canopy-Session`, cookies, authorization and response `Set-Cookie`. Preserve request methods, query strings, and response status, and disable caching for API requests. Use a host that supports authenticated proxying; a redirect or static-only host without a proxy is not sufficient.
