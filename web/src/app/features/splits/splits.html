@@ -1,6 +1,6 @@
 <div class="page-head">
   <div><h1>Split expenses</h1><p>Share a payment without changing the original expense.</p></div>
-  <button mat-flat-button (click)="open()" [disabled]="creating() || !canMutate() || (!store.demo && !request.value())"><app-finance-icon name="add" /> New split</button>
+  <button hlmButton data-variant="primary" (click)="open()" [disabled]="creating() || !canMutate() || (!store.demo && !request.value())"><app-finance-icon name="add" /> New split</button>
 </div>
 <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
 @if (creating()) {
@@ -14,42 +14,39 @@
       <fieldset [disabled]="saving()">
         <div class="toolbar mt-3">
           @if (!editing()) {
-            <mat-form-field floatLabel="always" appearance="outline"><mat-label>Posted expense</mat-label>
-              <mat-select [value]="selected()" (selectionChange)="selected.set($event.value)">
-                @for (row of eligible(); track row.id) {
-                  <mat-option [value]="row.id">{{ row.name }} · {{ inr(row.amount, row.currency) }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
+            <app-select label="Posted expense" [value]="selected()" [options]="expenseOptions()" [disabled]="saving()"
+              (valueChange)="selected.set($event ?? '')" />
             @if (!store.demo) {
-              <button mat-button type="button" [disabled]="page() === 1" (click)="selected.set(''); loadExpenses(page() - 1)">Previous expenses</button>
-              <button mat-button type="button" [disabled]="!expenses.value()?.has_more"
+              <button hlmButton type="button" [disabled]="page() === 1" (click)="selected.set(''); loadExpenses(page() - 1)">Previous expenses</button>
+              <button hlmButton type="button" [disabled]="!expenses.value()?.has_more"
                 (click)="selected.set(''); loadExpenses(page() + 1)">More expenses</button>
             }
           }
-          <mat-form-field floatLabel="always" appearance="outline"><mat-label>Split method</mat-label>
-            <mat-select [value]="mode()" (selectionChange)="mode.set($event.value)">
-              <mat-option value="Equal">Equal split</mat-option>
-              <mat-option value="Custom">Custom amounts</mat-option>
-              @if (!store.demo) { <mat-option value="Percentage">Percentages</mat-option> }
-            </mat-select>
-          </mat-form-field>
+          <app-select label="Split method" [value]="mode()" [options]="methodOptions" [disabled]="saving()"
+            (valueChange)="mode.set($event ?? mode())" />
         </div>
         <fieldset class="split-participants">
           <legend>Friends sharing this payment with you</legend>
           @if (!store.demo && mode() !== 'Equal') {
-            <mat-form-field floatLabel="always" appearance="outline">
-              <mat-label>Your share ({{ mode() === 'Percentage' ? '%' : currency() }})</mat-label>
-              <input matInput #yourShare inputmode="decimal" [value]="personalValue()" (input)="personalValue.set(yourShare.value)">
-            </mat-form-field>
+            <label class="field">
+              <span class="field-label">Your share ({{ mode() === 'Percentage' ? '%' : currency() }})</span>
+              <input hlmInput #yourShare inputmode="decimal" [value]="personalValue()" (input)="personalValue.set(yourShare.value)">
+            </label>
           }
           @for (friend of selectableFriends(); track friend.id) {
             <div class="flex flex-wrap items-center gap-2">
-              <mat-checkbox [checked]="people().includes(friend.id)" (change)="toggle(friend.id, $event.checked)">{{ friend.name }}</mat-checkbox>
+              <label class="choice">
+                <brn-checkbox class="checkbox-indicator" [checked]="people().includes(friend.id)" [disabled]="saving()"
+                  (checkedChange)="toggle(friend.id, $event)" [aria-label]="friend.name">
+                  <app-finance-icon name="check" aria-hidden="true" />
+                </brn-checkbox>
+                <span>{{ friend.name }}</span>
+              </label>
               @if (mode() !== 'Equal' && people().includes(friend.id)) {
-                <mat-form-field floatLabel="always" appearance="outline"><mat-label>{{ friend.name }} ({{ mode() === 'Percentage' ? '%' : currency() }})</mat-label>
-                  <input matInput #share inputmode="decimal" [value]="custom()[friend.id] ?? ''" (input)="amount(friend.id, share.value)">
-                </mat-form-field>
+                <label class="field">
+              <span class="field-label">{{ friend.name }} ({{ mode() === 'Percentage' ? '%' : currency() }})</span>
+              <input hlmInput #share inputmode="decimal" [value]="custom()[friend.id] ?? ''" (input)="amount(friend.id, share.value)">
+            </label>
               }
             </div>
           } @empty { <p>Add a friend before saving the split.</p> }
@@ -68,8 +65,8 @@
       <app-state-message title="No eligible payments" message="Add or post an unsplit expense first." />
     }
     @if (error()) { <app-state-message kind="error" [title]="error()" /> }
-    <div class="flex gap-2 mt-3"><button mat-button type="button" [disabled]="saving()" (click)="close()">Cancel</button>
-      <button mat-flat-button type="submit" [disabled]="saving() || !canMutate() || (!payment() && !editing()) || !people().length">
+    <div class="flex gap-2 mt-3"><button hlmButton type="button" [disabled]="saving()" (click)="close()">Cancel</button>
+      <button hlmButton data-variant="primary" type="submit" [disabled]="saving() || !canMutate() || (!payment() && !editing()) || !people().length">
         {{ saving() ? 'Saving…' : 'Save split' }}
       </button>
     </div>
@@ -89,7 +86,7 @@
                 <li class="flex flex-wrap items-center justify-between gap-1">
                   <span>{{ friendName(share.friendId) }} · {{ inr(store.remaining(row.id, share)) }} due</span>
                   @if (store.remaining(row.id, share) > 0) {
-                    <button mat-button (click)="store.settle(row.id, share.friendId)"
+                    <button hlmButton (click)="store.settle(row.id, share.friendId)"
                       [attr.aria-label]="'Settle ' + friendName(share.friendId) + ' for ' + paymentName(row.transactionId)">Settle in full</button>
                   } @else { <span class="badge">Settled</span> }
                 </li>
@@ -107,8 +104,8 @@
                 @if (bill.refunded_amount !== '0.00') { · Refunded {{ money(bill.refunded_amount, bill.currency) }} }
               </p>
               @if (bill.refunded_amount !== bill.gross_amount) {
-                <button mat-button (click)="open(bill)" [disabled]="saving()">Edit allocation</button>
-                <button mat-button (click)="refund(bill)" [disabled]="!canMutate()">Record refund</button>
+                <button hlmButton (click)="open(bill)" [disabled]="saving()">Edit allocation</button>
+                <button hlmButton (click)="refund(bill)" [disabled]="!canMutate()">Record refund</button>
               }
             }
             <p class="panel-sub">Amounts owed by friends</p>
@@ -117,8 +114,8 @@
                 <li class="flex flex-wrap items-center justify-between gap-1">
                   <span>{{ friendName(share.friend_id) }} · {{ money(share.outstanding_amount, bill.currency) }} due</span>
                   @if (!bill.voided && share.outstanding_amount !== '0.00') {
-                    <button mat-button (click)="receive(bill, share, true)" [disabled]="!canMutate()">Settle in full</button>
-                    <button mat-button (click)="receive(bill, share, false)" [disabled]="!canMutate()">Record partial</button>
+                    <button hlmButton (click)="receive(bill, share, true)" [disabled]="!canMutate()">Settle in full</button>
+                    <button hlmButton (click)="receive(bill, share, false)" [disabled]="!canMutate()">Record partial</button>
                   } @else if (!bill.voided) { <span class="badge">Settled</span> }
                 </li>
               }
@@ -129,7 +126,7 @@
     </section>
     <section class="panel">
       <h2>Friends and balances</h2>
-      @if (!store.demo) { <button mat-button (click)="friend()">Add friend</button> }
+      @if (!store.demo) { <button hlmButton (click)="friend()">Add friend</button> }
       <dl class="details">
         @for (row of friends(); track row.id) {
           <div>
@@ -140,8 +137,8 @@
                 @for (entry of balanceEntries(row); track entry[0]) {
                   <p>{{ money(entry[1], entry[0]) }} due</p>
                 } @empty { <p>Nothing due</p> }
-                <button mat-button (click)="friend(row)">Edit</button>
-                <button mat-button (click)="archive(row)">{{ row.archived ? 'Restore' : 'Archive' }}</button>
+                <button hlmButton (click)="friend(row)">Edit</button>
+                <button hlmButton (click)="archive(row)">{{ row.archived ? 'Restore' : 'Archive' }}</button>
               }
             </dd>
           </div>
@@ -169,7 +166,7 @@
                 <td>{{ row.created_at.slice(0, 10) }}</td>
                 <td class="amount">{{ money(row.amount, row.currency) }}
                   @if (row.kind === 'RECEIPT' && !reversed().has(row.id)) {
-                    <button mat-button (click)="reverse(row)" [disabled]="!canMutate()">Reverse receipt</button>
+                    <button hlmButton (click)="reverse(row)" [disabled]="!canMutate()">Reverse receipt</button>
                   }
                 </td>
               </tr>

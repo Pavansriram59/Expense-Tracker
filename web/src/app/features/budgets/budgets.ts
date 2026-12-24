@@ -1,9 +1,7 @@
+import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
-import { MatInputModule } from '@angular/material/input';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
 import { FinanceApi } from '../../core/api/finance-api';
 import { BudgetView, PlanningApi } from '../../core/api/planning-api';
@@ -22,7 +20,7 @@ import { FinanceProgress } from '../../shared/finance-progress';
 
 /** Monthly category limits and server-owned spending progress. */
 @Component({
-  imports: [MatButtonModule, MatInputModule, RouterLink, RequestStatus, StateMessage, FinanceIcon, FinanceProgress],
+  imports: [HlmButton, HlmInput, RouterLink, RequestStatus, StateMessage, FinanceIcon, FinanceProgress],
   templateUrl: './budgets.html',
   styleUrl: './budgets.css',
 })
@@ -31,8 +29,7 @@ export class Budgets {
   private readonly api = inject(PlanningApi);
   private readonly finance = inject(FinanceApi);
   private readonly session = inject(BrowserSession);
-  private readonly dialog = inject(MatDialog);
-  private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(BrnDialogService);
   readonly request = requestState<BudgetView[]>();
   readonly catalog = requestState<Category[]>();
   readonly month = signal(this.store.demo ? statementMonth : new Date().toISOString().slice(0, 7));
@@ -60,7 +57,7 @@ export class Budgets {
     const options = catalog.map(item => ({ value: this.store.demo ? item.id : item.name, label: item.name }));
     if (row && !options.some(option => option.value === row.category)) options.push({ value: row.category, label: row.category });
     const currency = row?.currency ?? (this.store.demo ? 'INR' : this.session.profile()?.base_currency ?? '');
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: row ? 'Edit budget' : 'Create budget',
       fields: [
         { key: 'category', label: 'Category', value: row?.category, options: options.length ? options : undefined },
@@ -85,7 +82,7 @@ export class Budgets {
 
   /** Delete a limit without changing any expense. */
   remove(row: BudgetView): void {
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Delete budget?', message: 'Posted expenses will not change.', action: 'Delete', fields: [],
       save: async () => {
         await firstValueFrom(this.api.deleteBudget(row.id));

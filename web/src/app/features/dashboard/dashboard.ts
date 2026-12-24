@@ -1,8 +1,7 @@
+import { HlmSelect } from '../../shared/helm-select';
+import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatSelectModule } from '@angular/material/select';
-import { MatInputModule } from '@angular/material/input';
 import { FinanceApi, DashboardResponse, ledgerRow } from '../../core/api/finance-api';
 import { requestState } from '../../core/api/request-state';
 import { RequestStatus } from '../../shared/request-status';
@@ -20,7 +19,7 @@ import { cashFlowChart, sparkline, spendingDonut } from '../../shared/financial-
 
 /** Snapshot of balances, personal cash flow and recent activity. */
 @Component({
-  imports: [RouterLink, MatButtonModule, MatSelectModule, MatInputModule, Chart, StateMessage, RequestStatus,
+  imports: [RouterLink, HlmButton, HlmSelect, HlmInput, Chart, StateMessage, RequestStatus,
     FinanceIcon, FinanceProgress, SourceLabel],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',
@@ -56,6 +55,7 @@ export class Dashboard {
     return typeof value === 'string' ? decimalCurrency(value, currency) : inr(value, currency);
   }
   readonly months = computed(() => Array.from(new Set([statementMonth, ...this.store.posted().map(row => row.date.slice(0, 7))])).sort().reverse());
+  readonly monthOptions = computed(() => this.months().map(value => ({ value, label: this.monthLabel(value) })));
   readonly balance = computed(() => !this.store.demo ? this.request.value()?.total_balance ?? '0.00' : this.store.data().accounts.reduce((sum, account) => sum + this.store.balance(account.id), 0));
   readonly totals = computed(() => {
     if (!this.store.demo) {

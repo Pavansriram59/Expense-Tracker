@@ -1,9 +1,8 @@
+import { notify } from '../../shared/notification';
+import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { HlmButton } from '../../shared/helm-controls';
 import { FinanceIcon } from '../../shared/finance-icon';
-import { BrnButton } from '@spartan-ng/brain/button';
 import { Component, computed, inject, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import { FinanceApi, RealAccount } from '../../core/api/finance-api';
@@ -17,15 +16,14 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Manage recurring schedules and confirm or reconcile actual payments. */
 @Component({
-  imports: [FinanceIcon, BrnButton, MatButtonModule, RouterLink, RequestStatus, StateMessage],
+  imports: [FinanceIcon, HlmButton, RouterLink, RequestStatus, StateMessage],
   templateUrl: './recurring.html',
   styleUrl: './recurring.css',
 })
 export class Recurring {
   private readonly api = inject(RecurringApi);
   private readonly finance = inject(FinanceApi);
-  private readonly dialog = inject(MatDialog);
-  private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(BrnDialogService);
   readonly data = requestState<RecurringWorkspace>();
   readonly catalog = requestState<{ accounts: RealAccount[]; categories: Category[] }>();
   readonly history = requestState<Occurrence[]>();
@@ -54,7 +52,7 @@ export class Recurring {
     const accounts = this.accounts();
     const categories = [...new Set(source.categories.map(item => item.name))];
     if (row?.category && !categories.includes(row.category)) categories.push(row.category);
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: row ? 'Edit recurring schedule' : 'Create recurring schedule',
       fields: [
         { key: 'name', label: 'Name or merchant', value: row?.name },
@@ -86,7 +84,7 @@ export class Recurring {
   /** Change schedule status without deleting payment history. */
   change(row: Schedule, status: ScheduleStatus): void {
     const label = status === 'ACTIVE' ? 'Resume' : status === 'PAUSED' ? 'Pause' : 'Cancel';
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: label + ' schedule?', action: label, fields: [], message: 'Confirmed transactions are unchanged.',
       save: async () => { await firstValueFrom(this.api.state(row, status)); this.refresh(); },
     });
@@ -104,7 +102,7 @@ export class Recurring {
     try {
       const matches = await firstValueFrom(this.api.matches(row.id));
       const keys = new Map<string, string>();
-      openEditor(this.dialog, this.snack, {
+      openEditor(this.dialog, {
         title: 'Confirm payment: ' + row.name,
         message: 'Select a posted transaction if you already recorded this payment. Otherwise, only record money that actually moved.',
         fields: [
@@ -126,7 +124,7 @@ export class Recurring {
         },
       });
     } catch (error) {
-      this.snack.open(apiError(error), 'Dismiss');
+      notify(apiError(error));
     }
   }
 
@@ -135,15 +133,15 @@ export class Recurring {
     try {
       await firstValueFrom(this.api.dismiss(row.id));
       this.refresh();
-      this.snack.open('Reminder dismissed.', 'Dismiss', { duration: 3000 });
+      notify('Reminder dismissed.', 3000);
     } catch (error) {
-      this.snack.open(apiError(error), 'Dismiss');
+      notify(apiError(error));
     }
   }
 
   /** Edit owner defaults; individual schedules can override lead time. */
   preferences(current: ReminderPreferences): void {
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Bill reminder preferences',
       fields: [
         { key: 'enabled', label: 'In-app reminders', options: options(['Enabled', 'Disabled']),

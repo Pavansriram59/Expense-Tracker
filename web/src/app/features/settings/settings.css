@@ -1,3 +1,3 @@
 :host { display: block; }
-mat-radio-group { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-block-start: var(--space-field); }
+.theme-options { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-block-start: var(--space-field); }
 @media (min-width: 769px) { .profile-panel { grid-row: span 2; } }

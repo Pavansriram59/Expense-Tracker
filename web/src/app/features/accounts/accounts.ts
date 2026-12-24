@@ -1,8 +1,7 @@
+import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { HlmButton } from '../../shared/helm-controls';
 import { FinanceIcon } from '../../shared/finance-icon';
 import { Component, computed, inject } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom, map } from 'rxjs';
 import { FinanceApi, RealAccount } from '../../core/api/finance-api';
 import { BrowserSession } from '../../core/api/session';
@@ -11,13 +10,13 @@ import { RequestStatus } from '../../shared/request-status';
 import { Account, AccountKind } from '../../models/finance';
 import { inr, paise } from '../../models/money';
 import { FinanceStore } from '../../state/finance-store';
-import { Details } from '../../shared/details';
+import { openDetails } from '../../shared/details';
 import { openEditor, options } from '../../shared/editor';
 import { StateMessage } from '../../shared/state-message';
 
 /** Accounts list, details and local create/edit actions. */
 @Component({
-  imports: [FinanceIcon, MatButtonModule, StateMessage, RequestStatus],
+  imports: [FinanceIcon, HlmButton, StateMessage, RequestStatus],
   styleUrl: './accounts.css', templateUrl: './accounts.html',
 })
 export class Accounts {
@@ -44,39 +43,41 @@ export class Accounts {
 
   /** Confirm archival before applying the server mutation. */
   archive(row: Account): void {
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Archive ' + row.name, action: 'Archive', fields: [],
       message: 'Archiving keeps the account balance and history but prevents new postings.',
-      save: async () => { await firstValueFrom(this.api.archiveAccount(row.id)); this.reload(); },
+      save: async () => {
+        const archived = await firstValueFrom(this.api.archiveAccount(row.id));
+        this.request.load(this.api.accounts(archived));
+      },
     });
   }
-  private readonly dialog = inject(MatDialog);
-  private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(BrnDialogService);
   private readonly kinds: AccountKind[] = ['Bank', 'Cash', 'Card', 'Wallet'];
 
   /** Open the account details dialog. */
   details(row: Account): void {
     if (!this.store.demo) {
-      this.dialog.open(Details, { data: { title: row.name, load: this.api.account(row.id).pipe(map(item => [
+      openDetails(this.dialog, { title: row.name, load: this.api.account(row.id).pipe(map(item => [
         { label: 'Type', value: item.kind }, { label: 'Currency', value: item.currency },
         { label: 'Opening balance', value: inr(item.opening, item.currency) },
         { label: 'Current balance', value: inr(item.current, item.currency) },
         { label: 'Account suffix', value: item.suffix ?? '—' },
         { label: 'Status', value: item.archived ? 'Archived' : 'Active' },
-      ])) } });
+      ])) });
       return;
     }
-    this.dialog.open(Details, { width: '420px', data: { title: row.name, fields: [
+    openDetails(this.dialog, { title: row.name, fields: [
       { label: 'Type', value: row.kind },
       { label: 'Opening balance', value: inr(row.opening) },
       { label: 'Current balance', value: inr(this.store.balance(row.id)) },
-    ] } });
+    ] }, '420');
   }
 
   /** Open a reusable editor for a new or existing account. */
   edit(row?: Account): void {
     if (!this.store.demo) { this.editLive(row as RealAccount | undefined); return; }
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: row ? 'Edit account' : 'Add account',
       fields: [
         { key: 'name', label: 'Name', value: row?.name },
@@ -94,7 +95,7 @@ export class Accounts {
 
   private editLive(row?: RealAccount): void {
     const currency = this.session.profile()?.base_currency ?? 'INR';
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: row ? 'Edit account' : 'Add account',
       fields: [
         { key: 'name', label: 'Name', value: row?.name },
@@ -107,14 +108,16 @@ export class Accounts {
       save: async value => {
         const name = value['name']!;
         const suffix = value['suffix'] || null;
-        if (row) await firstValueFrom(this.api.updateAccount(row.id, name, suffix));
-        else {
-          const kind = this.kinds.find(item => item === value['kind']);
-          const opening = value['opening'] ?? '';
-          if (!kind || !Number.isSafeInteger(paise(opening))) throw new Error('Enter a valid opening balance.');
-          await firstValueFrom(this.api.createAccount(name, kind, opening, currency, suffix));
+        if (row) {
+          const updated = await firstValueFrom(this.api.updateAccount(row.id, name, suffix));
+          this.request.load(this.api.accounts(updated));
+          return;
         }
-        this.reload();
+        const kind = this.kinds.find(item => item === value['kind']);
+        const opening = value['opening'] ?? '';
+        if (!kind || !Number.isSafeInteger(paise(opening))) throw new Error('Enter a valid opening balance.');
+        const created = await firstValueFrom(this.api.createAccount(name, kind, opening, currency, suffix));
+        this.request.load(this.api.accounts(created));
       },
     });
   }

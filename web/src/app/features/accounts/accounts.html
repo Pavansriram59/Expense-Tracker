@@ -1,6 +1,6 @@
 <div class="page-head">
       <div><h1>Accounts</h1><p>Keep track of where your money lives.</p></div>
-      <button mat-flat-button (click)="edit()"><app-finance-icon name="add" /> Add account</button>
+      <button hlmButton data-variant="primary" (click)="edit()"><app-finance-icon name="add" /> Add account</button>
     </div>
     <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
     @if (store.demo || request.value()) { <div class="cards">
@@ -10,11 +10,11 @@
           <h2>{{ row.name }}</h2><strong>{{ balance(row) }}</strong>
           <small>{{ row.kind === 'Card' ? 'Current balance, including debt' : 'Current balance' }}</small>
           <div class="tile-actions">
-            <button mat-button (click)="details(row)">Details</button>
+            <button hlmButton (click)="details(row)">Details</button>
             @if (archived(row)) { <span class="badge">Archived</span> }
             @else {
-              <button mat-button (click)="edit(row)">Edit</button>
-              @if (!store.demo) { <button mat-button (click)="archive(row)">Archive</button> }
+              <button hlmButton (click)="edit(row)">Edit</button>
+              @if (!store.demo) { <button hlmButton (click)="archive(row)">Archive</button> }
             }
           </div>
         </article>

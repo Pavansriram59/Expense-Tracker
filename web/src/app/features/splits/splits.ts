@@ -1,11 +1,10 @@
+import { notify } from '../../shared/notification';
+import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { BrnCheckbox } from '@spartan-ng/brain/checkbox';
+import { HlmSelect } from '../../shared/helm-select';
+import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { FinanceIcon } from '../../shared/finance-icon';
 import { Component, computed, inject, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatDialog } from '@angular/material/dialog';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom, forkJoin, Observable } from 'rxjs';
 import { FinanceApi, LedgerRow, Page, RealAccount } from '../../core/api/finance-api';
@@ -21,7 +20,7 @@ type Workspace = { friends: FriendBalance[]; bills: SplitBill[]; history: CashEv
 
 /** Allocate an existing payment and manage the resulting receivables. */
 @Component({
-  imports: [FinanceIcon, MatButtonModule, MatCheckboxModule, MatInputModule, MatSelectModule, StateMessage, RequestStatus],
+  imports: [FinanceIcon, HlmButton, BrnCheckbox, HlmInput, HlmSelect, StateMessage, RequestStatus],
   templateUrl: './splits.html',
   styleUrl: './splits.css',
 })
@@ -29,8 +28,7 @@ export class Splits {
   readonly store = inject(FinanceStore);
   private readonly api = inject(SplitApi);
   private readonly finance = inject(FinanceApi);
-  private readonly dialog = inject(MatDialog);
-  private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(BrnDialogService);
   private readonly requestedId = inject(ActivatedRoute).snapshot.queryParamMap.get('transaction');
   private readonly keys = new Map<string, string>();
   readonly request = requestState<Workspace>();
@@ -43,6 +41,11 @@ export class Splits {
   readonly saving = signal(false);
   readonly canMutate = computed(() => !this.request.loading() && !this.request.error());
   readonly mode = signal<'Equal' | 'Custom' | 'Percentage'>('Equal');
+  readonly methodOptions = [
+    { value: 'Equal', label: 'Equal split' },
+    { value: 'Custom', label: 'Custom amounts' },
+    ...(!this.store.demo ? [{ value: 'Percentage', label: 'Percentages' } as const] : []),
+  ] as const;
   readonly selected = signal('');
   readonly people = signal<string[]>([]);
   readonly custom = signal<Record<string, string>>({});
@@ -57,6 +60,9 @@ export class Splits {
     return combined.filter(row => row.direction === 'Expense' && row.status === 'Posted' &&
       !this.request.value()?.bills.some(bill => bill.transaction_id === row.id));
   });
+  readonly expenseOptions = computed(() => this.eligible().map(row => ({
+    value: row.id, label: row.name + ' · ' + inr(row.amount, row.currency),
+  })));
   readonly payment = computed(() => this.eligible().find(row => row.id === this.selected()));
   readonly friends = computed(() => this.store.demo
     ? this.store.data().friends.map(row => ({ ...row, archived: false, balances: {} }))
@@ -155,7 +161,7 @@ export class Splits {
       }
       this.close();
       this.reload();
-      this.snack.open('Split saved. The original payment is unchanged.', 'Dismiss', { duration: 3500 });
+      notify('Split saved. The original payment is unchanged.', 3500);
     } catch (error) {
       this.error.set(apiError(error));
     } finally {
@@ -181,7 +187,7 @@ export class Splits {
 
   /** Reuse the existing editor for friend management. */
   friend(row?: FriendBalance): void {
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: row ? 'Edit friend' : 'Add friend', fields: [{ key: 'name', label: 'Name', value: row?.name }],
       save: async values => {
         const name = values['name'] ?? '';
@@ -194,7 +200,7 @@ export class Splits {
   /** Archive or restore a contact without deleting history. */
   archive(row: FriendBalance): void {
     const action = row.archived ? 'Restore' : 'Archive';
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: action + ' ' + row.name, action, fields: [],
       save: async () => { await firstValueFrom(this.api.editFriend(row.id, { archived: !row.archived })); this.reload(); },
     });
@@ -204,7 +210,7 @@ export class Splits {
   receive(bill: SplitBill, share: SplitShare, full: boolean): void {
     const accounts = this.request.value()?.accounts.filter(row => !row.archived && row.currency === bill.currency) ?? [];
     const amount = share.outstanding_amount;
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: full ? 'Settle in full' : 'Record partial settlement',
       message: this.friendName(share.friend_id) + ' owes ' + this.money(amount, bill.currency),
       fields: [{ key: 'account', label: 'Receiving account', options: entities(accounts), value: accounts[0]?.id },
@@ -221,7 +227,7 @@ export class Splits {
 
   /** Record a refund to the original account without modifying the gross payment. */
   refund(bill: SplitBill): void {
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Record merchant refund', fields: [{ key: 'amount', label: 'Amount (' + bill.currency + ')' }],
       save: values => {
         const amount = values['amount'] ?? '';
@@ -232,7 +238,7 @@ export class Splits {
 
   /** Confirm compensation of a mistaken receipt. */
   reverse(event: CashEvent): void {
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Reverse receipt', action: 'Reverse receipt', fields: [],
       message: 'This removes the receipt from the account balance and reopens the friend’s debt.',
       save: async () => { await firstValueFrom(this.api.reverse(event.id)); this.reload(); },

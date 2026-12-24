@@ -2,15 +2,17 @@
   <div><h1>Analytics</h1><p>Compare confirmed income and personal spending.</p></div>
 </div>
 <form class="filter-bar panel" aria-label="Analytics date range" (submit)="$event.preventDefault(); apply(start.value, end.value)">
-  <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
-    <mat-label>From (UTC)</mat-label><input matInput type="date" #start
+  <label class="field">
+      <span class="field-label">From (UTC)</span>
+      <input hlmInput type="date" #start
       [value]="editedStart() ?? request.value()?.date_from ?? ''" (input)="editedStart.set(start.value)">
-  </mat-form-field>
-  <mat-form-field floatLabel="always" appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Through (UTC)</mat-label><input matInput type="date" #end
+    </label>
+  <label class="field">
+      <span class="field-label">Through (UTC)</span>
+      <input hlmInput type="date" #end
       [value]="editedEnd() ?? request.value()?.date_to ?? ''" (input)="editedEnd.set(end.value)">
-  </mat-form-field>
-  <button mat-stroked-button type="submit">Apply dates</button>
+    </label>
+  <button hlmButton data-variant="outline" type="submit">Apply dates</button>
 </form>
 @if (filterError()) { <p class="form-error" role="alert">{{ filterError() }}</p> }
 <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
@@ -78,7 +80,7 @@
               [warning]="budget.threshold_reached || budget.overspent" /></li>
         } @empty { <li>No budgets in this range.</li> }
       </ul>
-      <a mat-button routerLink="/budgets">Manage budgets</a>
+      <a hlmButton routerLink="/budgets">Manage budgets</a>
     </section>
     <section class="panel">
       <h2>Savings goals</h2>
@@ -89,7 +91,7 @@
             <app-finance-progress [label]="goal.name + ' progress'" [percent]="goal.progress_percent" /></li>
         } @empty { <li>No savings goals in {{ report.currency }}.</li> }
       </ul>
-      <a mat-button routerLink="/savings-goals">Manage goals</a>
+      <a hlmButton routerLink="/savings-goals">Manage goals</a>
     </section>
   </div>
 }

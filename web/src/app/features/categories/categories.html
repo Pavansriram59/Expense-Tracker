@@ -1,6 +1,6 @@
 <div class="page-head">
       <div><h1>Categories</h1><p>Organize income and spending for clearer reports.</p></div>
-      <button mat-flat-button (click)="edit()"><app-finance-icon name="add" /> Add category</button>
+      <button hlmButton data-variant="primary" (click)="edit()"><app-finance-icon name="add" /> Add category</button>
     </div>
     <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
     @if (store.demo || request.value()) { <div class="two-columns">
@@ -13,7 +13,7 @@
                 <li class="category-row flex min-h-12 flex-wrap items-center justify-between gap-2">
                   <span>{{ row.name }}</span>
                   <div class="flex items-center gap-2"><span class="badge">{{ row.builtIn ? 'Default' : 'Custom' }}</span>
-                    @if (!row.builtIn) { <button mat-button (click)="edit(row)">Edit</button> }
+                    @if (!row.builtIn) { <button hlmButton (click)="edit(row)">Edit</button> }
                   </div>
                 </li>
               }

@@ -1,18 +1,18 @@
+import { notify } from '../../shared/notification';
+import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { HlmButton } from '../../shared/helm-controls';
 import { FinanceIcon } from '../../shared/finance-icon';
 import { SourceLabel } from '../../shared/source-label';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import { CandidateMatch, Draft, FinanceApi, LedgerRow, Page, RealAccount, ReviewCandidate } from '../../core/api/finance-api';
 import { apiError, requestState } from '../../core/api/request-state';
 import { GmailDemo } from '../../mocks/gmail-demo';
 import { Category } from '../../models/finance';
 import { inr, paise } from '../../models/money';
-import { Details } from '../../shared/details';
+import { openDetails } from '../../shared/details';
 import { entities, openEditor, options } from '../../shared/editor';
 import { RequestStatus } from '../../shared/request-status';
 import { StateMessage } from '../../shared/state-message';
@@ -28,7 +28,7 @@ export function compatible(candidate: ReviewCandidate, other: LedgerRow): boolea
 
 /** Candidate review for all backend sources, with an isolated synthetic mode. */
 @Component({
-  imports: [FinanceIcon, SourceLabel, RouterLink, MatButtonModule, RequestStatus, StateMessage],
+  imports: [FinanceIcon, SourceLabel, RouterLink, HlmButton, RequestStatus, StateMessage],
   templateUrl: './pending-review.html',
   styleUrl: './pending-review.css',
   host: { '(window:focus)': 'refreshReview()' },
@@ -36,8 +36,7 @@ export function compatible(candidate: ReviewCandidate, other: LedgerRow): boolea
 export class PendingReview {
   private readonly api = inject(FinanceApi);
   private readonly router = inject(Router);
-  private readonly dialog = inject(MatDialog);
-  private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(BrnDialogService);
   private readonly sandbox = inject(GmailDemo);
   readonly demo = inject(FinanceStore).demo || inject(ActivatedRoute).snapshot.data['synthetic'] === true;
   readonly inr = inr;
@@ -95,7 +94,7 @@ export class PendingReview {
       separate = matches.length > 0;
     }
     const accounts = context.accounts.filter(item => !item.archived && item.currency === row.currency);
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: confirm ? 'Confirm ' + row.name : 'Edit ' + row.name,
       action: separate ? 'Confirm as separate payment' : confirm ? 'Confirm transaction' : 'Save corrections',
       message: (separate ? 'Possible duplicate: use Find match to compare the observations, or explicitly post this separately. ' : '') +
@@ -131,7 +130,7 @@ export class PendingReview {
 
   /** Reject a misidentified payment without posting it. */
   reject(row: ReviewCandidate): void {
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Reject ' + row.name, message: 'This removes the candidate from the pending queue without changing balances.',
       action: 'Reject transaction', fields: [],
       save: () => this.apply(() => this.demo ? this.sandbox.review(row, 'reject')
@@ -149,10 +148,10 @@ export class PendingReview {
     const matches = await this.readMatches(row);
     if (!matches) return;
     if (!matches.length) {
-      this.snack.open('No duplicates or ambiguous recurring payments found.', 'Dismiss');
+      notify('No duplicates or ambiguous recurring payments found.');
       return;
     }
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Review possible matches', action: 'Select match',
       message: 'Link existing payments without posting again, or confirm an expected recurring payment.',
       fields: [{ key: 'target', label: 'Matching observation', options: matches.map(item => ({
@@ -179,18 +178,18 @@ export class PendingReview {
     try {
       return await firstValueFrom(this.api.matches(row.id));
     } catch (error) {
-      this.snack.open(apiError(error), 'Dismiss');
+      notify(apiError(error));
       return null;
     }
   }
 
   private openDemoMatchEditor(row: ReviewCandidate, matches: LedgerRow[]): void {
     if (!matches.length) {
-      this.dialog.open(Details, { data: { title: 'No compatible posting found',
-        fields: [{ label: 'Next step', value: 'Only confirmed postings on the original date were searched.' }] } });
+      openDetails(this.dialog, { title: 'No compatible posting found',
+        fields: [{ label: 'Next step', value: 'Only confirmed postings on the original date were searched.' }] });
       return;
     }
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Link duplicate observation', action: 'Link without posting',
       message: 'Check the merchant, account and date. Linking preserves this source without changing the balance.',
       fields: [{ key: 'target', label: 'Confirmed transaction', options: matches.map(item => ({
@@ -249,7 +248,7 @@ export class PendingReview {
   }
 
   private openSplitPlaceholder(): void {
-    this.dialog.open(Details, { data: { title: 'Split expense · Phase 6 preview',
-      fields: [{ label: 'Status', value: 'Payment posted. Split allocation and settlement are not available yet.' }] } });
+    openDetails(this.dialog, { title: 'Split expense · Phase 6 preview',
+      fields: [{ label: 'Status', value: 'Payment posted. Split allocation and settlement are not available yet.' }] });
   }
 }

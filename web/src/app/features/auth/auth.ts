@@ -1,8 +1,7 @@
+import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatInputModule } from '@angular/material/input';
 import { BrowserSession } from '../../core/api/session';
 import { apiError } from '../../core/api/request-state';
 import { Preferences } from '../../core/preferences';
@@ -12,7 +11,7 @@ import { icons } from '../../shared/icons';
 
 /** UI-only login, account creation and password reset preview. */
 @Component({
-  imports: [RouterLink, ReactiveFormsModule, MatButtonModule, MatInputModule, FaIconComponent],
+  imports: [RouterLink, ReactiveFormsModule, HlmButton, HlmInput, FaIconComponent],
   styleUrl: './auth.css', templateUrl: './auth.html',
 })
 export class Auth {

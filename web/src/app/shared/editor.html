@@ -1,27 +1,31 @@
-<h2 mat-dialog-title>{{ data.title }}</h2>
-    <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="saving()">
-      <mat-dialog-content class="editor-fields">
-        @if (data.message) { <p class="status-note">{{ data.message }}</p> }
-        @for (field of data.fields; track field.key) {
-          <mat-form-field appearance="outline" [floatLabel]="field.options ? 'always' : 'auto'">
-            <mat-label>{{ field.label }}</mat-label>
-            @if (field.options; as options) {
-              <mat-select [formControlName]="field.key" [required]="!field.optional">
-                @for (option of options; track option.value) {
-                  <mat-option [value]="option.value">{{ option.label }}</mat-option>
-                }
-              </mat-select>
-            } @else {
-              <input matInput [type]="field.type ?? 'text'" [formControlName]="field.key"
-                [required]="!field.optional" [attr.inputmode]="field.type === 'text' && field.label.includes('INR') ? 'decimal' : null">
-            }
-            <mat-error>Enter a valid {{ field.label.toLowerCase() }}.</mat-error>
-          </mat-form-field>
+<h2 brnDialogTitle>{{ data.title }}</h2>
+<form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="saving()">
+  <div class="editor-fields">
+    @if (data.message) { <p brnDialogDescription class="status-note">{{ data.message }}</p> }
+    @for (field of data.fields; track field.key) {
+      @let id = fieldPrefix + field.key;
+      @let control = form.controls[field.key]!;
+      @let invalid = control.invalid && control.touched;
+      <div class="field">
+        @if (field.options; as options) {
+          <app-select [label]="field.label" [options]="options" [formControl]="control" [required]="!field.optional"
+            [invalid]="invalid" [describedBy]="invalid ? id + '-error' : null" />
+        } @else {
+          <div class="field-caption">
+            <label class="field-label" [for]="id">{{ field.label }}</label>
+            @if (!field.optional) { <span aria-hidden="true">*</span> }
+          </div>
+          <input hlmInput [id]="id" [type]="field.type ?? 'text'" [formControlName]="field.key"
+            [required]="!field.optional" [attr.aria-describedby]="invalid ? id + '-error' : null"
+            [attr.inputmode]="field.type === 'text' && field.label.includes('INR') ? 'decimal' : null">
         }
-        @if (error) { <p class="form-error status-note warning" role="alert">{{ error }}</p> }
-      </mat-dialog-content>
-      <mat-dialog-actions align="end">
-        <button type="button" mat-button mat-dialog-close [disabled]="saving()">Cancel</button>
-        <button type="submit" mat-flat-button [disabled]="saving()">{{ saving() ? 'Saving…' : data.action ?? 'Save' }}</button>
-      </mat-dialog-actions>
-    </form>
+        @if (invalid) { <p class="field-error" [id]="id + '-error'" role="alert">Enter a valid {{ field.label.toLowerCase() }}.</p> }
+      </div>
+    }
+    @if (error) { <p class="form-error status-note warning" role="alert">{{ error }}</p> }
+  </div>
+  <div class="dialog-actions">
+    <button type="button" hlmButton brnDialogClose [disabled]="saving()">Cancel</button>
+    <button type="submit" hlmButton data-variant="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : data.action ?? 'Save' }}</button>
+  </div>
+</form>

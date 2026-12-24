@@ -3,24 +3,39 @@
       <section class="panel profile-panel">
         <h2><app-finance-icon name="settings" /> Profile</h2>
         <form [formGroup]="form" (ngSubmit)="save()" (input)="saved.set(false)" class="grid mt-4">
-          <mat-form-field appearance="outline"><mat-label>Full name</mat-label><input matInput formControlName="name" autocomplete="name" required><mat-error>Enter a name.</mat-error></mat-form-field>
-          <mat-form-field appearance="outline"><mat-label>Email</mat-label><input matInput formControlName="email" type="email" autocomplete="email" required><mat-error>Enter a valid email.</mat-error></mat-form-field>
-          <div><button mat-flat-button type="submit" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save profile' }}</button></div>
+          <div class="field">
+            <label class="field-label" for="settings-name">Full name</label>
+            <input hlmInput id="settings-name" formControlName="name" autocomplete="name" required
+              [attr.aria-describedby]="form.controls.name.invalid && form.controls.name.touched ? 'settings-name-error' : null">
+            @if (form.controls.name.invalid && form.controls.name.touched) { <p id="settings-name-error" class="field-error" role="alert">Enter a name.</p> }
+          </div>
+          <div class="field">
+            <label class="field-label" for="settings-email">Email</label>
+            <input hlmInput id="settings-email" formControlName="email" type="email" autocomplete="email" required
+              [attr.aria-describedby]="form.controls.email.invalid && form.controls.email.touched ? 'settings-email-error' : null">
+            @if (form.controls.email.invalid && form.controls.email.touched) { <p id="settings-email-error" class="field-error" role="alert">Enter a valid email.</p> }
+          </div>
+          <div><button hlmButton data-variant="primary" type="submit" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save profile' }}</button></div>
         </form>
         @if (saved()) { <app-state-message kind="success" [title]="store.demo ? 'Demo profile updated' : 'Profile updated'" /> }
         @if (error()) { <app-state-message kind="error" [title]="error()" /> }
       </section>
       <section class="panel">
         <h2><app-finance-icon name="moon" /> Appearance</h2><p class="panel-sub">Choose the color theme for this browser.</p>
-        <mat-radio-group aria-label="Color theme" [value]="preferences.theme()" (change)="preferences.theme.set($event.value)">
-          <mat-radio-button value="light">Light</mat-radio-button><mat-radio-button value="dark">Dark</mat-radio-button>
-        </mat-radio-group>
+        <div brnRadioGroup class="theme-options" aria-label="Color theme" [value]="preferences.theme()" (valueChange)="preferences.theme.set($event ?? preferences.theme())">
+          <brn-radio value="light" aria-label="Light">
+            <span target class="choice"><span class="radio-indicator" aria-hidden="true"></span>Light</span>
+          </brn-radio>
+          <brn-radio value="dark" aria-label="Dark">
+            <span target class="choice"><span class="radio-indicator" aria-hidden="true"></span>Dark</span>
+          </brn-radio>
+        </div>
       </section>
       <section class="panel">
         <h2><app-finance-icon name="gmail" /> Connected accounts</h2>
         <p class="panel-sub">Gmail access is optional and separate from your TrueSpend sign-in. Imports enter review before posting.</p>
         @if (store.demo) { <span class="badge">Not connected</span> }
-        <a mat-button class="section-gap" routerLink="/settings/gmail">Manage Gmail</a>
-        @if (!store.demo) { <a mat-button class="section-gap" routerLink="/settings/gmail/demo">Synthetic demo</a> }
+        <a hlmButton class="section-gap" routerLink="/settings/gmail">Manage Gmail</a>
+        @if (!store.demo) { <a hlmButton class="section-gap" routerLink="/settings/gmail/demo">Synthetic demo</a> }
       </section>
     </div>

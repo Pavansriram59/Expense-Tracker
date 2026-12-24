@@ -19,7 +19,7 @@ test('finance shell preserves theme, keyboard navigation and readable mobile lay
   }
   await page.getByRole('button', { name: 'Switch to light theme' }).click();
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 245, 248)');
-  await expect(page.locator('mat-label')).toHaveCSS('color', 'rgb(68, 75, 96)');
+  await expect(page.locator('label').filter({ hasText: 'Statement month' })).toHaveCSS('color', 'rgb(68, 75, 96)');
   if (process.env['UI_PHASE_2_CAPTURE']) {
     await page.screenshot({ path: evidencePath + '/desktop-light.png', animations: 'disabled' });
   }

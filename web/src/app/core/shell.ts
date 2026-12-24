@@ -2,15 +2,15 @@ import { Component, ElementRef, inject, signal, viewChild } from '@angular/core'
 import { IsActiveMatchOptions, NavigationEnd, NavigationSkipped, NavigationSkippedCode, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
-import { BrnButton } from '@spartan-ng/brain/button';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { BrnTooltip, provideBrnTooltipDefaultOptions } from '@spartan-ng/brain/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { icons } from '../shared/icons';
-import { MatMenuModule } from '@angular/material/menu';
+import { HlmButton } from '../shared/helm-controls';
+import { notify } from '../shared/notification';
 import { FinanceStore } from '../state/finance-store';
 import { BrowserSession } from './api/session';
 import { apiError } from './api/request-state';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { Preferences } from './preferences';
 
 const navigation = [
@@ -33,14 +33,14 @@ const navigation = [
 
 /** Responsive app navigation and profile actions. */
 @Component({
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrnButton, BrnTooltip, FaIconComponent, MatMenuModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, HlmButton, BrnTooltip, FaIconComponent,
+    CdkMenu, CdkMenuItem, CdkMenuTrigger],
   providers: [provideBrnTooltipDefaultOptions({ tooltipContentClasses: 'finance-tooltip', position: 'bottom' })],
   styleUrl: './shell.css', templateUrl: './shell.html',
 })
 export class Shell {
   readonly store = inject(FinanceStore);
   private readonly session = inject(BrowserSession);
-  private readonly snack = inject(MatSnackBar);
   readonly userName = () => this.store.demo ? this.store.data().user.name : this.session.profile()?.full_name ?? '';
   readonly signingOut = signal(false);
   readonly preferences = inject(Preferences);
@@ -86,7 +86,7 @@ export class Shell {
       if (this.signingOut()) return;
       this.signingOut.set(true);
       try { await this.session.logout(); }
-      catch (error) { this.snack.open(apiError(error), 'Dismiss'); }
+      catch (error) { notify(apiError(error)); }
       finally { this.signingOut.set(false); }
       return;
     }

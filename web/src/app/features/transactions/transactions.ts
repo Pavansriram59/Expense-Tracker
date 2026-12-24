@@ -1,13 +1,10 @@
+import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { HlmSelect } from '../../shared/helm-select';
+import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { FinanceIcon } from '../../shared/finance-icon';
 import { SourceLabel } from '../../shared/source-label';
-import { BrnInput } from '@spartan-ng/brain/input';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom, forkJoin, map } from 'rxjs';
 import { Draft, FinanceApi, LedgerRow, Page, RealAccount } from '../../core/api/finance-api';
 import { requestState } from '../../core/api/request-state';
@@ -15,19 +12,25 @@ import { RequestStatus } from '../../shared/request-status';
 import { Category, Direction } from '../../models/finance';
 import { inr, paise, today } from '../../models/money';
 import { FinanceStore } from '../../state/finance-store';
-import { Details } from '../../shared/details';
+import { openDetails } from '../../shared/details';
 import { entities, openEditor, options } from '../../shared/editor';
 import { StateMessage } from '../../shared/state-message';
 
 /** Searchable transaction ledger with mock manual entry and import review. */
 @Component({
-  imports: [FinanceIcon, SourceLabel, BrnInput, MatButtonModule, MatInputModule, MatSelectModule, StateMessage, RequestStatus, RouterLink],
+  imports: [FinanceIcon, SourceLabel, HlmButton, HlmInput, HlmSelect, StateMessage, RequestStatus, RouterLink],
   styleUrl: './transactions.css', templateUrl: './transactions.html',
 })
 export class Transactions {
   readonly store = inject(FinanceStore);
   readonly inr = inr;
   readonly query = signal('');
+  readonly directionOptions = [{ value: '', label: 'All types' }, ...options(this.store.demo
+    ? ['Income', 'Expense'] : ['Income', 'Expense', 'Transfer'])];
+  readonly sourceOptions = [{ value: '', label: 'All sources' }, ...options(['Manual', 'SMS', 'Gmail'])];
+  readonly statusOptions = this.store.demo
+    ? [{ value: '', label: 'All statuses' }, ...options(['Posted', 'Pending'])]
+    : [{ value: '', label: 'Posted' }, { value: 'All history', label: 'Include voided' }];
   readonly direction = signal('');
   readonly source = signal('');
   readonly status = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('status') === 'Pending' ? 'Pending' : '');
@@ -42,8 +45,7 @@ export class Transactions {
     [row.name, this.accountName(row.accountId), this.categoryName(row.categoryId)].some(
       value => value.toLowerCase().includes(this.query().trim().toLowerCase())),
   ));
-  private readonly dialog = inject(MatDialog);
-  private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(BrnDialogService);
 
   constructor() {
     if (this.store.demo) return;
@@ -85,23 +87,23 @@ export class Transactions {
   /** Show amounts, provenance and review status without modifying the ledger. */
   details(row: LedgerRow): void {
     if (!this.store.demo && row.status !== 'Pending') {
-      this.dialog.open(Details, { data: { title: row.name, load: this.api.transaction(row.id).pipe(map(item => this.liveDetails(item))) } });
+      openDetails(this.dialog, { title: row.name, load: this.api.transaction(row.id).pipe(map(item => this.liveDetails(item))) });
       return;
     }
-    this.dialog.open(Details, { width: '460px', data: { title: row.name, fields: [
+    openDetails(this.dialog, { title: row.name, fields: [
       { label: 'Date', value: row.date }, { label: 'Account', value: this.accountName(row.accountId) },
       { label: 'Category', value: this.categoryName(row.categoryId) }, { label: 'Type', value: row.direction },
       { label: 'Gross amount', value: inr(row.amount, row.currency) },
       ...(this.store.demo ? [{ label: 'Personal amount', value: inr(this.store.personalAmount(row)) }] : []),
       { label: 'Source', value: row.source }, { label: 'Status', value: row.status },
-    ] } });
+    ] }, '460');
   }
 
   /** Open manual creation, edit, or explicit import review. */
   edit(row?: LedgerRow, review = false): void {
     if (!this.store.demo) { this.editLive(row, row?.direction === 'Transfer'); return; }
     const split = row ? this.store.splitFor(row.id) : undefined;
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       action: review ? 'Post transaction' : undefined,
       title: review ? 'Review and post transaction' : row ? 'Edit transaction' : 'Add transaction',
       fields: [
@@ -138,7 +140,7 @@ export class Transactions {
 
   /** Confirm voiding; the server reverses the account effects. */
   voidRow(row: LedgerRow): void {
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: 'Void ' + row.name, action: 'Void transaction', fields: [],
       message: 'This reverses the balance changes and keeps the entry in your history.',
       save: async () => { await firstValueFrom(this.api.void(row.id)); this.request.retry(); },
@@ -166,7 +168,7 @@ export class Transactions {
     const assigned = context.categories.find(category => category.name === row?.categoryId && category.direction === row.direction);
     const legacy = !!row?.categoryId && !assigned;
     if (legacy) categories.unshift({ value: 'historical', label: row.categoryId + ' · Historical' });
-    openEditor(this.dialog, this.snack, {
+    openEditor(this.dialog, {
       title: review ? 'Review and post transaction' : row ? 'Edit transaction' : transfer ? 'Transfer funds' : 'Add transaction',
       action: review ? 'Post transaction' : transfer && !row ? 'Transfer funds' : undefined,
       fields: [

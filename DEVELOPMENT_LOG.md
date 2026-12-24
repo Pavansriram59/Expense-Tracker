@@ -490,3 +490,11 @@ Phase 1 made no changes to the application, the design input, package manifests,
 - Preserved available semantics: the contribution line charts recorded contribution amounts, not an inferred balance or cumulative savings series. No daily heatmap was added because the available ledger pages do not cover a complete daily range. The latest balance remains a snapshot.
 - Converted the ledger and pending review into readable mobile rows with preserved table roles, dates, readable source badges and actions. Improved focus and status feedback, touch action size, and keyboard access to remaining scroll regions.
 - See [Phase 3 evidence](evidence/phase-03/ui-ux/SUMMARY.md) for the real synthetic before/after captures, observed validation, and limits. No changes to the design attachment, Android, API contracts or live finance rules. No subsequent phase started.
+
+## 2026-12-24 — UI/UX Phase 04: Complete Spartan UI migration
+
+- Removed Angular Material from the web client, including its Sass theme, MDC overrides and package/lock entries. Removed the unused Angular animations runtime; retained the pinned Angular, CDK, Tailwind, Spartan Brain, Font Awesome and ECharts versions. No runtime dependency was added.
+- Migrated every affected route to shared TrueSpend Helm controls and Spartan Select, Checkbox, Radio, Dialog and Sonner. Kept the semantic ledger, paging, native date/month controls, charts and responsive navigation; styled the profile menu using CDK. Existing API calls and financial calculations remain unchanged.
+- Preserved the authoritative design attachment and both palettes. Added regressions for keyboard overlays, validation, toasts, real ledger pagination and all 17 routes/variants plus redirect coverage at three widths in both themes.
+- The accounts view retains the server-confirmed record when an immediate list refresh is older, using existing response timestamps rather than recomputing balances. The HTTP regression covers older and newer snapshots within the same millisecond.
+- On Node 24, production build, TypeScript and lint passed, as did 32 Jasmine/Karma tests, 3 Worker proxy tests, 7 demo browser cases, and 9 live browser cases against local FastAPI/PostgreSQL. The [phase evidence](evidence/phase-04/ui-ux/SUMMARY.md) records reruns, before/after screenshots and verification limits. Nothing was deployed or published.
