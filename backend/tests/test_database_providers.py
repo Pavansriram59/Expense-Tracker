@@ -51,10 +51,26 @@ def test_default_and_explicit_local_and_legacy_urls() -> None:
             POSTGRES_SERVER="db", DATABASE_URL=None,
         )
         assert local.database_connection()[0].host == "db"
-    settings = Settings(_env_file=None, ENVIRONMENT="production", DATABASE_URL=NEON)
+    settings = Settings(_env_file=None, ENVIRONMENT="production", DB_PROVIDER="neon", DATABASE_URL=NEON)
     assert settings.database_connection()[0].host == "ep-sample.neon.tech"
-    assert Settings(_env_file=None, ENVIRONMENT="production", NEON_DATABASE_URL=NEON
-                    ).database_connection()[0].host == "ep-sample.neon.tech"
+
+
+def test_production_defaults_to_supabase_for_runtime_and_migrations() -> None:
+    """Keep Supabase as the default even when Neon URLs are also configured."""
+    config = {
+        "DB_PROVIDER": None, "ENVIRONMENT": "production",
+        "SUPABASE_DATABASE_URL": SUPABASE, "SUPABASE_MIGRATION_DATABASE_URL": SUPABASE_DIRECT,
+        "NEON_DATABASE_URL": NEON, "NEON_MIGRATION_DATABASE_URL": NEON,
+    }
+    assert Settings(_env_file=None, **config).database_connection()[0].host == (
+        "aws-0-test.pooler.supabase.com"
+    )
+    assert DatabaseSettings(_env_file=None, **config).database_connection(migration=True)[0].host == (
+        "db.project.supabase.co"
+    )
+    config["SUPABASE_DATABASE_URL"] = ""
+    with pytest.raises(ValidationError, match="SUPABASE_DATABASE_URL"):
+        Settings(_env_file=None, **config)
 
 
 def test_missing_or_wrong_provider_is_not_implicitly_replaced() -> None:

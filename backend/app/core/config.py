@@ -72,7 +72,7 @@ class DatabaseSettings(BaseSettings):
 
     def _selected_database(self, *, migration: bool) -> tuple[URL, str | None]:
         production = self.ENVIRONMENT == "production"
-        provider = self.DB_PROVIDER or ("neon" if production else "local")
+        provider = self.DB_PROVIDER or ("supabase" if production else "local")
         name = "MIGRATION_DATABASE_URL" if migration else "DATABASE_URL"
         if production and provider == "local":
             raise ValueError("DB_PROVIDER=local is not supported in production")
@@ -83,7 +83,7 @@ class DatabaseSettings(BaseSettings):
 
         setting = f"{provider.upper()}_{name}"
         named = getattr(self, setting)
-        # Only Neon can use the legacy settings; Supabase is always opted in explicitly.
+        # Only an explicitly selected Neon deployment can use the legacy settings.
         value = named or (legacy if provider == "neon" else None)
         if not value:
             raise ValueError(f"{setting} is required for DB_PROVIDER={provider}")
@@ -91,8 +91,7 @@ class DatabaseSettings(BaseSettings):
             url = async_url(value)
         except ValueError:
             raise ValueError(f"{setting} must be a valid PostgreSQL URL") from None
-        # Preserve Phase 11 generic URLs for installations that have not opted in.
-        return url, provider if named or self.DB_PROVIDER else None
+        return url, provider
 
     @computed_field(repr=False)  # type: ignore[prop-decorator]
     @property

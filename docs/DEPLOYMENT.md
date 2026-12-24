@@ -2,9 +2,11 @@
 
 Render runs **only the FastAPI container**. The selected PostgreSQL database holds the application state. The Angular host serves the SPA and proxies its API paths; Android uses the Render HTTPS API directly. Nothing in this setup requires a persistent Render filesystem, paid worker, cron, pre-deploy command, or Render shell. The local Compose files are not used on Render.
 
-Neon is the default primary. [Supabase setup and controlled switching](DATABASE_PROVIDER_SWITCHING.md) describes the optional alternative, backup/restore, and approval gates. An outage never changes providers.
+Supabase is the default in production. Follow the [Supabase setup and controlled switching runbook](DATABASE_PROVIDER_SWITCHING.md) before changing an existing deployment. **To keep an existing deployment on Neon, explicitly set `DB_PROVIDER=neon` on Render and in its migration environment before deploying this release.** An outage never changes providers.
 
-## 1. Prepare Neon
+## 1. Prepare the database
+
+For the default Supabase deployment, follow the [Supabase setup](DATABASE_PROVIDER_SWITCHING.md#configure-supabase). To use Neon instead, explicitly set `DB_PROVIDER=neon` and follow the steps below.
 
 1. Create a **Free** Neon project in a region close to the Render service. Use PostgreSQL 16 if available to match local Compose. Choose the database and branch explicitly; use a separate non-production branch or project for rehearsal. A branch copied from production can contain real user data; do not use such a branch for a demo.
 2. In **Connect**, obtain the **direct** URL for the schema owner/migration role by turning off connection pooling. Keep it in a restricted local or CI secret named `NEON_MIGRATION_DATABASE_URL`. Do not set it on Render.
@@ -54,9 +56,9 @@ The backend accepts `postgresql://`, `postgres://`, and `postgresql+asyncpg://` 
 
 ## 3. Configure the Render web service
 
-1. Create a **Web Service** from the Git repository and intentionally select the reviewed release branch. Use **Docker**, **Free**, and a region near Neon. Keep **Auto-Deploy off** so publishing Git changes does not deploy them.
+1. Create a **Web Service** from the Git repository and intentionally select the reviewed release branch. Use **Docker**, **Free**, and a region near the selected database. Keep **Auto-Deploy off** so publishing Git changes does not deploy them.
 2. Set **Root Directory** to `backend`, **Dockerfile Path** to `./Dockerfile`, and **Docker Build Context** to `.`. Docker paths are relative to the root directory. Leave **Docker Command** blank to use the image command. There is no Blueprint because these manual settings keep the Free plan and rollout explicit.
-3. Set **Health Check Path** to `/health`. It is unauthenticated and returns only status and public app metadata, without touching Neon. Use `/health/db` separately during verification; it reports sanitized readiness and has a short deadline, so an initial cold database can legitimately yield 503.
+3. Set **Health Check Path** to `/health`. It is unauthenticated and returns only status and public app metadata, without touching the database. Use `/health/db` separately during verification; it reports sanitized readiness and has a short deadline, so an initial cold database can legitimately yield 503.
 4. Add the settings below through Render's environment settings. Render terminates public HTTPS and injects `PORT`; clients use the HTTPS hostname, not the internal port. The image listens on all container interfaces, defaults to port 8000 locally, writes logs to stdout/stderr and handles SIGTERM as PID 1.
 5. Start the first manual deploy only after migrations and configuration are ready. Do not log OAuth callback query strings at any proxy or edge you control. Uvicorn access logging is disabled in the image. If the hosting platform exposes request logs containing sensitive callback queries and you cannot suppress or redact them, keep Gmail disabled.
 
@@ -65,7 +67,7 @@ The backend accepts `postgresql://`, `postgres://`, and `postgresql+asyncpg://` 
 | Variable | Where and when | Value or default |
 | --- | --- | --- |
 | `ENVIRONMENT`, `DEBUG` | Required on Render | `production`, `false` |
-| `DB_PROVIDER` | Runtime and migration | `neon` by default in production; `supabase` is explicit. Omit locally or set `local`. |
+| `DB_PROVIDER` | Runtime and migration | `supabase` by default in production; explicitly set `neon` to select Neon. Omit locally or set `local`. |
 | `NEON_DATABASE_URL`, `SUPABASE_DATABASE_URL` | Runtime only | Set the selected provider's application URL. Prefer Neon pooled and Supabase session. |
 | `SECRET_KEY` | Required on Render | Stable random JWT signing secret, at least 32 bytes; retain across redeploys |
 | `BROWSER_SESSION_ORIGIN` | Required for the recommended Angular proxy | One exact HTTPS frontend origin, no trailing slash or path |
