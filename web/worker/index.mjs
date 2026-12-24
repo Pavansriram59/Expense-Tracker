@@ -4,8 +4,10 @@ const forwardedHeaders = [
   'origin', 'x-canopy-session', 'x-request-id',
 ];
 
-/** Bridge Pages' first-party browser session to the existing Render API. */
-export async function onRequest({ request }) {
+export default { fetch: proxyApi };
+
+/** Forward API calls to Render without changing the browser's cookie origin. */
+async function proxyApi(request) {
   const { pathname, search } = new URL(request.url);
   if (pathname !== '/api/v1' && !pathname.startsWith('/api/v1/')) {
     return apiError(404, 'Not found.');
@@ -24,8 +26,8 @@ export async function onRequest({ request }) {
     const upstream = await fetch(upstreamUrl, {
       method: request.method, headers, body: request.body, redirect: 'manual', cache: 'no-store',
     });
-    // API clients use canonical paths. Never pass a redirect that can take a browser
-    // off Pages or expose its API request to another origin.
+    // API clients use canonical paths. Never pass a redirect that can take a
+    // browser off the frontend or expose its API request to another origin.
     if (upstream.status >= 300 && upstream.status < 400) {
       return apiError(502, 'Unexpected response from the API.');
     }
