@@ -415,12 +415,12 @@ services:
       - "4200:80"
 ```
 
-### 8.2 Render and Neon Deployment Path
+### 8.2 Production deployment
 
 - **Backend:** One Uvicorn worker in the Render Docker web service, behind Render's HTTPS edge. Render checks `/health` without contacting PostgreSQL; operators can check `/health/db` separately.
-- **Database:** Neon PostgreSQL with verified TLS and a bounded application pool. Run Alembic as the schema owner over a separate direct connection in a trusted shell or CI job. Startup never runs migrations.
-- **Clients:** Angular is hosted separately with a same-origin API proxy to retain its existing refresh cookie. Android connects directly over HTTPS with the release build URL and uses the existing App Link for Gmail.
-- **CI and rollout:** The backend CI workflow runs Ruff and the backend suite against disposable PostgreSQL. Cloud backups, restore windows and available resources depend on the Neon plan. See the [deployment runbook](DEPLOYMENT.md) for manual release and rollback.
+- **Database:** Managed PostgreSQL with verified TLS and a bounded application pool. Supabase is the production default; Neon can be selected explicitly. Run Alembic as the schema owner over a separate migration connection in a trusted shell or CI job. Startup never runs migrations.
+- **Clients:** The TrueSpend Angular release is prepared as a Cloudflare Pages SPA with an API-only Function forwarding `/api/v1` to Render so the existing refresh cookie stays first-party. Android connects directly over HTTPS with the release build URL and uses the existing App Link for Gmail. See the [Pages deployment guide](CLOUDFLARE_PAGES_DEPLOYMENT.md).
+- **CI and rollout:** The backend CI workflow runs Ruff and the backend suite against disposable PostgreSQL. Cloud backups, restore windows and available resources depend on the database provider and plan. See the [deployment runbook](DEPLOYMENT.md) for manual release and rollback.
 
 ## 9. Shared Transaction Ingestion and Gmail Authorization
 

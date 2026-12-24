@@ -1,7 +1,7 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 <div class="app-shell" (keydown.escape)="closeMenu(menuButton)">
   <aside #nav class="sidebar" [class.open]="menuOpen()" id="app-navigation">
-    <a class="brand" routerLink="/dashboard"><span aria-hidden="true" class="brand-mark"><fa-icon [icon]="icons.brand" /></span>Canopy</a>
+    <a class="brand" routerLink="/dashboard"><span aria-hidden="true" class="brand-mark"><fa-icon [icon]="icons.brand" /></span>TrueSpend</a>
     <nav aria-label="Main navigation">
       @for (group of navigation; track group.name) {
         <div class="nav-group">

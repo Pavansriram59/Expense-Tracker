@@ -27,12 +27,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.financetracker.R
 import com.financetracker.domain.accounts.Account
 import com.financetracker.domain.accounts.AccountDraft
 import com.financetracker.domain.accounts.AccountType
@@ -75,7 +77,7 @@ internal fun AccountsRoute(model: AccountsViewModel) {
 private fun AccountSignIn(busy: Boolean, onSignIn: (String, String) -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    Text("Sign in with your existing Finance Tracker account.")
+    Text(stringResource(R.string.account_sign_in_hint, stringResource(R.string.app_name)))
     OutlinedTextField(
         email, { email = it }, label = { Text("Email") }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), enabled = !busy,

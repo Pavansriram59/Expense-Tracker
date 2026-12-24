@@ -24,6 +24,12 @@
 
 ---
 
+## 2026-12-24 — Phase 11 follow-up: TrueSpend branding and Cloudflare Pages
+
+- Updated Angular titles, navigation, account copy, and the Android launcher and sign-in name to TrueSpend without changing application identifiers, visual assets, authentication or the Android Gmail App Link.
+- Prepared the existing Angular SPA for Cloudflare Pages. An API-only Function forwards the existing relative API prefix to Render, preserving the first-party browser session and leaving static routes on Pages. FastAPI and database configuration code are unchanged.
+- See the [Cloudflare Pages runbook](docs/CLOUDFLARE_PAGES_DEPLOYMENT.md) and [validation record](evidence/phase-11/truespend-pages/TEST_RESULTS.md). No hosted changes were made.
+
 ## 2026-12-24 — Phase 11 follow-up: Supabase production default
 
 - When `DB_PROVIDER` is omitted in production, FastAPI and Alembic now select Supabase. Existing Neon deployments must explicitly set `DB_PROVIDER=neon` before deploying this change if they are not ready to switch. Local Compose is unchanged; no deployment, migration, or data transfer was performed.

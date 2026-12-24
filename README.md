@@ -1,4 +1,4 @@
-# 💰 Personal Finance Tracker (Axio-Inspired)
+# TrueSpend
 
 > An offline-first, privacy-focused personal finance management system designed to track income, expenses, bank accounts, credit cards, and UPI transactions. Featuring automated on-device bank SMS transaction detection, non-distorting split expense management, budgets, savings goals, and cross-platform synchronization between Android, FastAPI backend, and Angular web.
 
@@ -135,9 +135,11 @@ uvicorn app.main:app --reload --port 8000
 ```
 API Documentation will be available at: `http://localhost:8000/docs` (Swagger UI).
 
-### Render and Neon deployment
+### Production deployment
 
-The [deployment runbook](docs/DEPLOYMENT.md) covers the Render Free Docker backend, Neon Free PostgreSQL, explicit Alembic migrations, the separately hosted Angular proxy, and Android's HTTPS build configuration. Keep Gmail disabled until its release and encryption prerequisites are satisfied. The local Docker Compose workflow above is unchanged.
+The [deployment runbook](docs/DEPLOYMENT.md) covers the Render Docker backend, managed PostgreSQL, explicit Alembic migrations, and Android's HTTPS build configuration. Keep Gmail disabled until its release and encryption prerequisites are satisfied. The local Docker Compose workflow above is unchanged.
+
+For the TrueSpend web release, use the [Cloudflare Pages deployment guide](docs/CLOUDFLARE_PAGES_DEPLOYMENT.md). The Angular build is a static SPA; its API-only proxy keeps browser sessions first-party while forwarding requests to Render. Supabase is the backend's production database default; Neon remains available explicitly.
 
 #### Gmail credential encryption
 

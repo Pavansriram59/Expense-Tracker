@@ -3,6 +3,8 @@ import { expect, Page, test } from '@playwright/test';
 async function demo(page: Page) {
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/login$/);
+  await expect(page).toHaveTitle('Log in | TrueSpend');
+  await expect(page.getByText('TrueSpend', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Explore demo' }).click();
   await expect(page.getByRole('heading', { name: 'Financial overview' })).toBeVisible();
 }
@@ -15,6 +17,7 @@ async function select(page: Page, label: string, option: string) {
 test('desktop dashboard, pending review, and account and category editors', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await demo(page);
+  await expect(page.getByRole('link', { name: 'TrueSpend', exact: true })).toBeVisible();
   await expect(page.locator('app-chart:not(.compact) canvas')).toHaveCount(2);
   if (process.env['EVIDENCE_SCREENSHOTS'] === '1') await page.screenshot({ path: '../evidence/phase-05/dashboard-light.png', fullPage: true });
   await page.getByRole('link', { name: '2 pending' }).click();
