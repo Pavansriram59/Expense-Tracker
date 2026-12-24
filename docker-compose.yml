@@ -30,11 +30,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    env_file:
+      - ./backend/.env
     environment:
+      # Load the retained AES keyring into the shell before running Compose.
+      AES_GCM_ACTIVE_KEY_ID: ${AES_GCM_ACTIVE_KEY_ID:-}
+      AES_GCM_KEYS_JSON: ${AES_GCM_KEYS_JSON:-}
       PROJECT_NAME: "Personal Finance Tracker"
       ENVIRONMENT: "development"
       DEBUG: "true"
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+      # Ignore the host-only URL from env_file; use the Compose database below.
+      DATABASE_URL: ""
       POSTGRES_SERVER: "db"
       POSTGRES_PORT: 5432
       POSTGRES_USER: ${POSTGRES_USER:-postgres}

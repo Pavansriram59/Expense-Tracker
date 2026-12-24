@@ -146,3 +146,24 @@ Every change that affects behavior must update at least one of:
 - Treat Gmail as a separate, optional authorization grant. Use supported Google OAuth flows, minimum required scopes, and server-side provider token handling. Never collect Google passwords or scrape mailboxes. Exclude real mailbox content from logs and test fixtures. Keep provider tokens out of all clients.
 - Keep one canonical ledger. Preserve original payments, review imported expenses before posting, and track split receivables separately. Store candidate provenance and resolve ambiguous matches explicitly.
 - Use synthetic fixtures and mock provider responses for development and demonstrations until applicable verification, assessment, and release gates are cleared. Record plans and verified evidence using the existing competition workflow. Start development only on explicit request.
+
+---
+
+## 11. Development Continuation Rules
+
+1. Before each phase, inspect the current implementation, relevant documentation, and [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
+2. Reuse existing components, services, repositories, APIs, and database models wherever possible.
+3. Do not recreate functionality completed in previous phases.
+4. Before implementing, identify what already works, what is missing, and what must change.
+5. Keep FastAPI authoritative for financial business logic.
+6. Follow the existing Angular architecture and naming conventions.
+7. Every Angular UI component must have separate `.ts`, `.html`, and `.css` files. Do not use inline templates or inline styles.
+8. Preserve existing Angular layouts, themes, routing, and reusable components.
+9. Maintain compatibility across Android, Angular, and the shared backend.
+10. Implement only the current phase's scope.
+11. Write or update relevant tests and run available validation checks.
+12. Update [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) and affected documentation.
+13. Invoke `$codex-evidence-collector` for the completed phase.
+14. Invoke `$git-commit-push` only after evidence collection. Obtain explicit approval before committing and explicit approval before pushing.
+15. Never fabricate model usage, test results, screenshots, or Git operations. Mark unverifiable evidence as **Not verified**.
+16. Do not start the next phase automatically. Wait for an explicit request.
