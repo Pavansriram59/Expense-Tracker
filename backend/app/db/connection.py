@@ -19,15 +19,25 @@ def async_url(value: str) -> URL:
 
 
 def postgres_connection(
-    url: URL, *, production: bool, migration: bool, timeout: int,
+    url: URL, *, production: bool, migration: bool, timeout: int, provider: str | None = None,
 ) -> tuple[URL, dict[str, Any]]:
-    """Apply verified TLS for Neon/production and translate libpq-style query options."""
+    """Apply verified TLS for managed PostgreSQL and translate libpq-style query options."""
     host = (url.host or "").lower()
     neon = host.endswith(".neon.tech")
+    supabase = host.endswith(".pooler.supabase.com") or (
+        host.startswith("db.") and host.endswith(".supabase.co")
+    )
+    if provider == "neon" and not neon:
+        raise ValueError("Neon requires a Neon PostgreSQL hostname")
+    if provider == "supabase" and not supabase:
+        raise ValueError("Supabase requires a Supabase direct or session pooler hostname")
+    if supabase and url.port not in (None, 5432):
+        raise ValueError("Supabase requires direct or session mode on port 5432, not transaction mode")
     if migration and neon and "-pooler" in host.split(".", 1)[0]:
-        raise ValueError("MIGRATION_DATABASE_URL must use a direct PostgreSQL endpoint")
-    if production and not all((host, url.username, url.password, url.database)):
-        raise ValueError("Production PostgreSQL URLs must include host, database and credentials")
+        raise ValueError("Neon migration URLs must use a direct PostgreSQL endpoint")
+    verified_tls = production or neon or supabase
+    if verified_tls and not all((host, url.username, url.password, url.database)):
+        raise ValueError("Managed PostgreSQL URLs must include host, database and credentials")
 
     query = dict(url.query)
     if query.keys() & {"host", "port", "user", "password", "database", "dsn"}:
@@ -52,9 +62,9 @@ def postgres_connection(
 
     ca_file = query.pop("sslrootcert", None)
     args: dict[str, Any] = {"timeout": timeout}
-    if neon or production or mode == "verify-full":
+    if verified_tls or mode == "verify-full":
         if mode not in (None, "require", "verify-ca", "verify-full"):
-            raise ValueError("Neon and production PostgreSQL require verified TLS")
+            raise ValueError("Managed and production PostgreSQL require verified TLS")
         if ca_file is not None and not isinstance(ca_file, str):
             raise ValueError("PostgreSQL sslrootcert must name a single CA file")
         try:

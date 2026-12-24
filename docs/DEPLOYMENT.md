@@ -1,11 +1,13 @@
-# Deployment: Render Free and Neon Free
+# Deployment: Render Free and managed PostgreSQL
 
-Render runs **only the FastAPI container**. Neon PostgreSQL holds the application state. The Angular host serves the SPA and proxies its API paths; Android uses the Render HTTPS API directly. Nothing in this setup requires a persistent Render filesystem, paid worker, cron, pre-deploy command, or Render shell. The local Compose files are not used on Render.
+Render runs **only the FastAPI container**. The selected PostgreSQL database holds the application state. The Angular host serves the SPA and proxies its API paths; Android uses the Render HTTPS API directly. Nothing in this setup requires a persistent Render filesystem, paid worker, cron, pre-deploy command, or Render shell. The local Compose files are not used on Render.
+
+Neon is the default primary. [Supabase setup and controlled switching](DATABASE_PROVIDER_SWITCHING.md) describes the optional alternative, backup/restore, and approval gates. An outage never changes providers.
 
 ## 1. Prepare Neon
 
 1. Create a **Free** Neon project in a region close to the Render service. Use PostgreSQL 16 if available to match local Compose. Choose the database and branch explicitly; use a separate non-production branch or project for rehearsal. A branch copied from production can contain real user data; do not use such a branch for a demo.
-2. In **Connect**, obtain the **direct** URL for the schema owner/migration role by turning off connection pooling. Keep it in a restricted local or CI secret named `MIGRATION_DATABASE_URL`. Do not set it on Render.
+2. In **Connect**, obtain the **direct** URL for the schema owner/migration role by turning off connection pooling. Keep it in a restricted local or CI secret named `NEON_MIGRATION_DATABASE_URL`. Do not set it on Render.
 3. Create a separate login role for the API. Creating it with SQL avoids granting the managed admin memberships that can accompany roles created through the Neon console. For example, as the database owner in a trusted `psql` session, substituting your database name:
 
    ```sql
@@ -28,14 +30,14 @@ Render runs **only the FastAPI container**. Neon PostgreSQL holds the applicatio
    ```
 
    Verify that the runtime role cannot create objects in `public` or modify `alembic_version`. Default privileges apply only to future objects created by the role that executed them. Use a dedicated application database so these grants do not cover unrelated data.
-5. Get the **pooled** URL for the runtime role (enable pooling in **Connect**; its hostname has `-pooler`). If the Connect panel does not list a SQL-created role, select the right database and pooled endpoint, then substitute that role and its URL-encoded password using your secret manager. Set this URL as Render's `DATABASE_URL`. A direct runtime URL with the same least-privilege role is also supported when diagnosing pooler-specific behavior. Do not replace the host with an IP or disable TLS.
+5. Get the **pooled** URL for the runtime role (enable pooling in **Connect**; its hostname has `-pooler`). If the Connect panel does not list a SQL-created role, select the right database and pooled endpoint, then substitute that role and its URL-encoded password using your secret manager. Set this URL as Render's `NEON_DATABASE_URL`. A direct runtime URL with the same least-privilege role is also supported. Do not replace the host with an IP or disable TLS.
 
 The backend accepts `postgresql://`, `postgres://`, and `postgresql+asyncpg://` URLs. For Neon and production PostgreSQL it verifies both the CA and hostname, including when the dashboard URL says `sslmode=require`. The Neon dashboard's libpq `channel_binding` option is not passed to asyncpg; the TLS check is still enforced. If policy requires enforcing PostgreSQL channel binding, this driver configuration does not meet that policy. Managed public endpoints normally use system roots; `sslrootcert` overrides them for a controlled CA. The Neon pooler supports protocol-level prepared statements; avoid session-level state such as persistent `SET`, session advisory locks, and temp tables across transactions. Existing application row locks and transactions do not require session affinity.
 
 ## 2. Apply migrations outside Render
 
-1. Review the release commit and migration history. Confirm the exact Neon project, branch, database, and direct host. For an existing database, record its current Alembic revision and verify a usable restore point or encrypted backup before any upgrade. Rehearse on disposable PostgreSQL or a non-production Neon branch first.
-2. From `backend/`, in a trusted Python 3.12 environment, install `requirements.lock`. Set **only** `ENVIRONMENT=production` and the direct `MIGRATION_DATABASE_URL` required by Alembic; use the environment or a protected secret injection mechanism, not shell history, process arguments, or checked-in files. Alembic does not need the application URL, JWT key, provider secrets, or AES keyring. The application never receives the migration credentials.
+1. Review the release commit and migration history. Confirm the exact provider project, database, endpoint and, for Neon, branch. For an existing database, record its current Alembic revision and verify a usable restore point or encrypted backup before any upgrade. Rehearse on disposable PostgreSQL or a non-production managed database first.
+2. From `backend/`, in a trusted Python 3.12 environment, install `requirements.lock`. Set `ENVIRONMENT=production`, the same `DB_PROVIDER` as the intended deployment, and that provider's migration URL. Use environment or protected secret injection, not shell history, process arguments, or checked-in files. Alembic does not need the application URL, JWT key, OAuth secrets, or AES keyring. Do not set migration credentials on Render.
 3. Compare the repository head and target revision. Run the write command only after operator approval, with one operator or a CI concurrency lock for that database. Disable concurrent deploys and coordinate writes if an upgrade is incompatible with the currently deployed application.
 
    ```sh
@@ -63,11 +65,13 @@ The backend accepts `postgresql://`, `postgres://`, and `postgresql+asyncpg://` 
 | Variable | Where and when | Value or default |
 | --- | --- | --- |
 | `ENVIRONMENT`, `DEBUG` | Required on Render | `production`, `false` |
-| `DATABASE_URL` | Required on Render | Pooled Neon role URL; direct runtime role URL also supported |
+| `DB_PROVIDER` | Runtime and migration | `neon` by default in production; `supabase` is explicit. Omit locally or set `local`. |
+| `NEON_DATABASE_URL`, `SUPABASE_DATABASE_URL` | Runtime only | Set the selected provider's application URL. Prefer Neon pooled and Supabase session. |
 | `SECRET_KEY` | Required on Render | Stable random JWT signing secret, at least 32 bytes; retain across redeploys |
 | `BROWSER_SESSION_ORIGIN` | Required for the recommended Angular proxy | One exact HTTPS frontend origin, no trailing slash or path |
 | `CORS_ORIGINS` | Optional on Render | Exact HTTPS origins, comma-separated or JSON. If needed, use the deployed frontend origin; never `*`. May be empty for the same-origin proxy plus native Android. |
-| `MIGRATION_DATABASE_URL` | Required for production Alembic, not on Render | Direct Neon schema-owner URL |
+| `NEON_MIGRATION_DATABASE_URL`, `SUPABASE_MIGRATION_DATABASE_URL` | Alembic only | Set the selected provider's schema-owner URL. Neon requires direct; Supabase supports direct or session. |
+| `DATABASE_URL`, `MIGRATION_DATABASE_URL` | Legacy/local | Remain supported for Neon when the corresponding named variable is absent and for local development. Supabase never reads these. |
 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, `DB_CONNECT_TIMEOUT` | Optional | Production defaults: 2 connections, no overflow, 10 s for pool acquisition and 10 s to connect. Connection `connect_timeout` in the URL can override the last value. |
 | `FORWARDED_ALLOW_IPS` | Optional | Default `127.0.0.1`. Set only verified immediate proxy addresses/CIDRs whose forwarding headers are controlled. Do not assume Render or the Angular proxy sanitizes the full chain; never trust all peers. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS` | Optional | Default/max 15 minutes and 7 days |
@@ -103,7 +107,7 @@ When using a proxy, confirm the API sees the expected client-address behavior be
 
 ## 6. Verify, troubleshoot, and roll back
 
-- [ ] Confirm the expected release commit, Render Free plan, Neon branch/roles, and migrations at head.
+- [ ] Confirm the expected release commit, Render Free plan, selected provider/database and roles, and migrations at head.
 - [ ] Build locally with `docker build -t finance-backend:check ./backend` from the monorepo root. This needs no PostgreSQL or secrets. Run it with a disposable configured database for an end-to-end container smoke test.
 - [ ] Request `https://<render-service>.onrender.com/health` (200) and separately `/health/db` (200 after Neon wakes). Repeat the first request after idle and measure latency; health does not confirm schema or OAuth readiness.
 - [ ] With a synthetic user, test register/login, an authenticated ledger read/write, refresh/logout, and Android HTTPS connectivity. Verify Angular Session restore and check that unlisted origins are rejected.
