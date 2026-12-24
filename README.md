@@ -139,7 +139,7 @@ API Documentation will be available at: `http://localhost:8000/docs` (Swagger UI
 
 The [deployment runbook](docs/DEPLOYMENT.md) covers the Render Docker backend, managed PostgreSQL, explicit Alembic migrations, and Android's HTTPS build configuration. Keep Gmail disabled until its release and encryption prerequisites are satisfied. The local Docker Compose workflow above is unchanged.
 
-For the TrueSpend web release, use the [Cloudflare Pages deployment guide](docs/CLOUDFLARE_PAGES_DEPLOYMENT.md). The Angular build is a static SPA; its API-only proxy keeps browser sessions first-party while forwarding requests to Render. Supabase is the backend's production database default; Neon remains available explicitly.
+For the TrueSpend web release, use the [Cloudflare Workers deployment guide](docs/CLOUDFLARE_WORKERS_DEPLOYMENT.md). Workers Static Assets serves the Angular SPA, and an API-only Worker proxy keeps browser sessions first-party while forwarding requests to Render. Supabase is the backend's production database default; Neon remains available explicitly.
 
 #### Gmail credential encryption
 

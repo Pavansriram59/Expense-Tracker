@@ -8,6 +8,8 @@
   "scripts": {
     "start": "ng serve",
     "build": "ng build",
+    "workers:preview": "npm run build -- --configuration production && npx --yes wrangler@4.177.0 dev --ip 127.0.0.1",
+    "workers:deploy": "npm run build -- --configuration production && npx --yes wrangler@4.177.0 deploy",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json",
     "lint": "eslint \"src/**/*.ts\"",
     "test": "ng test --watch=false --browsers=ChromeHeadless",

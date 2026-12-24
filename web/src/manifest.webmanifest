@@ -1,0 +1,9 @@
+{
+  "name": "TrueSpend",
+  "short_name": "TrueSpend",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#010102",
+  "background_color": "#010102"
+}

@@ -24,6 +24,12 @@
 
 ---
 
+## 2026-12-24 — Phase 11 follow-up: TrueSpend on Cloudflare Workers
+
+- Replaced Cloudflare Pages routing with Workers Static Assets, including native SPA fallback. Moved the existing Render API proxy into the Worker entry point; only API paths invoke it first, preserving first-party authentication.
+- Added a TrueSpend web manifest and explicit Wrangler preview/deploy scripts. No Android, FastAPI, or database code changed and no deployment was started. See the [Workers runbook](docs/CLOUDFLARE_WORKERS_DEPLOYMENT.md).
+- Verified Linux and Windows builds, a Wrangler dry run, the local Worker’s SPA fallback and Render API forwarding, and local sign-in, CORS, and mocked Gmail regressions. See [Phase 11 validation](evidence/phase-11/truespend-workers/TEST_RESULTS.md).
+
 ## 2026-12-24 — Phase 11 follow-up: TrueSpend branding and Cloudflare Pages
 
 - Updated Angular titles, navigation, account copy, and the Android launcher and sign-in name to TrueSpend without changing application identifiers, visual assets, authentication or the Android Gmail App Link.
