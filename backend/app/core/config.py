@@ -40,6 +40,11 @@ class DatabaseSettings(BaseSettings):
     POSTGRES_DB: str = "financetracker"
     DATABASE_URL: str | None = Field(default=None, repr=False)
     MIGRATION_DATABASE_URL: str | None = Field(default=None, repr=False)
+    DB_PROVIDER: Literal["local", "neon", "supabase"] | None = None
+    NEON_DATABASE_URL: str | None = Field(default=None, repr=False)
+    NEON_MIGRATION_DATABASE_URL: str | None = Field(default=None, repr=False)
+    SUPABASE_DATABASE_URL: str | None = Field(default=None, repr=False)
+    SUPABASE_MIGRATION_DATABASE_URL: str | None = Field(default=None, repr=False)
     DB_CONNECT_TIMEOUT: int = Field(default=10, ge=1, le=60)
 
     @field_validator("ENVIRONMENT", mode="before")
@@ -52,8 +57,10 @@ class DatabaseSettings(BaseSettings):
     @property
     def async_database_url(self) -> str:
         """Return the explicit application URL or the local Compose-compatible fallback."""
-        if self.DATABASE_URL:
-            return async_url(self.DATABASE_URL).render_as_string(hide_password=False)
+        url, _ = self._selected_database(migration=False)
+        return url.render_as_string(hide_password=False)
+
+    def _local_database(self) -> URL:
         return URL.create(
             "postgresql+asyncpg",
             username=self.POSTGRES_USER,
@@ -61,7 +68,31 @@ class DatabaseSettings(BaseSettings):
             host=self.POSTGRES_SERVER,
             port=self.POSTGRES_PORT,
             database=self.POSTGRES_DB,
-        ).render_as_string(hide_password=False)
+        )
+
+    def _selected_database(self, *, migration: bool) -> tuple[URL, str | None]:
+        production = self.ENVIRONMENT == "production"
+        provider = self.DB_PROVIDER or ("neon" if production else "local")
+        name = "MIGRATION_DATABASE_URL" if migration else "DATABASE_URL"
+        if production and provider == "local":
+            raise ValueError("DB_PROVIDER=local is not supported in production")
+        legacy = getattr(self, name)
+        if provider == "local":
+            return (async_url(legacy or self.DATABASE_URL) if legacy or self.DATABASE_URL
+                    else self._local_database()), None
+
+        setting = f"{provider.upper()}_{name}"
+        named = getattr(self, setting)
+        # Only Neon can use the legacy settings; Supabase is always opted in explicitly.
+        value = named or (legacy if provider == "neon" else None)
+        if not value:
+            raise ValueError(f"{setting} is required for DB_PROVIDER={provider}")
+        try:
+            url = async_url(value)
+        except ValueError:
+            raise ValueError(f"{setting} must be a valid PostgreSQL URL") from None
+        # Preserve Phase 11 generic URLs for installations that have not opted in.
+        return url, provider if named or self.DB_PROVIDER else None
 
     @computed_field(repr=False)  # type: ignore[prop-decorator]
     @property
@@ -72,18 +103,15 @@ class DatabaseSettings(BaseSettings):
 
     def database_connection(self, *, migration: bool = False) -> tuple[URL, dict[str, Any]]:
         """Resolve the target and asyncpg options without connecting to PostgreSQL."""
-        override = self.MIGRATION_DATABASE_URL if migration else self.DATABASE_URL
+        url, provider = self._selected_database(migration=migration)
         production = self.ENVIRONMENT == "production"
-        if production and not override:
-            name = "MIGRATION_DATABASE_URL" if migration else "DATABASE_URL"
-            raise ValueError(f"{name} is required in production")
-        url = async_url(override or self.async_database_url)
-        if not production and url.drivername == "sqlite+aiosqlite":
+        if not production and not provider and url.drivername == "sqlite+aiosqlite":
             return url, {"check_same_thread": False}
         if url.drivername != "postgresql+asyncpg":
             raise ValueError("A PostgreSQL connection URL using asyncpg is required")
         return postgres_connection(
             url, production=production, migration=migration, timeout=self.DB_CONNECT_TIMEOUT,
+            provider=provider,
         )
 
 

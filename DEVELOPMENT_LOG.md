@@ -24,6 +24,12 @@
 
 ---
 
+## 2026-12-24 — Phase 11 enhancement: Supabase PostgreSQL alternative
+
+- Added startup-only PostgreSQL provider selection shared by FastAPI and Alembic. Neon remains the production default; Supabase accepts direct or session endpoints with verified TLS. Local Compose explicitly selects its existing database.
+- Preserved the migration chain, auth, Gmail, and financial behavior. Added configuration and outage regression tests and a [controlled cutover runbook](docs/DATABASE_PROVIDER_SWITCHING.md). No production connection, provisioning, data transfer, or switch was performed.
+- Verified all 16 migrations and a local dump/restore rehearsal on disposable PostgreSQL; 269 backend tests passed (one skipped). See [enhancement evidence](evidence/phase-11/provider-switching/TEST_RESULTS.md).
+
 ## 2026-12-23 — Phase 11: Render and Neon deployment preparation
 
 - Reused the backend image and ASGI entry point with dynamic port binding, one worker, and graceful shutdown. Local Compose was not changed by this phase.

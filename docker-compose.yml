@@ -41,6 +41,7 @@ services:
       DEBUG: "true"
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
       # Ignore the host-only URL from env_file; use the Compose database below.
+      DB_PROVIDER: "local"
       DATABASE_URL: ""
       POSTGRES_SERVER: "db"
       POSTGRES_PORT: 5432
