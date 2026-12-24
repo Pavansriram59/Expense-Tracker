@@ -1,0 +1,2 @@
+.goal-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
+.goal-progress > div { min-width: 0; }

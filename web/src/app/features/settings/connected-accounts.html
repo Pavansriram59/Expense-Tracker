@@ -1,0 +1,108 @@
+<div class="page-head">
+  <div><h1>Connected accounts</h1><p>Manage Gmail access and review imported transactions.</p></div>
+  <a mat-button routerLink="/settings">Back to settings</a>
+</div>
+@if (demo) {
+  <p class="status-note mb-4">Synthetic demo · No Google access or live ledger writes</p>
+}
+<div class="two-columns">
+  <section class="panel" aria-labelledby="gmail-connection">
+    <div class="flex flex-wrap justify-between items-center gap-2">
+      <h2 id="gmail-connection"><app-finance-icon name="gmail" /> Gmail connection</h2><span class="badge">{{ statusText() }}</span>
+    </div>
+    @if (demo && sandbox.connected()) {
+      <p class="panel-sub">{{ sandbox.mailbox }}</p>
+    } @else if (connection()?.status === 'connected') {
+      <p class="panel-sub">One Google mailbox linked. Its address is not exposed by the server.</p>
+    } @else if (connection()?.status === 'reauthorization_required') {
+      <p class="panel-sub">Google authorization expired or was revoked. Reconnect before attempting another import.</p>
+    }
+    @if (!unavailable()) {
+      <app-request-status [loading]="request.loading() || busy()" [error]="request.error()" (retry)="load()" />
+    } @else {
+      <p class="section-gap">Gmail authorization is not enabled on this server.</p>
+      <a mat-stroked-button class="section-gap" routerLink="/settings/gmail/demo">Explore synthetic demo</a>
+    }
+    <div class="flex flex-wrap gap-2 section-gap">
+      @if (demo ? !sandbox.connected() : connection()?.status === 'disconnected' || connection()?.status === 'reauthorization_required') {
+        <button mat-flat-button (click)="connect()" [disabled]="busy() || request.loading()">
+          {{ demo ? 'Connect synthetic Gmail' : connection()?.status === 'reauthorization_required' ? 'Reconnect Gmail' : 'Connect Gmail' }}
+        </button>
+      }
+      @if (demo ? sandbox.connected() : connection()?.status === 'connected' || connection()?.status === 'reauthorization_required' || connection()?.status === 'revocation_pending') {
+        <button mat-stroked-button (click)="disconnect()" [disabled]="busy() || request.loading()">
+          {{ connection()?.status === 'revocation_pending' ? 'Retry revocation' : 'Disconnect Gmail' }}
+        </button>
+      }
+    </div>
+  </section>
+  <section class="panel">
+    <h2><app-finance-icon name="privacy" /> Permissions and privacy</h2>
+    <p class="panel-sub">Google consent is optional and separate from signing in to Canopy. The backend requests read-only Gmail access; provider credentials stay on the server.</p>
+    <p class="section-gap">When mailbox import is enabled, it reads the chosen history window. Imported candidates require review before they can affect balances.</p>
+  </section>
+</div>
+
+<section class="panel section-gap" aria-labelledby="import-history">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div><h2 id="import-history"><app-finance-icon name="sync" /> Import history</h2>
+      <p class="panel-sub">Last successful sync:
+        @if (lastSync()) { {{ lastSync() | date:'medium' }} }
+        @else { Never }
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a mat-button [routerLink]="reviewRoute">Review pending transactions</a>
+      <button mat-flat-button (click)="sync()" [disabled]="busy() || request.loading() || (demo ? !sandbox.connected() : connection()?.status !== 'connected')">
+        {{ activeImport() && !busy() ? 'Retry import' : 'Import now' }}
+      </button>
+      @if (demo && sandbox.connected()) { <button mat-button (click)="sync(true)">Simulate import failure</button> }
+      @if (!demo) {
+        <button brnButton class="finance-button" (click)="syncNew()"
+          [disabled]="busy() || !!activeImport() || connection()?.status !== 'connected'"><app-finance-icon name="sync" /> Sync new messages</button>
+      }
+    </div>
+  </div>
+  @if (message()) { <app-state-message kind="success" [title]="message()" /> }
+  @if (error()) { <app-state-message kind="error" [title]="error()" /> }
+  @if (!demo) {
+    <div class="flex flex-wrap gap-4 section-gap">
+      <label>From (UTC) <input brnInput #start type="date" [disabled]="!!activeImport()" (input)="dateFrom.set(start.value)"></label>
+      <label>Until (exclusive UTC) <input brnInput #end type="date" [disabled]="!!activeImport()" (input)="dateTo.set(end.value)"></label>
+    </div>
+    <p class="panel-sub">Leave dates blank to import the last seven UTC calendar days.</p>
+    @if (progress(); as batch) {
+      <p class="status-note section-gap" role="status">{{ stageLabels[batch.stage] }} · {{ batchLabels[batch.status] }}:
+        {{ batch.pages_processed }} pages read, {{ batch.staged }} new observations,
+        {{ batch.duplicates }} already imported, {{ batch.skipped }} skipped, {{ batch.failed }} failed.
+        @if (batch.retry_at) { Retry after {{ batch.retry_at | date:'medium' }}. }
+        @if (batch.coverage_gap) { Gmail history expired. The recovery scan covers only seven days. }
+        @if (batch.error_code && batch.status === 'failed') { Restart this import to retry from durable progress. }
+      </p>
+    }
+    <app-request-status [loading]="history.loading()" [error]="history.error()" (retry)="loadHistory()" />
+    @for (batch of history.value() ?? []; track batch.batch_id) {
+      <div class="flex flex-wrap justify-between gap-2 section-gap">
+        <span>{{ batch.mode === 'incremental' ? 'Incremental sync' : batch.date_from + ' to ' + batch.date_to }}:
+          {{ batchLabels[batch.status] }}
+          · {{ batch.staged }} new, {{ batch.duplicates }} already imported, {{ batch.skipped }} skipped, {{ batch.failed }} failed</span>
+        @if (batch.status === 'running' || batch.status === 'retry_wait' || batch.status === 'reauthorization_required' || batch.status === 'failed') {
+          <button mat-button (click)="resume(batch)" [disabled]="busy() || connection()?.status !== 'connected'">
+            {{ batch.status === 'failed' ? 'Restart import' : 'Resume import' }}
+          </button>
+        }
+      </div>
+    } @empty {
+      @if (!history.loading() && !history.error()) { <app-state-message title="No imports yet" /> }
+    }
+  } @else if (sandbox.imports().length) {
+    <div class="table-scroll" role="region" aria-label="Gmail import history table" tabindex="0">
+      <table class="ledger">
+        <thead><tr><th scope="col">Attempt</th><th scope="col">Status</th><th scope="col">Gmail candidates</th></tr></thead>
+        <tbody>@for (item of sandbox.imports(); track item.id) {
+          <tr><td>{{ item.at | date:'medium' }}</td><td>{{ item.status }} @if (item.error) { <small>{{ item.error }}</small> }</td><td>{{ item.imported }}</td></tr>
+        }</tbody>
+      </table>
+    </div>
+  } @else { <app-state-message title="No imports yet" message="Connect the synthetic mailbox and run your first import." /> }
+</section>

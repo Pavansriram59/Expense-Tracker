@@ -1,132 +1,244 @@
-# 💰 Personal Finance Tracker
+# 💰 Personal Finance Tracker (Axio-Inspired)
 
-A cross-platform personal finance management application — track expenses, income, and budgets from your Android phone or any web browser.
+> An offline-first, privacy-focused personal finance management system designed to track income, expenses, bank accounts, credit cards, and UPI transactions. Featuring automated on-device bank SMS transaction detection, non-distorting split expense management, budgets, savings goals, and cross-platform synchronization between Android, FastAPI backend, and Angular web.
+
+---
+
+## ✨ Core Features & Highlights
+
+- 📱 **Automated On-Device SMS Transaction Ingestion (Android):**
+  - Instant detection of incoming bank, UPI, and credit card debit/credit SMS messages.
+  - On-device regex and heuristic parsing engine (zero raw SMS data uploaded to the cloud).
+  - Smart deduplication and "Pending Review" confirmation queue with actionable push notifications.
+  - Policy-compliant modular ingestion architecture with fallback to notification listeners or synthetic test fixtures.
+- 👥 **Fair Split Expenses & Friends Ledger:**
+  - Real-world expense splitting (Equal, Exact, Percentage, Shares).
+  - **Financial Integrity Guarantee:** Preserves the gross bank account debit while isolating net personal expense. Money owed by friends is tracked as receivables (`ACCOUNTS_RECEIVABLE`) and friend repayments are never misclassified as income.
+  - Partial and full settlement tracking with complete audit trail.
+- 💳 **Unified Multi-Account Management:**
+  - Track liquid Bank Accounts, Credit Cards (with limits, billing cycles, and due dates), Cash, and UPI Wallets.
+  - Account-to-account transfers (e.g., ATM withdrawals or credit card bill payments) that do not distort income or expenses.
+- 📊 **Budgets & Analytics:**
+  - Category-based monthly spending limits with proactive 80% and 100% threshold alerts.
+  - Real-time Net Worth calculation (Liquid Assets minus Credit Card liabilities).
+  - Cash flow velocity, burn rate, and category breakdowns rendered via Jetpack Compose and Apache ECharts.
+- 🎯 **Savings Goals & Recurring Bills:**
+  - Target amount, deadline, and contribution tracking for savings goals.
+  - Recurring bill and subscription reminders with native Android alarms.
+- 🔄 **Offline-First Delta Synchronization:**
+  - 100% functional offline on Android using local encrypted Room database as the Single Source of Truth.
+  - Seamless two-way delta sync (`/v1/sync/push` & `/v1/sync/pull`) using client-generated UUIDv7 keys and soft-delete tombstones.
 
 ---
 
-## ✨ Features
+## Planned Gmail Bank-Alert Import
 
-- 📊 **Dashboard** with real-time income/expense summaries
-- 🗂️ **Categorized transactions** with custom categories
-- 💼 **Budget tracking** with overspend alerts
-- 📈 **Reports & charts** (monthly trends, category breakdown)
-- 📱 **Offline-first Android app** with background sync
-- 🌐 **Responsive web app** for desktop/tablet use
-- 🔐 **Secure JWT authentication** with refresh token rotation
+Android and Angular web will support manual entry and consent-based Gmail import alongside policy-permitted, on-device Android SMS detection. Starting in January 2027, some Indian bank products may stop sending SMS alerts for small payments while continuing email alerts. Policies vary, and detection will support any amount.
 
----
+All three sources will converge on a shared review and reconciliation flow and a single financial ledger. Imported expenses require confirmation. Splits preserve the original payment and record separate receivables. Gmail linking, background and historical imports, and disconnection are design targets gated by provider approval. This update changes the documentation only. [Requirements](docs/REQUIREMENTS.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ## 🏗️ Technology Stack
 
-| Platform | Technology |
-|----------|-----------|
-| **Android** | Kotlin, Jetpack Compose, Room, Hilt, Coroutines |
-| **Web** | Angular 18, TypeScript, TailwindCSS, NgRx |
-| **Backend** | Python 3.12, FastAPI, SQLAlchemy, Alembic |
-| **Database** | PostgreSQL 16 |
-| **Auth** | JWT (python-jose), bcrypt |
-| **Containerization** | Docker, Docker Compose |
-| **CI/CD** | GitHub Actions |
+| Layer | Platform | Technologies | Key Responsibilities |
+|---|---|---|---|
+| **Android Client** | Native Android (API 28+) | Kotlin, Jetpack Compose, MVVM + Clean Architecture, Room (SQLCipher), Hilt, Coroutines, StateFlow, WorkManager | On-device SMS parsing, offline-first transaction entry, local encrypted storage, delta sync worker |
+| **Backend API** | Python 3.12+ | FastAPI, SQLAlchemy 2.0 (Async), Alembic, Pydantic v2, Pytest, Uvicorn | Stateless modular monolith, JWT token family rotation, delta sync engine, financial domain rules |
+| **Database** | Relational | PostgreSQL 16 (Server), SQLite 3.35+ / Room (Client) | Multi-tenant financial ledger, `NUMERIC(14,2)` precision, time-ordered UUIDv7 indexing |
+| **Web Client** | Modern Web | Angular 18+, TypeScript, Tailwind CSS, Angular Signals, RxJS, Apache ECharts | Desktop/tablet dashboard, financial reporting, data export, responsive management |
+| **Infrastructure** | Containerization & CI | Docker, Docker Compose, GitHub Actions | Reproducible development environment, automated linting (`ruff`, `ktlint`), automated test suites |
 
 ---
 
 ## 📁 Repository Structure
 
 ```
-Expense Tracker/              ← Monorepo root
-├── android/                  ← Kotlin/Android application
-├── backend/                  ← Python/FastAPI REST API
-├── web/                      ← Angular web application
-├── docs/
-│   ├── REQUIREMENTS.md       ← Functional & non-functional requirements
-│   ├── ARCHITECTURE.md       ← System design & component diagrams
-│   ├── DATABASE_SCHEMA.md    ← PostgreSQL table definitions & ERD
-│   └── API_CONTRACT.md       ← REST API endpoint reference
-├── AGENTS.md                 ← AI coding assistant guidelines
-├── DEVELOPMENT_LOG.md        ← Reverse-chronological change log
-├── .gitignore
-└── README.md                 ← You are here
+Expense Tracker/                          ← Monorepo root
+├── android/                              ← Native Android application (Kotlin + Jetpack Compose)
+│   └── app/src/main/java/com/financetracker/
+│       ├── core/                         # Shared infrastructure, starting with networking
+│       ├── domain/                       # Use cases, repository interfaces, domain rules
+│       ├── data/                         # Room and future repository implementations
+│       └── presentation/                 # Compose screens, ViewModels, navigation, theme
+├── backend/                              ← Python / FastAPI REST API
+│   ├── app/
+│   │   ├── api/v1/                       # Thin route handlers (auth, accounts, transactions, sync)
+│   │   ├── core/                         # Config, security (Argon2id/JWT), exception handlers
+│   │   ├── models/                       # SQLAlchemy 2.0 declarative ORM models
+│   │   ├── schemas/                      # Pydantic v2 validation models
+│   │   ├── services/                     # Business logic and domain calculations
+│   │   ├── db/                           # Async database session & engine
+│   │   └── main.py                       # Application entry point & middleware
+│   ├── alembic/                          # Database schema migrations
+│   ├── tests/                            # Unit & live PostgreSQL integration tests
+│   └── Dockerfile
+├── web/                                  ← Angular web application
+│   └── src/app/
+│       ├── core/                         # Auth guards, HTTP interceptors, singleton services
+│       ├── shared/                       # Reusable UI components, pipes, directives
+│       └── features/                     # Feature slices (dashboard, transactions, reports)
+├── docs/                                 ← Master Technical Blueprint
+│   ├── REQUIREMENTS.md                   ← Functional & non-functional requirements
+│   ├── ARCHITECTURE.md                   ← System architecture, data flows, and diagrams
+│   ├── DATABASE_SCHEMA.md                ← Database entities, constraints, indexes & ERD
+│   └── API_CONTRACT.md                   ← REST API endpoint contracts & payloads
+├── AGENTS.md                             ← Guidelines & rules for AI coding assistants
+├── DEVELOPMENT_LOG.md                    ← Phased milestones, changelog, and decisions
+├── docker-compose.yml                    ← Local multi-container orchestration
+└── README.md                             ← You are here
 ```
 
 ---
 
-## 🚀 Initial Setup
+## 🗺️ Phased Development Roadmap
 
-> **Prerequisites:** Git, Android Studio (Hedgehog+), Python 3.12+, Node.js 20+, Docker Desktop
+- [x] **Milestone 0: Architecture & Backend Scaffolding** (System specs, modular monolith scaffold, settings, logging, health probes, Docker, Alembic, 23 Pytest tests).
+- [ ] **Milestone 1: Backend Domain Models, Auth & Accounts** (PostgreSQL tables, JWT rotation, Account & Category CRUD, Alembic migrations).
+- [ ] **Milestone 2: Android Core, Room & Offline SSOT** (Encrypted Room DB, Hilt DI, Accounts UI, offline storage).
+- [ ] **Milestone 3: Transactions & Non-Distorting Split Engine** (Transaction CRUD, Friends directory, Split bill logic, Settlements).
+- [ ] **Milestone 4: Android On-Device SMS Detection Pipeline** (SMS receiver, bank regex engine, synthetic test suite, Pending Review UI).
+- [ ] **Milestone 5: Budgets, Savings Goals & Financial Analytics** (Category budgets with threshold alerts, goals, dashboard metrics).
+- [ ] **Milestone 6: Offline-First Bidirectional Delta Sync** (FastAPI `/sync/push` & `/sync/pull`, Android WorkManager, tombstone deletion).
+- [ ] **Milestone 7: Responsive Angular Web Application** (Standalone components, Tailwind CSS, ECharts visualizations).
 
-### 1. Clone the repository
+---
 
+## 🚀 Quick Start (Development Setup)
+
+### Prerequisites
+- **Git**
+- **Docker Desktop** (for PostgreSQL)
+- **Python 3.12+**
+- **Android Studio** (Narwhal 2025.1.1 or newer with AGP 8.11 support), JDK 17, Android SDK Platform 36 and Build-Tools 35.0.0
+- **Node.js 20+** (for Angular Web)
+
+### 1. Database & Backend Setup
 ```bash
-git clone <repository-url>
-cd "Expense Tracker"
-```
+cp backend/.env.example backend/.env
+# Set SECRET_KEY and POSTGRES_PASSWORD in backend/.env before continuing.
+# Start PostgreSQL via Docker Compose
+docker compose --env-file backend/.env up -d db
 
-### 2. Backend (FastAPI)
-
-```bash
+# Initialize Python virtual environment
 cd backend
 python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# macOS/Linux:
-source .venv/bin/activate
 
-pip install -r requirements.txt
-cp .env.example .env   # fill in your DB credentials
-```
+# Activate virtual environment (Windows PowerShell)
+.venv\Scripts\Activate.ps1
+# Or macOS/Linux: source .venv/bin/activate
 
-### 3. Android
-
-Open `android/` in **Android Studio**. Sync Gradle, then run on an emulator or device.
-
-### 4. Web (Angular)
-
-```bash
-cd web
-npm install
-npm start          # serves on http://localhost:4200
-```
-
-### 5. Database (Docker)
-
-```bash
-docker compose up -d db
-# Then run migrations:
-cd backend
+# Install dependencies and run migrations
+pip install -r requirements.lock
 alembic upgrade head
+
+# Start FastAPI development server
+uvicorn app.main:app --reload --port 8000
+```
+API Documentation will be available at: `http://localhost:8000/docs` (Swagger UI).
+
+### Render and Neon deployment
+
+The [deployment runbook](docs/DEPLOYMENT.md) covers the Render Free Docker backend, Neon Free PostgreSQL, explicit Alembic migrations, the separately hosted Angular proxy, and Android's HTTPS build configuration. Keep Gmail disabled until its release and encryption prerequisites are satisfied. The local Docker Compose workflow above is unchanged.
+
+#### Gmail credential encryption
+
+The backend defaults to AES-256-GCM through a reusable encryption provider. When Gmail OAuth is enabled, provision and retain the AES keyring or explicitly select Google Cloud KMS with `ENCRYPTION_PROVIDER=google_cloud_kms`, a CryptoKey and Application Default Credentials. Existing Cloud KMS installations must retain that explicit selection until any provider transition is complete. See [AES-GCM setup and rotation](docs/AES_GCM.md) and [Cloud KMS setup and migration](docs/GCP_KMS.md) before deploying against a database with existing connected accounts.
+
+### 2. Android Setup
+
+1. Open [`android/`](android/) as the project in Android Studio. Set Gradle JDK to JDK 17 and sync. For CLI use, set `JAVA_HOME` and `ANDROID_HOME`; Android Studio can also supply the SDK path through its untracked `local.properties`.
+2. Select the `debug` variant and run the `app` configuration on an emulator or device with Android 9.0 (API 28) or newer. The current UI shows placeholders; it does not call the backend or store financial data.
+3. From `android/`, run the following checks. Use `./gradlew` instead of `./gradlew.bat` on macOS or Linux.
+
+```powershell
+./gradlew.bat :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug
 ```
 
-### 6. Run everything
+| Variant | Setting | Default |
+| --- | --- | --- |
+| Debug | `FINANCE_DEBUG_API_BASE_URL` | `http://10.0.2.2:8000/api/v1/` (emulator to host) |
+| Release | `FINANCE_RELEASE_API_BASE_URL` | `https://api.example.invalid/api/v1/` (non-routable placeholder) |
 
-```bash
-docker compose up
+Set the URL as an environment variable or a Gradle property (for example, in the Gradle user home's `gradle.properties`; Gradle properties take precedence). For a USB-connected device, run `adb reverse tcp:8000 tcp:8000` and use `http://127.0.0.1:8000/api/v1/` in debug. Use HTTPS for a remote endpoint and always for release. URLs must end in `/` and must not contain credentials, queries, or fragments. These values are embedded in the APK; never put secrets in them. Release builds are unsigned by default, and a deployed HTTPS URL must be supplied before distribution.
+
+#### Build and install the debug APK
+
+The current version is `0.1.0` (version code `1`). The debug package is `com.financetracker.debug`, separate from the release package `com.financetracker`. It uses a development signature, not a production key.
+
+From `android/`, with Android SDK Platform-Tools on your PATH, run:
+
+```powershell
+./gradlew.bat assembleDebug
+Get-FileHash -Algorithm SHA256 app/build/outputs/apk/debug/app-debug.apk
+adb devices -l
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -W -n com.financetracker.debug/com.financetracker.presentation.MainActivity
 ```
+
+Use `./gradlew assembleDebug` and `shasum -a 256 app/build/outputs/apk/debug/app-debug.apk` on macOS/Linux. Start an emulator or enable USB debugging on your own device and accept its authorization prompt. If multiple devices are listed, add `-s SERIAL` to the ADB commands. For manual installation, transfer the APK to an Android device, compare its checksum to the published checksum if downloading it, and allow installation from the app opening the file only if Android prompts you. If an existing debug install uses a different key, Android rejects the update; uninstall the old debug app only if you accept losing its local data.
+
+#### Future signed releases
+
+Keep the release private key in a restricted secret store and back it up securely: Android updates need the same signing identity. Increase `versionCode` for each distributed update and set the production HTTPS base URL, which is public configuration, not a credential. Build `:app:assembleRelease` and sign the unsigned APK outside the source tree with the SDK's `apksigner`. If aligning it manually, run `zipalign` **before** signing. For local signing, let `apksigner sign --ks <keystore> --out <signed-apk> <aligned-unsigned-apk>` prompt for passwords; in CI use protected secrets and a temporary keystore, never password literals in command arguments or repository files. Verify the signed artifact with `apksigner verify --verbose --print-certs <signed-apk>`, test an install and update, and hash the final signed APK. Publish only the APK and matching checksum as GitHub Release assets after publication is approved; do not commit binaries, keystores or passwords. No Google Play publishing is part of this workflow.
 
 ---
 
-## 📚 Documentation
+## 📚 Technical Documentation Index
 
-| Document | Description |
-|----------|-------------|
-| [REQUIREMENTS.md](docs/REQUIREMENTS.md) | What the system must do |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the system is structured |
-| [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Database tables and relationships |
-| [API_CONTRACT.md](docs/API_CONTRACT.md) | REST API endpoint reference |
-| [AGENTS.md](AGENTS.md) | AI assistant coding guidelines |
-| [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) | Changelog and decision log |
+| Document | Purpose |
+|---|---|
+| [**REQUIREMENTS.md**](docs/REQUIREMENTS.md) | Exhaustive functional requirements, user personas, non-functional constraints, and scope boundaries. |
+| [**ARCHITECTURE.md**](docs/ARCHITECTURE.md) | System topology, Android Clean Architecture, SMS pipeline, offline sync sequence diagrams, and security model. |
+| [**DATABASE_SCHEMA.md**](docs/DATABASE_SCHEMA.md) | Complete PostgreSQL table definitions, `NUMERIC(14,2)` precision, indexes, ERD, and Room mapping. |
+| [**API_CONTRACT.md**](docs/API_CONTRACT.md) | RESTful API specifications, JSON request/response structures, JWT family rotation, and sync payloads. |
+| [**DEPLOYMENT.md**](docs/DEPLOYMENT.md) | Render and Neon configuration, migration procedure, client setup, and rollback. |
+| [**AGENTS.md**](AGENTS.md) | Strict coding standards and architectural guardrails for AI coding assistants. |
+| [**DEVELOPMENT_LOG.md**](DEVELOPMENT_LOG.md) | Architectural decision logs, milestone roadmaps, acceptance criteria, and testing strategies. |
 
 ---
 
-## 🤝 Contributing
+## 🔒 Security & Privacy Commitments
 
-1. Read [`AGENTS.md`](AGENTS.md) before writing any code.
-2. Create a feature branch: `git checkout -b feat/your-feature`.
-3. Follow Conventional Commits: `feat(backend): add budget endpoint`.
-4. Open a PR against `main` — CI must pass before merge.
-5. Add an entry to [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md).
+- **Zero Raw SMS Upload:** Bank SMS messages are processed locally on the Android device; raw SMS text is never transmitted over the network or saved in server databases.
+- **Encrypted Local Storage:** Room SQLite database encrypted using 256-bit SQLCipher with keys protected by the Android Keystore.
+- **Strict Monetary Precision:** Fixed-point representations (`NUMERIC(14, 2)` / `BigDecimal` / `Decimal`) are strictly enforced; floating-point money math is prohibited.
+- **Token Family Rotation:** Refresh tokens rotate on every exchange; token reuse triggers immediate family revocation.
 
 ---
 
 ## 📄 License
+MIT License. See `LICENSE` for details.
 
-MIT — see `LICENSE` for details.
+## Web application
+
+Run from `web/` with Node 22.12+ (22.x) or Node 24 and npm:
+
+```sh
+npm ci
+npm start
+```
+
+Start FastAPI on localhost port 8000 with its PostgreSQL database migrated to Alembic head, then open http://localhost:4200. The Angular development proxy forwards the API on the same origin. Production requires a same-origin HTTPS reverse proxy that preserves Host and bypasses caching for authenticated responses.
+
+For the offline preview, start Angular with `npm start -- --configuration demo` and choose **Explore demo**. In demo mode, sign-in and registration are simulated. Password reset, Gmail connections, budgets and split expenses are not connected to the live API. The synthetic INR ledger and profile changes reset on page refresh. Only the browser theme preference persists. The default statement is December 2026; select another statement month in the overview to inspect historical or newly added periods.
+
+| Choice | Why |
+| --- | --- |
+| Angular 20.3 standalone, Router, Signals and RxJS 7.8 | Within the repository's Angular 18+ baseline; lazy feature routes and local state without a global state library. RxJS handles router events and dialog completion. |
+| TypeScript 5.9, Angular template checks, ESLint 9 | Strict types, templates and static analysis. |
+| Angular Material/CDK 20.2, Tailwind CSS 4.1 + PostCSS | One set of UI controls, dialogs and menus; Tailwind utilities and shared Sass for layouts and the theme. |
+| Apache ECharts 6 | Modular bar and donut charts with a textual alternative. |
+| Jasmine/Karma and Playwright | Ledger invariants and browser-level interaction tests. |
+
+Validation from `web/`: `npm run build`, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run test:e2e`. Install Playwright Chromium with `npx playwright install chromium`, or set `CHROME_BIN` to an installed Chrome executable for both test suites. Browser checks run against a local development server and can save synthetic screenshots (set EVIDENCE_SCREENSHOTS=1) to the Phase 5 evidence directory.
+
+For live browser tests, start the disposable PostgreSQL-backed fixture with `python -m tests.web_preview_server` from `backend/` using the configured backend environment in development mode. Then run `npm run test:e2e:live` from `web/`. Use a local test database; the fixture creates a temporary schema and removes it at shutdown.
+
+See [Phase 5A demo evidence](evidence/phase-05/SUMMARY.md), [Phase 5B API evidence](evidence/phase-05/5b/SUMMARY.md), and the [browser API contract](docs/API_CONTRACT.md#11-phase-5b-angular-integration).
+
+### Gmail and transaction review — Phase 5C
+
+Open **Settings → Manage Gmail** for shared connection state or **Transactions → Review imports** for the incoming queue. Live authorization requires the existing server Gmail configuration and Google release gates; set the configured Angular return URL to the same HTTPS application origin plus `/settings/gmail`. Real Google access was not verified. Live sync history, mailbox addresses and import counts are unavailable through the current API.
+
+Choose **Synthetic demo** (or start Angular with `npm start -- --configuration demo`) to connect a fictional mailbox and run **Import now**. Review the ₹250 email, compare the ₹1,200 Gmail/SMS pair, or reject the incorrectly detected alert. Run import again for an empty result, or use **Simulate import failure**. The sandbox makes no Google or Gmail API calls and does not change the live ledger.
+
+See the [Phase 5C evidence](evidence/phase-05/5c/SUMMARY.md) and [Gmail UI contract](docs/API_CONTRACT.md#12-phase-5c-gmail-ui-and-pending-review).

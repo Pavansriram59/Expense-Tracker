@@ -1,0 +1,35 @@
+name: Backend CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies
+        run: python -m pip install -r backend/requirements.lock -r backend/requirements-dev.lock
+      - name: Lint and audit
+        run: |
+          python -m pip install ruff==0.15.0 pip-audit==2.10.0
+          ruff check --select E9,F63,F7,F82 backend
+          pip-audit --strict --disable-pip --no-deps -r backend/requirements.lock
+      - name: Start PostgreSQL
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "POSTGRES_PASSWORD=$password" >> "$GITHUB_ENV"
+          secret_key="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret_key"
+          echo "SECRET_KEY=$secret_key" >> "$GITHUB_ENV"
+          POSTGRES_PASSWORD="$password" SECRET_KEY="$secret_key" docker compose up --wait db
+      - name: Migrate and test
+        working-directory: backend
+        env:
+          TEST_POSTGRES: "1"
+        run: |
+          alembic upgrade head
+          pytest

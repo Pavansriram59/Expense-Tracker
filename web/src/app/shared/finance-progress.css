@@ -1,0 +1,11 @@
+:host { position: relative; display: block; min-width: 0; }
+progress { display: block; block-size: 8px; accent-color: var(--accent); }
+progress.sr-only { inline-size: 1px; block-size: 1px; }
+.warning { accent-color: var(--warning); }
+.radial { display: grid; place-items: center; inline-size: 5.5rem; block-size: 5.5rem; }
+.radial > * { grid-area: 1 / 1; }
+.radial svg { width: 100%; fill: none; stroke-width: 3; }
+.track { stroke: var(--surface-high); }
+.indicator { stroke: var(--focus); }
+.warning .indicator { stroke: var(--warning); }
+.radial span { font-size: .75rem; font-variant-numeric: tabular-nums; }

@@ -1,0 +1,12 @@
+# Phase 07A — Gmail and Android SMS Ingestion Pipelines
+
+**Status:** Implemented and validated with synthetic messages, mocked Google endpoints and real local PostgreSQL. Android JVM tests and debug/release APK builds passed. Live Gmail, SMS permission eligibility, and device instrumentation are not verified. No provider data was used.
+
+- Gmail: the existing OAuth grant now supports bounded UTC date ranges, official API pagination, secure refresh, resumable batches, controlled retries and first-delivery idempotency. The mocked integration test stages an email-only ₹250 debit without threshold filtering.
+- Android: a modular on-device parser and a permission-aware inbox adapter feed an encrypted Room queue. Local replay retains the first candidate. An explicit bearer-authenticated submit sends normalized facts, not raw SMS. Synthetic JVM tests include an SMS-only ₹800 payment and denied/revoked permissions.
+- Shared contract: users get their own pending observations with exact money, direction and time when known, masked account hints and source provenance. Refunds and reversals are classified separately and cannot go through the ordinary posting path. Existing candidate readers handle missing values, and imports leave the canonical ledger unchanged.
+- Scope limits: supported English financial alert formats only; no attachment parsing, cross-source matching/reconciliation, new provider or review screens, background workers, or later phases. Gmail import is disabled by default and subject to restricted-scope verification and any required assessment. The shipping Android manifest does not request SMS permission. An existing Android session-expiry callback was aligned without changing split or settlement calculations.
+
+**Problem and design fit:** SMS and bank emails cover different purchases. The two independent adapters address those gaps without assuming an SMS alert exists for every payment or multiplying ledger writes. Shared synthetic fixtures check the common contract across two runtimes; that is a design characteristic, not a claim of market uniqueness.
+
+Sources: [API](../../../docs/API_CONTRACT.md#phase-07a-historical-gmail-import-and-android-sms-submission), [architecture](../../../docs/ARCHITECTURE.md#95-phase-07a-historical-gmail-and-on-device-sms-adapters), [development log](../../../DEVELOPMENT_LOG.md), [validation](TEST_RESULTS.md), [Git](GIT_HISTORY.md).

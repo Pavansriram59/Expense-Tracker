@@ -1,0 +1,7 @@
+# Git history — Phase 10A
+
+- Branch: `develop`, tracking `origin/develop`; comparison base `e77e5291d87b16a5516bed3960381b318c10e46c` (`refactor(security): make AES-256-GCM the default encryption provider`).
+- Initial status showed pre-existing unstaged changes to `AGENTS.md`, `android/gradle/wrapper/gradle-wrapper.properties` and `docker-compose.yml`. They are excluded from Phase 10A. The targeted Android check used cached Gradle 8.13 without modifying the wrapper. The disposable PostgreSQL tests did not use Compose.
+- Uncommitted Phase 10A diff: backend config, request handling, Gmail flow, parser, recurring matcher and ledger review/posting services; five focused backend test files; Android SMS parser and shared fixture; Angular package manifest and lockfile; reports, API/architecture documentation, configuration example, development log and evidence.
+- Functional comparison: broad origin settings → explicit HTTPS production allowlist; raw errors in logs → class-only logging; stopped app session could receive a Gmail code → callback rejected; corrected amount hid a duplicate → versioned review without second cash posting; recurring link could drift → incompatible edit rejected; debit-form reversal → non-postable reversal observation.
+- Proposed commit: `fix(security): harden authentication and financial data integrity`. Phase 10A commit SHA, remote publication and pull request: not created. No files were staged.

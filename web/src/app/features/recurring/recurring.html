@@ -1,0 +1,77 @@
+<div class="page-head">
+  <div><h1>Recurring payments</h1><p>Plan expected payments separately from confirmed spending.</p></div>
+  <div class="flex flex-wrap gap-2">
+    <button brnButton class="finance-button" (click)="refresh()" [disabled]="data.loading()"><app-finance-icon name="sync" /> Refresh</button>
+    <button mat-flat-button (click)="edit()" [disabled]="!accounts().length"><app-finance-icon name="add" /> Create recurring schedule</button>
+  </div>
+</div>
+<app-request-status [loading]="data.loading() || catalog.loading()" [error]="data.error() || catalog.error()" (retry)="data.error() ? data.retry() : catalog.retry()" />
+@if (catalog.value() && !accounts().length) {
+  <p><a routerLink="/accounts">Create an account</a> before adding a schedule.</p>
+}
+@if (data.value(); as workspace) {
+  <section class="panel">
+    <div class="section-heading">
+      <h2><app-finance-icon name="recurring" /> Bill reminders</h2><button mat-button (click)="preferences(workspace.preferences)">Reminder preferences</button>
+    </div>
+    @if (!workspace.preferences.enabled) { <p>In-app reminders are off.</p> }
+    @for (bill of reminders(); track bill.id) {
+      <div class="section-heading"><span>{{ bill.name }} · {{ bill.due_date }} · {{ bill.status }}</span>
+        <button mat-button (click)="dismiss(bill)">Dismiss reminder</button></div>
+    } @empty { <p>No bill reminders to show.</p> }
+  </section>
+  <section class="panel section-gap">
+    <h2>Expected payments</h2>
+    @if (workspace.more_due) { <p>Older schedules are still catching up. Refresh to process another batch.</p> }
+    <div class="table-scroll" role="region" aria-label="Expected payments table" tabindex="0"><table class="ledger">
+      <thead><tr><th>Payment</th><th>Due (UTC)</th><th>State</th><th class="amount">Amount</th><th>Actions</th></tr></thead>
+      <tbody>
+        @for (item of workspace.upcoming; track item.id) {
+          <tr><td>{{ item.name }}<small class="block">{{ item.transaction_type === 'INCOME' ? 'Income' : 'Expense' }}</small>
+            @if (item.last_error_detail) { <small class="form-error">{{ item.last_error_detail }}</small> }</td>
+            <td>{{ item.due_date }}</td><td><span class="badge" [class.pending]="item.status === 'OVERDUE'">{{ item.status }}</span></td>
+            <td class="amount">{{ money(item.amount, item.currency) }}</td><td><button mat-button (click)="pay(item)">Confirm payment</button></td></tr>
+        } @empty { <tr><td colspan="5">No expected payments in the processed window.</td></tr> }
+      </tbody>
+    </table></div>
+  </section>
+  <section class="panel section-gap">
+    <h2>Schedules</h2>
+    @for (row of workspace.schedules; track row.id) {
+      <article class="schedule">
+        <div><strong>{{ row.name }}</strong>
+          <p>{{ row.frequency }} · {{ row.status }} · {{ money(row.amount, row.currency) }}</p>
+          @if (row.next_due_date) { <small>Next: {{ row.next_due_date }}</small> }
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button mat-button (click)="showHistory(row)">History</button>
+          @if (row.status !== 'CANCELLED') {
+            <button mat-button (click)="edit(row)">Edit</button>
+            <button mat-button (click)="change(row, row.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE')">
+              {{ row.status === 'ACTIVE' ? 'Pause' : 'Resume' }}
+            </button>
+            <button mat-button (click)="change(row, 'CANCELLED')">Cancel schedule</button>
+          }
+        </div>
+      </article>
+    } @empty { <app-state-message title="No recurring schedules yet" /> }
+  </section>
+  @if (selected(); as row) {
+    <section class="panel section-gap">
+      <div class="section-heading"><h2>{{ row.name }} history</h2><button mat-button (click)="selected.set(null)">Close history</button></div>
+      <app-request-status [loading]="history.loading()" [error]="history.error()" (retry)="history.retry()" />
+      @if (history.value(); as records) {
+        <ul>
+          @for (item of records; track item.id) {
+            <li>{{ item.due_date }} · {{ item.status }} · {{ money(item.amount, item.currency) }}
+              @if (item.attempts) { · {{ item.attempts }} confirmation attempts }
+              @if (item.last_error_detail) { · {{ item.last_error_detail }} }
+            </li>
+          } @empty { <li>No occurrences in this page.</li> }
+        </ul>
+        <button mat-button [disabled]="page() === 0" (click)="showHistory(row, page() - 1)">Previous</button>
+        <button mat-button [disabled]="records.length < 100" (click)="showHistory(row, page() + 1)">Next</button>
+      }
+    </section>
+  }
+}

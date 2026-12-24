@@ -1,0 +1,2 @@
+.schedule { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-field); padding-block: var(--space-field); border-top: 1px solid var(--line); }
+.schedule p { margin-block: .25rem; }

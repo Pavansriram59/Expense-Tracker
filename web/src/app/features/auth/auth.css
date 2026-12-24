@@ -1,0 +1,5 @@
+:host { display: block; }
+.auth-card { border-top-color: var(--line-strong); }
+.auth-card form > button { min-height: 44px; }
+.auth-card a { display: inline-flex; align-items: center; min-height: 32px; text-underline-offset: .2em; }
+.auth-card [mat-stroked-button] { min-height: 44px; }

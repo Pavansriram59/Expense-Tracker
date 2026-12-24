@@ -1,0 +1,44 @@
+<div class="page-head">
+  <div><h1>Savings goals</h1><p>Track allocations without changing your account balances.</p></div>
+  <button mat-flat-button (click)="edit()"><app-finance-icon name="add" /> Create savings goal</button>
+</div>
+<app-request-status [loading]="goals.loading()" [error]="goals.error()" (retry)="goals.retry()" />
+@if (goals.value(); as items) {
+  <div class="cards">
+    @for (goal of items; track goal.id) {
+      <article class="panel stat">
+        <div class="progress-text"><h2><app-finance-icon name="goals" /> {{ goal.name }}</h2>
+          @if (goal.completed) { <span class="badge"><app-finance-icon name="success" /> Complete</span> }</div>
+        <div class="goal-progress">
+          <app-finance-progress [label]="goal.name + ' progress'" [percent]="goal.progress_percent" [radial]="true" />
+          <div><strong>{{ money(goal.contributed, goal.currency) }}</strong>
+            <small class="block">of {{ money(goal.target_amount, goal.currency) }} · {{ goal.progress_percent }}% saved</small>
+            <small class="block">{{ money(goal.remaining, goal.currency) }} remaining</small>
+            @if (goal.target_date) { <small class="block">Target date: {{ goal.target_date }}</small> }
+          </div>
+        </div>
+        <div class="tile-actions">
+          <button mat-stroked-button (click)="contribute(goal)">Contribute</button>
+          <button mat-button [attr.aria-expanded]="historyId() === goal.id" (click)="toggleHistory(goal)">History</button>
+          <button mat-button (click)="edit(goal)">Edit</button>
+          <button mat-button (click)="remove(goal)">Delete</button>
+        </div>
+        @if (historyId() === goal.id) {
+          <app-request-status [loading]="history.loading()" [error]="history.error()" (retry)="history.retry()" />
+          @if (history.value(); as entries) {
+            @if (entries.length > 1) {
+              <h3>Contribution amounts</h3>
+              <p class="panel-sub">Per contribution, in recorded order from oldest to newest</p>
+              @defer (on immediate) { <app-chart [options]="contributions()" /> }
+            }
+            <ul aria-label="Contribution history">
+              @for (entry of entries; track entry.id) {
+                <li>{{ entry.created_at | date:'mediumDate':'UTC' }} · {{ money(entry.amount, goal.currency) }}</li>
+              } @empty { <li>No contributions yet.</li> }
+            </ul>
+          }
+        }
+      </article>
+    } @empty { <app-state-message title="No savings goals yet" /> }
+  </div>
+}

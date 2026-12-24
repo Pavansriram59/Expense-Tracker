@@ -1,0 +1,173 @@
+"""Verify planning and reporting against the authenticated canonical ledger."""
+
+import asyncio
+import os
+
+import pytest
+from httpx import AsyncClient
+
+from tests.test_accounts import login
+from tests.test_split_ledger import CASH, receipt, setup_bill
+from tests.test_transactions import CANDIDATES, TX, draft, post
+from tests.test_unified_reconciliation import (
+    TIME,
+    alert,
+    decide,
+    mock_mail,
+    pending,
+    run_import,
+    sms,
+)
+from tests.test_email_connections import GoogleMock, gmail, link  # noqa: F401
+
+pytestmark = [
+    pytest.mark.asyncio,
+    pytest.mark.skipif(os.getenv("TEST_POSTGRES") != "1", reason="Requires PostgreSQL"),
+]
+BUDGETS = "/api/v1/budgets"
+GOALS = "/api/v1/savings-goals"
+REPORT = "/api/v1/analytics/report"
+
+
+async def test_budget_progress_uses_refunds_not_settlements(client: AsyncClient) -> None:
+    """A refunded personal share updates budget and analytics, not income."""
+    auth, bank, bill, friend = await setup_bill(client)
+    other = await login(client, "other-budget-owner")
+    payload = {"month": "2026-12", "category": "Food", "limit_amount": "12", "threshold_percent": 80}
+    created = await client.post(BUDGETS, headers=auth, json=payload)
+    assert created.status_code == 201, created.text
+    budget = created.json()
+    path = f"{BUDGETS}/{budget['id']}"
+    assert (budget["spent"], budget["remaining"], budget["utilization_percent"]) == ("10.01", "1.99", "83.42")
+    assert budget["threshold_reached"] and not budget["overspent"]
+    results = await asyncio.gather(*(client.post(BUDGETS, headers=auth, json=payload) for _ in range(2)))
+    assert [response.status_code for response in results] == [409, 409]
+    assert (await client.get(BUDGETS, headers=auth, params={"month": "2026-11"})).json() == []
+    assert (await client.get(path, headers=other)).status_code == 404
+    assert (await client.delete(path, headers=other)).status_code == 404
+    updated = (await client.put(path, headers=auth, json=payload | {"limit_amount": "9"})).json()
+    assert updated["overspent"] and updated["overspent_amount"] == "1.01" and updated["remaining"] == "0.00"
+
+    event = await post(client, auth, receipt(bill, friend, bank, "3"), "collect", CASH)
+    assert event.status_code == 201, event.text
+    assert (await client.post(f"{CASH}/{event.json()['id']}/reverse", headers=auth)).status_code == 201
+    refund = await post(client, auth, {"version": 1, "amount": "4"}, "refund", f"/api/v1/splits/{bill['id']}/refunds")
+    assert refund.status_code == 201, refund.text
+    adjusted = (await client.get(path, headers=auth)).json()
+    assert (adjusted["spent"], adjusted["remaining"], adjusted["overspent"]) == ("8.01", "0.99", False)
+    assert (await client.get(path, headers=auth)).json()["threshold_reached"]
+    assert (await client.delete(path, headers=auth)).status_code == 204
+    assert (await client.get(path, headers=auth)).status_code == 404
+
+
+async def test_goal_crud_progress_and_contribution_replay(client: AsyncClient) -> None:
+    """Contributions are idempotent, exact, owned, and not ledger entries."""
+    auth = await login(client, "goals-owner")
+    other = await login(client, "other-goals-owner")
+    payload = {"name": "Emergency fund", "target_amount": "100.10", "target_date": "2027-05-01"}
+    created = await client.post(GOALS, headers=auth, json=payload)
+    assert created.status_code == 201, created.text
+    path = f"{GOALS}/{created.json()['id']}"
+    history = path + "/contributions"
+    assert (await client.get(history, headers=other)).status_code == 404
+    assert (await post(client, other, {"amount": "1"}, "foreign", history)).status_code == 404
+    first, replay = await asyncio.gather(
+        post(client, auth, {"amount": "30.1"}, "deposit", history),
+        post(client, auth, {"amount": "30.10"}, "deposit", history),
+    )
+    assert first.status_code == replay.status_code == 201
+    assert first.json() == replay.json()
+    assert (await post(client, auth, {"amount": "31"}, "deposit", history)).status_code == 409
+    assert (await post(client, auth, {"amount": "70"}, "second", history)).status_code == 201
+    goal = (await client.get(path, headers=auth)).json()
+    assert (goal["contributed"], goal["remaining"], goal["progress_percent"], goal["completed"]) == (
+        "100.10", "0.00", "100.00", True,
+    )
+    assert len((await client.get(history, headers=auth)).json()) == 2
+    edited = (await client.put(path, headers=auth, json=payload | {"target_date": None, "target_amount": "200"})).json()
+    assert edited["remaining"] == "99.90" and not edited["completed"] and edited["target_date"] is None
+    report = (await client.get(REPORT, headers=auth)).json()
+    assert report["goals"] == [edited]
+    assert report["income"] == report["expenses"] == "0.00"
+    assert (await client.delete(path, headers=auth)).status_code == 204
+    assert (await client.get(history, headers=auth)).status_code == 404
+
+
+async def test_exact_threshold_and_distinct_budget_currencies(client: AsyncClient) -> None:
+    """Rounded display percentages cannot trigger early or blend currencies."""
+    from tests.test_transactions import account
+
+    auth = await login(client, "threshold-owner")
+    bank = await account(client, auth, "Synthetic bank", "600")
+    posting = await post(client, auth, draft(bank, "EXPENSE", "199.99", category="Food"), "expense")
+    assert posting.status_code == 201, posting.text
+    payload = {"month": "2026-12", "category": "Food", "limit_amount": "400", "threshold_percent": 50}
+    result = await client.post(BUDGETS, headers=auth, json=payload)
+    assert result.status_code == 201, result.text
+    budget = result.json()
+    assert (budget["utilization_percent"], budget["threshold_reached"]) == ("50.00", False)
+    path = f"{BUDGETS}/{budget['id']}"
+    exact = (await client.put(path, headers=auth, json=payload | {"limit_amount": "199.99", "threshold_percent": 100})).json()
+    assert exact["threshold_reached"] and not exact["overspent"]
+    disabled = (await client.put(path, headers=auth, json=payload | {"threshold_percent": None})).json()
+    assert disabled["threshold_percent"] is None and not disabled["threshold_reached"]
+
+    assert (await client.patch("/api/v1/users/me", headers=auth, json={"base_currency": "USD"})).status_code == 200
+    assert (await client.post(BUDGETS, headers=auth, json=payload)).status_code == 201
+    result = await client.get(BUDGETS, headers=auth, params={"month": "2026-12"})
+    assert [(row["currency"], row["spent"]) for row in result.json()] == [("INR", "199.99"), ("USD", "0.00")]
+    report = (await client.get(REPORT, headers=auth, params={"date_from": "2026-12-01", "date_to": "2026-12-31"})).json()
+    assert report["currency"] == "USD" and report["expenses"] == "0.00"
+    assert [row["currency"] for row in report["budgets"]] == ["USD"]
+
+
+async def test_report_filters_deduplicated_confirmed_payments(gmail: tuple[AsyncClient, GoogleMock]) -> None:  # noqa: F811
+    """The real mock-provider adapters cannot double count a canonical transaction."""
+    from uuid import uuid4
+
+    from tests.test_email_connections import identity
+    from tests.test_transactions import account
+
+    client, google = gmail
+    auth = await identity(client)
+    other = await identity(client)
+    bank = await account(client, auth, "Synthetic bank", "4000")
+    await link(client, google, auth)
+    mock_mail(google, {"paired": alert("1200"), "gmail-only": alert("100", "385602408888")})
+    assert (await run_import(client, auth, str(uuid4())))["staged"] == 2
+    await sms(client, auth, "paired-sms")
+    assert (await run_import(client, auth, str(uuid4())))["duplicates"] == 2
+    await sms(client, auth, "paired-sms")
+    rows = await pending(client, auth)
+    assert len(rows) == 2
+    for row in rows:
+        amount = row["facts"]["amount"]
+        response = await decide(client, auth, row, action="CONFIRM",
+                                draft=draft(bank, "EXPENSE", amount, category="Food", transaction_date=TIME))
+        assert response.status_code == 200, response.text
+    await sms(client, auth, "unconfirmed", reference="385602409999")
+    await sms(client, auth, "rejected", reference="385602407777")
+    row = next(row for row in await pending(client, auth) if row["message_id"] == "rejected")
+    assert (await decide(client, auth, row, action="REJECT")).status_code == 200
+    await post(client, auth, draft(bank, "INCOME", "300", transaction_date="2026-01-31T19:30:00-05:00"), "income")
+    await post(client, auth, draft(bank, "EXPENSE", "42", transaction_date="2026-01-31T23:59:59Z"), "earlier")
+    voided = await post(client, auth, draft(bank, "EXPENSE", "55", transaction_date=TIME), "voided")
+    assert (await client.delete(f"{TX}/{voided.json()['id']}", headers=auth)).status_code == 200
+    assert (await client.get(CANDIDATES, headers=auth)).json()["items"]
+    result = await client.post(BUDGETS, headers=auth, json={"month": "2026-02", "category": "Food", "limit_amount": "1000"})
+    assert result.status_code == 201, result.text
+    params = {"date_from": "2026-02-01", "date_to": "2026-03-01"}
+    response = await client.get(REPORT, headers=auth, params=params)
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert (report["income"], report["expenses"], report["savings"]) == ("300.00", "1300.00", "-1000.00")
+    assert report["categories"] == [{"name": "Food", "amount": "1300.00"}]
+    assert report["trend"] == [
+        {"month": "2026-02", "income": "300.00", "expenses": "1300.00"},
+        {"month": "2026-03", "income": "0.00", "expenses": "0.00"},
+    ]
+    assert report["budgets"][0]["spent"] == "1300.00"
+    assert (await client.get(REPORT, headers=other, params=params)).json()["expenses"] == "0.00"
+    params["date_from"] = "2026-02-02"
+    assert (await client.get(REPORT, headers=auth, params=params)).json()["expenses"] == "0.00"
+    assert (await client.get(REPORT, headers=auth, params={"date_from": "2026-02-01"})).status_code == 422

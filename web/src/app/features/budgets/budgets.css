@@ -1,0 +1,3 @@
+.budget-card { align-content: start; }
+.needs-attention { border-color: var(--warning); }
+.budget-amount { display: grid; gap: var(--space-xs); margin-block: var(--space-sm); }

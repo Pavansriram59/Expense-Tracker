@@ -1,0 +1,10 @@
+<h2 mat-dialog-title>{{ data.title }}</h2>
+    <mat-dialog-content>
+      <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
+      <dl class="details">
+        @for (field of request.value() ?? data.fields ?? []; track field.label) {
+          <div><dt>{{ field.label }}</dt><dd>{{ field.value }}</dd></div>
+        }
+      </dl>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end"><button mat-button mat-dialog-close>Close</button></mat-dialog-actions>

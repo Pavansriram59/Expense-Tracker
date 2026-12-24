@@ -1,0 +1,7 @@
+@if (loading()) { <app-state-message kind="loading" title="Loading…" /> }
+    @if (error()) {
+      <div class="panel text-center">
+        <app-state-message kind="error" [title]="error()" />
+        <button mat-stroked-button (click)="retry.emit()">Retry</button>
+      </div>
+    }

@@ -8,6 +8,7 @@
 # -----------------------------------------------------------------------------
 *.iml
 .gradle/
+.kotlin/
 local.properties
 .idea/
 .DS_Store
@@ -26,7 +27,9 @@ out/
 release/
 proguard/
 **/androidTest/
+!/android/app/src/androidTest/
 **/test/
+!/android/app/src/test/
 # Kotlin build outputs
 **/*.kotlin_module
 
@@ -91,6 +94,7 @@ web/src/environments/environment.prod.ts
 # Docker / Compose
 # -----------------------------------------------------------------------------
 docker-compose.override.yml
+.pgdata*/
 
 # -----------------------------------------------------------------------------
 # IDE & Editor

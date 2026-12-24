@@ -1,0 +1,26 @@
+<div class="page-head"><div><h1>Settings</h1><p>Manage your profile, preferences and connections.</p></div></div>
+    <div class="two-columns">
+      <section class="panel profile-panel">
+        <h2><app-finance-icon name="settings" /> Profile</h2>
+        <form [formGroup]="form" (ngSubmit)="save()" (input)="saved.set(false)" class="grid mt-4">
+          <mat-form-field appearance="outline"><mat-label>Full name</mat-label><input matInput formControlName="name" autocomplete="name" required><mat-error>Enter a name.</mat-error></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Email</mat-label><input matInput formControlName="email" type="email" autocomplete="email" required><mat-error>Enter a valid email.</mat-error></mat-form-field>
+          <div><button mat-flat-button type="submit" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save profile' }}</button></div>
+        </form>
+        @if (saved()) { <app-state-message kind="success" [title]="store.demo ? 'Demo profile updated' : 'Profile updated'" /> }
+        @if (error()) { <app-state-message kind="error" [title]="error()" /> }
+      </section>
+      <section class="panel">
+        <h2><app-finance-icon name="moon" /> Appearance</h2><p class="panel-sub">Choose the color theme for this browser.</p>
+        <mat-radio-group aria-label="Color theme" [value]="preferences.theme()" (change)="preferences.theme.set($event.value)">
+          <mat-radio-button value="light">Light</mat-radio-button><mat-radio-button value="dark">Dark</mat-radio-button>
+        </mat-radio-group>
+      </section>
+      <section class="panel">
+        <h2><app-finance-icon name="gmail" /> Connected accounts</h2>
+        <p class="panel-sub">Gmail access is optional and separate from your Canopy sign-in. Imports enter review before posting.</p>
+        @if (store.demo) { <span class="badge">Not connected</span> }
+        <a mat-button class="section-gap" routerLink="/settings/gmail">Manage Gmail</a>
+        @if (!store.demo) { <a mat-button class="section-gap" routerLink="/settings/gmail/demo">Synthetic demo</a> }
+      </section>
+    </div>

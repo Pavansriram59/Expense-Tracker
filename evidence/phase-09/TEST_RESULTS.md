@@ -1,0 +1,18 @@
+# Validation — Phase 09A
+
+Source: workspace session `3d8e550d-3a0e-4750-82d3-997212470a46`; uncommitted Phase 09A changes over `fbcc3fbb7a81d0267222035b7f1b95055edb955c`. Synthetic inputs only. The pre-existing root agent guidelines and Gradle wrapper edits were not part of this phase; Android used the cached Gradle distribution directly.
+
+## Backend
+
+- From `backend/`, `TEST_POSTGRES=1 python -m pytest -q tests/test_transaction_sync.py --tb=short` initially failed **2** tests (exit 1): a replay after a newer edit and a concurrent duplicate edit incorrectly returned 409.
+- After the edit receipt change, the focused PostgreSQL run of `tests/test_transaction_sync.py tests/test_transactions.py tests/test_split_ledger.py` passed **12** tests (exit 0).
+- Full `TEST_POSTGRES=1 python -m pytest -q --tb=short`: **188 passed** after adding the split replay case; the final run after adding authentication recovery reported **189 passed** (exit 0, 151.12 s). The PostgreSQL suite also applied the Alembic migration chain to a disposable schema.
+- `python -m ruff check` on the affected transaction modules, migration and regression tests, and `python -m compileall -q app alembic` exited 0. The project's Windows venv trampoline needed permission outside the process sandbox; no interpreter or dependency changes were made.
+
+## Android
+
+- From `android/`, cached Gradle 8.13, JDK 17 and SDK 36: `gradle.bat --offline --no-daemon --no-watch-fs --max-workers=1 -Dorg.gradle.internal.instrumentation.agent=false -Pkotlin.compiler.execution.strategy=in-process --console=plain :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testReleaseUnitTest :app:assembleRelease`. The first full matrix exposed a test compile failure: RoomDatabase does not support the Kotlin `Closeable.use` extension. Explicit test cleanup fixed it. The final rerun, including the change to open cached transaction details without a network call, completed in 3m 16s (exit 0). Both JVM suites passed (**33 tests each**, no failures or skips), all three APKs assembled, and debug lint had zero errors (20 warnings, one hint).
+- Build Tools 35.0.0 `apksigner.bat verify --verbose app/build/outputs/apk/debug/app-debug.apk` verified the final debug APK (v2, one signer, exit 0). See [artifact fingerprint](ARTIFACTS.md).
+- A disposable in-memory SQLite comparison ran the [Room migration DDL](../../android/app/src/main/java/com/financetracker/data/local/DatabaseModule.kt) against [schema v4](../../android/app/schemas/com.financetracker.data.local.FinanceDatabase/4.json), compared table/index layouts with [schema v5](../../android/app/schemas/com.financetracker.data.local.FinanceDatabase/5.json), and verified an existing synthetic cache row was preserved (exit 0). The first comparison script needed to handle legacy schema entries with no index list. This is a host-side SQL check, not Room/Keystore runtime validation.
+- [Delivery tests](../../android/app/src/test/java/com/financetracker/data/transactions/TransactionDeliveryTest.kt) simulate unavailable/restored delivery, response loss, cancellation, stable mutation keys, owner-scoped session recovery, permanent rejection, manual retry and stale dependent edits. [ViewModel tests](../../android/app/src/test/java/com/financetracker/presentation/transactions/LedgerViewModelTest.kt) exercise nonblocking local saves with an in-flight refresh.
+- Not run: physical Android or emulator instrumentation, OS background reconnect scheduling, actual process-death demo, and device screenshots. `adb devices -l` returned no attached devices. No live provider or production testing was performed.

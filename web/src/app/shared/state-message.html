@@ -1,0 +1,6 @@
+<div class="state-message" [attr.role]="kind() === 'error' ? 'alert' : 'status'">
+    @if (kind() === 'loading') { <span aria-hidden="true" class="skeleton"></span> }
+    @if (kind() === 'success') { <fa-icon [icon]="icons.success" aria-hidden="true" /> }
+    <strong>{{ title() }}</strong>
+    @if (message()) { <p>{{ message() }}</p> }
+  </div>

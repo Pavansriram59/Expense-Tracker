@@ -1,0 +1,91 @@
+@import 'tailwindcss';
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-panel: var(--surface);
+  --color-ink: var(--text);
+  --color-subtle: var(--muted);
+  --color-divider: var(--line);
+  --font-sans: var(--font-ui);
+  --radius-control: var(--control-radius);
+  --radius-card: var(--card-radius);
+  --breakpoint-compact: 30rem;
+  --breakpoint-tablet: 48rem;
+  --breakpoint-workspace: 64rem;
+  --breakpoint-wide: 80rem;
+}
+:root {
+  color-scheme: dark;
+  --font-ui: 'Inter', 'SF Pro Display', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --canvas: #010102;
+  --surface: #101115;
+  --surface-raised: #17191e;
+  --surface-overlay: #1e2026;
+  --surface-high: #282a32;
+  --line: #23252a;
+  --line-strong: #363944;
+  --boundary: #737787;
+  --text: #f7f8f8;
+  --muted: #d0d6e0;
+  --subtle: #8a8f98;
+  --brand-accent: #5e6ad2;
+  --accent: var(--brand-accent);
+  --on-accent: #fff;
+  --accent-hover: #828fff;
+  --on-accent-hover: #101224;
+  --accent-pressed: #5e69d1;
+  --link: #aeb7ff;
+  --focus: #939fff;
+  --success: #77d692;
+  --danger: #ffa7a7;
+  --warning: #f1d190;
+  --warning-bg: #302619;
+  --scrim: #000b;
+  --chart-1: #939fff;
+  --chart-2: #68758b;
+  --chart-3: #b3bdce;
+  --chart-4: #8d82b0;
+  --chart-5: #71959d;
+  --space-xs: .25rem;
+  --space-sm: .5rem;
+  --space-field: .75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-xxl: 3rem;
+  --control-radius: 8px;
+  --card-radius: 12px;
+  --header-height: 3.5rem;
+  --page-width: 80rem;
+}
+
+/* A cool, light workspace option; the supplied marketing reference is dark-only. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --canvas: #f4f5f8;
+  --surface: #fff;
+  --surface-raised: #edf0f6;
+  --surface-overlay: #fff;
+  --surface-high: #e5e8f2;
+  --line: #dce0e9;
+  --line-strong: #c5cbd9;
+  --boundary: #737887;
+  --text: #151723;
+  --muted: #444b60;
+  --subtle: #5d6476;
+  --accent: #4b56b9;
+  --accent-hover: #3944a3;
+  --on-accent-hover: #fff;
+  --accent-pressed: #30398b;
+  --link: #444fb0;
+  --focus: #4956bf;
+  --success: #176535;
+  --danger: #a12b35;
+  --warning: #6c4815;
+  --warning-bg: #f7eedb;
+  --chart-1: #515cbe;
+  --chart-2: #7c899e;
+  --chart-3: #a2a9bd;
+  --chart-4: #7b629c;
+  --chart-5: #4a7780;
+}

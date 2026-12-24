@@ -24,6 +24,266 @@
 
 ---
 
+## 2026-12-23 — Phase 11: Render and Neon deployment preparation
+
+- Reused the backend image and ASGI entry point with dynamic port binding, one worker, and graceful shutdown. Local Compose was not changed by this phase.
+- Added verified PostgreSQL TLS, conservative production pooling, an explicit direct Alembic connection, and production configuration checks. No schema revisions or automatic migration were added.
+- Preserved Angular's first-party refresh cookie behind a separate hosting proxy, Android's build-time HTTPS configuration, and existing Gmail OAuth, token storage, and user-initiated sync.
+- Verified 258 backend tests on disposable PostgreSQL (one skipped), all 16 Alembic revisions, verified TLS and stale-connection recovery, production-mode startup, and the Angular build. Docker was unavailable, so the image build remains unverified.
+- See the [deployment runbook](docs/DEPLOYMENT.md) and [Phase 11 evidence](evidence/phase-11/SUMMARY.md) for rollout steps, verification, and Free-tier limits. No cloud resources were provisioned or deployed, and no production database was changed.
+
+## 2026-12-19 — Phase 2C enhancement: AES-256-GCM default
+
+- Made AES-GCM the default selection in settings and kept Google Cloud KMS explicitly selectable through the same HTTP and worker factory.
+- Preserved the existing provider implementation and keyring validation. Gmail-enabled startup requires provisioned keys; no key is generated during startup.
+- Documented explicit Cloud KMS pinning before upgrading existing deployments, controlled disconnect/reconnect, and a proposed separately authorized KMS-to-AES conversion. The configured database refused connection; no credential migration occurred. [AES-GCM guide](docs/AES_GCM.md) · [Phase evidence](evidence/phase-02/2c/aes-default/SUMMARY.md)
+
+---
+
+## 2026-12-19 — Phase 2C enhancement: optional AES-256-GCM
+
+- Added an opt-in async AES-256-GCM provider using the existing factory and credential bindings. Google Cloud KMS remains the default.
+- Validated secret keyrings at startup, authenticated version and key ID metadata, and supported rotation by retaining old keys. The schema, clients and Gmail business logic are unchanged.
+- Updated the legacy audit to identify AES ciphertext and prevent the AWS conversion tool from treating it as legacy data. The configured database remained unreachable; no live provider switch or credential migration was attempted. [AES-GCM setup](docs/AES_GCM.md) · [Phase evidence](evidence/phase-02/2c/aes-gcm/SUMMARY.md)
+
+---
+
+## 2026-12-18 — Phase 2C enhancement: Google Cloud KMS
+
+- Introduced a shared authenticated encryption interface and wired Google Cloud KMS into Gmail OAuth, token renewal, revocation and background synchronization.
+- Preserved PostgreSQL columns and the public API. Versioned ciphertext retains record-specific authenticated data and verifies RPC integrity.
+- Added a read-only legacy audit and an explicitly invoked, resumable AWS-to-Google re-encryption procedure. The configured local database was unreachable, so existing records remain unverified. [Setup and migration](docs/GCP_KMS.md) · [Phase evidence](evidence/phase-02/2c/gcp-kms/SUMMARY.md)
+
+---
+
+## 2026-12-14 — Phase 4B Transaction Management and Source Attribution
+
+- Added owner-scoped ledger CRUD via confirmed postings, versioned edits and non-destructive voids, plus atomic transfers and idempotent posting keys.
+- Extended normalized candidates with review, rejection, confirmation and explicit duplicate association. Kept original observations and amounts alongside append-only ledger revisions.
+- Added Android transactions, transfers and pending review backed by Retrofit and encrypted Room pages. No provider reads, splits, offline write queue, or Phase 5 work. [Phase evidence](evidence/phase-04/4b/SUMMARY.md)
+
+---
+
+## 2026-12-13 — Phase 4A Account Management
+
+- Added authenticated FastAPI account creation, listing, detail, metadata editing and idempotent archiving, with a PostgreSQL migration and owner-scoped queries.
+- Added Android sign-in for Accounts, encrypted Room caching and Compose account forms. Mutations require the API; cached positions can be read after sign-in. Card balances remain separate from cash.
+- Defined immutable opening positions, fixed-point money, and the expected impact of future transactions and transfers without implementing either. [Phase evidence](evidence/phase-04/SUMMARY.md)
+
+---
+
+## 2026-12-13 — Phase 3C Android APK Build and Verification
+
+- Retained separate debug and release identities, public backend URL overrides, and unsigned-by-default release builds. No new app permissions or credentials were added.
+- Documented local APK installation, checksum verification, and a future release-signing workflow that keeps private keys and passwords outside source control. [Phase evidence](evidence/phase-03/3c/SUMMARY.md)
+
+---
+
+## 2026-12-13 — Phase 3B Android UI Foundation and Navigation
+
+- Added a shared Material 3 light/dark theme, design tokens, reusable controls and feedback states, and synthetic Compose previews.
+- Added typed bottom-tab navigation and placeholder screens for the five tabs, Connected Accounts, Gmail connection, synchronization status, and Pending Transactions. No connection, import, or synchronization behavior is enabled.
+- Added Compose instrumentation tests for tabs, nested navigation, back, and theme switching. [Phase evidence](evidence/phase-03/3b/SUMMARY.md)
+
+---
+
+## 2026-12-13 — Phase 3A Android Project Foundation
+
+- Initialized the standalone Android Studio project with Gradle Kotlin DSL, a version catalog, JDK 17, and Android API 28–36 configuration.
+- Added the lifecycle-aware Compose/StateFlow shell, Hilt-provided Room and Retrofit/OkHttp infrastructure, and on-demand WorkManager configuration. No financial features, API calls, or background jobs are included.
+- Exported the Room v1 schema without domain tables or destructive fallback; SQLCipher/Keystore integration remains required before storing sensitive data. Configured debug-local HTTP and HTTPS-only release.
+- Added JVM tests for the initial ViewModel state and network configuration. [Validation and phase evidence](evidence/phase-03/SUMMARY.md)
+
+---
+
+## 2026-12-08 — Phase 2C Gmail OAuth and Connected Account Management
+
+- Added a backend-owned Google authorization code flow with PKCE and separate app-session-bound completion for Angular and Android browser redirects.
+- Added connected account and transient authorization tables, encrypted provider credentials through AWS KMS, and implemented refresh and retryable revocation.
+- Kept the integration disabled by default. The manual sync endpoint validates authorization and reports that message synchronization is scheduled for Phase 7. [Phase evidence](evidence/phase-02/2c/SUMMARY.md)
+
+---
+
+## 2026-12-08 — Phase 2B Token Lifecycle, Authorization and User Profiles
+
+- Bound access and refresh JWTs to independent login sessions. Refresh rotation and logout use the same PostgreSQL row lock. Replay invalidates the affected session and its outstanding access tokens.
+- Added a migration for session state and shared authentication rate counters. Unambiguous legacy refresh families can exchange their opaque credentials once for JWTs.
+- Enforced session ownership and reused registration validation for profile edits. The authenticated user supplies the identity for both profile routes.
+- Verified the migration with seeded legacy data and exercised lifecycle, ownership, rate limiting, and concurrent refresh against PostgreSQL. [Phase evidence](evidence/phase-02/2b/TEST_RESULTS.md)
+
+---
+
+## 2026-12-08 — Phase 2A Core Authentication
+
+- Hardened the existing FastAPI registration and login flow with Argon2id, a bounded pool of password workers, and upgrades for eligible bcrypt hashes after successful login.
+- Added Alembic revision `0004_users_email_lower` to enforce case-insensitive email uniqueness under concurrent registration. Reused the existing UUID user model and account status fields.
+- Required an environment-supplied JWT signing key, removed email from newly issued JWT claims, and documented the bearer scheme and validation errors in OpenAPI. Existing clients retain the login response with the refresh token.
+- Added API, password, token, and PostgreSQL concurrency coverage. [Phase evidence](evidence/phase-02/TEST_RESULTS.md)
+
+---
+
+## 2026-12-06 — Phase 01 unified ingestion foundation
+
+- Extended the existing FastAPI and PostgreSQL application with a manual pending-candidate endpoint and shared typed adapter, normalization, reconciliation, provenance and ledger boundaries.
+- Added migration 0003 for owner-scoped idempotent staging. Pinned SQLAlchemy to the requested 2.0 series and escaped percent signs in Alembic connection configuration.
+- Verified the migration round trip and 49 backend tests, including PostgreSQL candidate retries and batch isolation. [Phase evidence](evidence/phase-01/TEST_RESULTS.md)
+
+---
+
+## 2026-12-06 — Gmail transaction import planning update
+
+**Scope:** docs and planning evidence
+
+- Extended the existing Android SMS and manual workflows with planned Gmail linking, historical import, and background synchronization on Android and Angular.
+- Defined one review and reconciliation flow across sources. Explicit review replaces the earlier SMS auto-confirm option. The existing gross payment, personal expense, and separate receivable rules apply to every source.
+- Clarified the SMS-only privacy boundary so consented Gmail processing can be assessed independently. Restricted-scope eligibility, OAuth verification, security assessment, and retention decisions are release gates.
+- Preserved current application code, migration revisions, clients, and competition workflows. Implementation and working demonstrations require separate authorization.
+- [Planning evidence](evidence/planning-gmail/SUMMARY.md)
+
+---
+
+## 2026-12-06 — Phase 01 follow-up on develop
+
+- Added backend CI for targeted Ruff checks, runtime dependency auditing, migrations, and pytest.
+- Pinned backend dependencies in lock files and excluded local environment files from Docker builds.
+- Required Compose secrets from the environment and constructed PostgreSQL URLs with SQLAlchemy so URL-special password characters are escaped.
+- Bounded the existing database readiness probe and replaced raw database errors with a stable public message.
+- See [Phase 01 evidence](evidence/phase-01/SUMMARY.md) for verification.
+
+---
+
+## 2026-11-18 — Authentication & User Management Implementation
+
+**Author:** Backend Engineer & Software Architect  
+**Scope:** backend | auth | users
+
+### What changed
+- Implemented `User` model in `app/modules/users/models.py` with unique case-insensitive email indexing, bcrypt password hashing, base currency, and timestamp mixins.
+- Implemented `RefreshToken` model in `app/modules/auth/models.py` supporting token family rotation (`family_id`), SHA-256 token hash storage, and explicit revocation.
+- Built `app/core/security.py` with bcrypt password hashing (12 rounds), JWT access token generation (15 min lifespan), and cryptographically secure opaque refresh tokens.
+- Implemented `AuthService` in `app/modules/auth/service.py` for user registration, authentication, refresh token rotation with token reuse detection, and session revocation.
+- Implemented `UserService` in `app/modules/users/service.py` with email uniqueness enforcement, profile retrieval, and profile updates.
+- Added OAuth2 Bearer token dependency in `app/api/deps.py` (`get_current_user`, `get_current_active_user`) providing protected endpoint authorization and cross-user data isolation.
+- Built REST API endpoints for `auth` (`POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`) and `users` (`GET /api/v1/users/me`, `PATCH /api/v1/users/me`).
+- Added Alembic migration `0002_create_users_and_refresh_tokens.py` with transactional DDL and composite indexes.
+- Added 13 automated tests in `tests/test_auth.py` and `tests/test_users.py` bringing the test suite to 36 passing tests.
+
+### Decisions made
+- **Token Family Rotation & Reuse Detection:** Every refresh token exchange marks the previous token as consumed and issues a new pair sharing the same `family_id`. If an already-revoked refresh token is re-submitted (indicating token theft or replay), all tokens in that family are immediately revoked.
+- **Hashed Refresh Token Storage:** Refresh tokens are generated as 48-byte URL-safe strings; only their SHA-256 hash is persisted in the database.
+- **Strict Data Isolation:** Endpoints such as `/users/me` strictly resolve data for `current_user` extracted from the cryptographically verified JWT subject, preventing unauthorized access across users.
+
+### Next steps
+- Implement Account Management (Bank accounts, Credit cards, UPI wallets, Cash) with balance adjustments and transfers.
+
+---
+
+## 2026-11-17 — Backend Foundation & Infrastructure Scaffolding
+
+**Author:** Backend Engineer & Software Architect  
+**Scope:** backend | infra
+
+### What changed
+- Scaffolded modular monolith architecture under `backend/app/modules/` with 9 isolated domain packages: `auth`, `users`, `accounts`, `transactions`, `categories`, `split_expenses`, `settlements`, `budgets`, and `analytics`.
+- Implemented centralized, environment-driven Pydantic v2 configuration in `app/core/config.py` with dynamic URL computation, connection pooling, and CORS origin list parsing.
+- Implemented structured JSON logging in `app/core/logging.py` featuring a strict `PIIFilter` that redacts passwords, tokens, auth headers, and credit card numbers.
+- Implemented global domain exceptions and RFC 7807-compliant HTTP exception handlers in `app/core/exceptions.py`.
+- Implemented `/health` and `/health/db` health-check endpoints in `app/core/health.py` with connection latency measurement and 503 fallback handling.
+- Set up SQLAlchemy 2.0 async engine and session management in `app/db/session.py` with `TimestampMixin`, `SoftDeleteMixin`, and `UUIDPrimaryKeyMixin` in `app/db/base.py`.
+- Initialized Alembic with async template support, environment variable loading in `alembic/env.py`, and created `0001_initial_baseline` revision.
+- Created multi-stage `backend/Dockerfile` and root/backend `docker-compose.yml` orchestrating FastAPI backend and PostgreSQL 16 Alpine.
+- Built comprehensive Pytest test suite with 23 passing tests covering app startup, health endpoints, Pydantic settings, exception envelopes, and module status endpoints.
+
+### Decisions made
+- **Modular Monolith Packages (`app/modules/`):** Each module encapsulates its own router, service, schemas, and models to maintain clean separation of concerns and prevent cross-boundary leaks before domain features are added.
+- **Dynamic Database Driver URLs:** `Settings.async_database_url` defaults to `asyncpg` for high-throughput async FastAPI operations, while `Settings.sync_database_url` strips the async driver for sync database tooling.
+- **Strict PII Redaction at Filter Level:** Zero PII is written to console or logs by intercepting all log records through `PIIFilter` before stream formatting.
+
+### Next steps
+- Implement Milestone 1: Concrete SQLAlchemy models, schemas, and service logic for Auth (JWT token rotation) and Accounts (Bank, Credit Card, Cash, UPI).
+
+---
+
+## 2026-11-16 — Comprehensive Technical Architecture & Phased Blueprint
+
+**Author:** Senior Software Architect  
+**Scope:** docs | all
+
+### What changed
+- Completely revised and expanded `docs/REQUIREMENTS.md` with complete functional specifications for Axio-style SMS parsing, split expense accounting, multi-account tracking, offline-first sync, budgets, savings goals, recurring rules, and NFRs.
+- Authored `docs/ARCHITECTURE.md` detailing the multi-platform topology (Android Clean Architecture/MVVM + Room SSOT, FastAPI Modular Monolith, Angular 18+ Web), end-to-end Mermaid sequence diagrams for SMS capture, split settlement, offline delta sync, and zero-PII security.
+- Authored `docs/DATABASE_SCHEMA.md` with full PostgreSQL 16 table specifications, constraints, `NUMERIC(14,2)` precision, client UUIDv7 keys, indexes, tombstones, and local encrypted Room schema.
+- Authored `docs/API_CONTRACT.md` specifying all v1 REST endpoints including JWT family rotation, Accounts, Transactions, Splits, Settlements, Budgets, Analytics, and Delta Sync (`/push` and `/pull`).
+- Defined the phased implementation milestones (M0 through M7) with dependencies and strict acceptance criteria.
+- Formulated the comprehensive testing strategy covering unit, integration, and UI testing across platforms.
+
+### Architectural Decisions & Rationale
+1. **Separation of Personal Expense vs Gross Transaction:**
+   - *Problem:* Splitting a ₹2,000 bill with 3 friends often causes personal finance apps to record ₹2,000 as personal expense, or mistakenly record a friend's ₹500 repayment as "income".
+   - *Decision:* Maintain the gross bank transaction intact (`amount = 2000.00`) for account balance reconciliation, but explicitly isolate `personal_amount = 500.00` for budget and expense reporting. Friend shares are ledgered as `ACCOUNTS_RECEIVABLE`. Settlements reduce debt without counting as income.
+2. **On-Device Local SMS Parsing & Zero Cloud Upload:**
+   - *Problem:* Uploading raw SMS text to backend servers violates privacy expectations and risks leaking sensitive OTPs or personal messages.
+   - *Decision:* All SMS parsing is strictly performed on the Android device via a modular regex/heuristic engine. Only structured, user-confirmed transaction data synchronizes to the cloud. Raw SMS text never touches the network.
+3. **Google Play Store Policy Decoupling:**
+   - *Problem:* Google Play strictly restricts `RECEIVE_SMS` / `READ_SMS` permissions.
+   - *Decision:* Ingestion is abstracted behind an `SmsIngestionSource` interface. Development and initial phases rely on a synthetic SMS test suite and manual paste / file import. If production Play Store exemptions are denied, the app gracefully falls back to an Android Notification Listener service or manual transaction capture.
+4. **Offline-First Delta Synchronization with UUIDv7:**
+   - *Problem:* Auto-incrementing integer IDs require server round-trips before saving offline records, causing blocking or collision bugs.
+   - *Decision:* All entities use UUIDv7 generated on the client. Synchronization operates via high-watermark timestamp exchange (`/sync/push` and `/sync/pull`), utilizing soft-deletes and tombstones. Conflict resolution defaults to Last-Write-Wins (LWW) with immutable settlement logs.
+5. **Monetary Precision Guarantee:**
+   - *Problem:* Floating-point data types (`float`, `double`) introduce rounding drift over time.
+   - *Decision:* `NUMERIC(14, 2)` enforced in PostgreSQL, `BigDecimal` in Kotlin, `Decimal` in Python, and fixed-point 2-decimal strings in REST payloads.
+
+---
+
+### Phased Development Roadmap
+
+```mermaid
+flowchart LR
+    M0["M0: Core Scaffolding\n& Infrastructure"] --> M1["M1: Backend Core\nAuth & Accounts"]
+    M1 --> M2["M2: Android Foundations\n& Room Offline SSOT"]
+    M2 --> M3["M3: Transaction Mgmt\n& Split Engine"]
+    M3 --> M4["M4: SMS Ingestion\n& Review Pipeline"]
+    M4 --> M5["M5: Budgets, Goals\n& Analytics"]
+    M5 --> M6["M6: Offline Delta Sync\nEngine"]
+    M6 --> M7["M7: Web App\n(Angular 18+)"]
+```
+
+#### Milestone Details & Acceptance Criteria
+
+| Milestone | Scope | Deliverables | Acceptance Criteria |
+|---|---|---|---|
+| **M0: Scaffolding & Infra** | Infra, Backend, Android | Docker Compose setup (PostgreSQL 16), Python virtualenv with FastAPI skeleton & Alembic, Android Studio project scaffold (Hilt, Compose, Room, Detekt/Ktlint). | `docker compose up` starts Postgres & healthy FastAPI; Android builds cleanly with Hilt. |
+| **M1: Backend Auth & Accounts** | Backend | User auth (Argon2id/bcrypt, JWT access + refresh rotation), Account CRUD, Category endpoints, Alembic initial migration, Pytest suite. | ≥ 80% coverage on `auth` and `accounts` services; refresh token reuse triggers family revocation. |
+| **M2: Android DB & Offline SSOT** | Android | Room DB schema (SQLCipher encrypted), Room DAOs, DataStore for auth tokens, Hilt DI graph, Navigation scaffolding, Accounts list & create screens. | Local account creation works 100% offline; Room migrations tested; encrypted DB unlocks via Keystore. |
+| **M3: Transactions & Split Ledger** | Android & Backend | Transaction CRUD (income, expense, transfer), Friends directory, Split bill engine (Equal, Exact, Percentage), Settlements ledger. | Splitting ₹2,000 for 4 people sets personal expense to ₹500 and Rahul's receivable to ₹500; settling ₹500 does not count as income; unit tests verify zero rounding loss. |
+| **M4: On-Device SMS Parser** | Android | SMS BroadcastReceiver, modular Bank Regex parser (HDFC, SBI, ICICI, Axis, UPI), deduplication engine, Pending Review queue UI & actionable notifications. | 100% pass rate on synthetic SMS test corpus (50+ diverse bank formats); raw SMS never leaves device; duplicate SMS within 15 mins rejected. |
+| **M5: Budgets, Goals & Analytics** | Android & Backend | Category budget tracker with warning thresholds, Savings goals with progress contributions, Dashboard rollups (Net Worth, Burn Rate, Category charts). | Budget alerts trigger at 80% and 100%; net worth accurately calculates liquid assets minus credit debt; Compose charts render smoothly. |
+| **M6: Two-Way Delta Sync** | Android & Backend | FastAPI `/sync/push` & `/sync/pull` endpoints, Android WorkManager periodic sync worker, tombstone deletion propagation, conflict resolution. | Transactions created offline sync cleanly when network reconnects; simultaneous edits resolve via LWW; deleted records propagate across clients. |
+| **M7: Angular Web Application** | Web | Angular 18 standalone components, Tailwind CSS styling, JWT auth interceptor, Dashboard analytics with ECharts, Transaction and Account management. | Desktop web app displays real-time synced data from backend; responsive on mobile/desktop; passes WCAG 2.1 AA accessibility checks. |
+
+---
+
+### Testing Strategy
+
+1. **Unit Testing:**
+   - **Backend:** `pytest` testing services, domain calculations, JWT token lifecycle, and Pydantic validation. Target: ≥ 80% coverage.
+   - **Android:** JUnit 5 + MockK testing ViewModels, Use Cases, Split calculations, and SMS parsing against a synthetic corpus of 50+ bank SMS variations.
+2. **Integration Testing:**
+   - **Backend:** `pytest` + `httpx.AsyncClient` executed against a live PostgreSQL 16 container (via testcontainers or docker-compose). No mocked databases.
+   - **Android:** Room in-memory database tests asserting DAOs, foreign keys, cascade deletes, and migrations.
+3. **End-to-End & UI Testing:**
+   - **Android:** Compose UI tests using `createAndroidComposeRule` testing critical flows (create transaction ➔ split with friend ➔ settle).
+   - **Web:** Jasmine/Karma unit tests + Playwright E2E smoke tests.
+
+---
+
+### Next Immediate Steps
+1. Update `README.md` to reflect the comprehensive architecture, technology stack, and milestone roadmap.
+2. Scaffold Milestone 0: Initialize Docker Compose, FastAPI project skeleton, and Android Gradle configuration.
+
+---
+
 ## 2026-11-16 — Repository Bootstrap
 
 **Author:** Initial Setup  
@@ -37,13 +297,174 @@
 - Added `.gitignore` for Kotlin/Android, Python/FastAPI, Angular, and IDE files.
 - Added root `README.md`.
 
-### Decisions made
-- Chose a **monorepo** layout to keep all platform code co-located and ease cross-cutting changes (schema, API contract).
-- Documentation-first approach: all core docs drafted before any implementation begins.
-- AI guidelines encoded in `AGENTS.md` to ensure consistent code generation across assistants.
+## 2026-12-14 — Phase 5A: Angular Application Setup and UI Development
 
-### Next steps
-- Scaffold Android project (Kotlin, Jetpack Compose, Hilt, Room).
-- Scaffold FastAPI backend with project structure and Docker setup.
-- Scaffold Angular web app with standalone components and TailwindCSS.
-- Implement database migrations with Alembic.
+- Added the standalone Angular mock workspace with a responsive navigation shell, light/dark appearance, financial dashboard, and authentication, account, transaction, category, budget, split expense and settings views.
+- Added typed in-memory fixtures behind an injected repository and Signals state. Mock import review excludes unposted data from financial totals; splits preserve the gross payment and track receivables separately.
+- Added focused Jasmine/Karma and Playwright checks. See [Phase 5A results](evidence/phase-05/TEST_RESULTS.md) for observed outcomes and [visual evidence](evidence/phase-05/ARTIFACTS.md) for screenshots.
+- No backend, Android, API, Gmail OAuth or email access changes. Phase 5B was not started.
+
+## 2026-12-14 — Phase 5B: Angular and FastAPI API Integration
+
+- Connected browser sessions, profiles, accounts, ledger and source review, transfers, categories, and dashboards to FastAPI while retaining the Phase 5A demo configuration.
+- Added a same-origin browser adapter around the existing token lifecycle. Rotating refresh cookies are Secure, HttpOnly and SameSite=Strict; access tokens stay in memory. The native bearer endpoints are unchanged.
+- Added the owner-scoped category catalog and exact-decimal dashboard aggregate. The backend owns posted balances, excludes pending and voided entries from totals, and excludes transfers from monthly income and expenses.
+- Added Angular HTTP, PostgreSQL API, and live browser integration checks. See [Phase 5B evidence](evidence/phase-05/5b/SUMMARY.md).
+- No Gmail, split settlement, or Phase 5C work was started.
+
+## 2026-12-14 — Phase 5C: Gmail Integration UI and Transaction Review
+
+- Added connected accounts and Gmail authorization/status/disconnect UI against the existing shared backend. Browser callback handling matches an unexpired tab-owned flow and removes the opaque result from the browser URL before Angular routing.
+- Added a separate synthetic import adapter for testable history, counts, success, empty results and failures. Real Gmail reads and sync history remain Phase 7 work.
+- Added the unified review queue with confidence, separate draft edits, versioned confirm/reject/link decisions, and a shared-expense confirmation placeholder. Android and FastAPI code are unchanged.
+- See [Phase 5C validation and UI evidence](evidence/phase-05/5c/SUMMARY.md). No real Google access or Phase 6 implementation.
+
+
+## 2026-12-14 — Phase 06: Split Expense Engine and Settlements
+
+- Implemented owner-private friends, exact equal/custom/percentage allocations, correction revisions and currency-specific receivables against the existing expense ledger.
+- Recorded partial/full receipts, receipt reversals and merchant refunds as immutable cash events; used fixed-point money, version and replay checks, and the shared owner lock to preserve the original payment and keep repayments out of income.
+- Connected the existing Angular split page and pending-review handoff to FastAPI; added a Compose split workflow backed by the existing encrypted Room cache. No provider work or Phase 07 work is included.
+- See [Phase 06 evidence](evidence/phase-06/SUMMARY.md) for validation and remaining device coverage.
+
+## 2026-12-15 — Phase 07A: Gmail and Android SMS Ingestion Pipelines
+
+- Added opt-in Gmail historical import using the existing OAuth grant, with UTC date windows, durable page checkpoints, bounded retries, and per-mailbox message deduplication. An email-only ₹250 payment is covered by a synthetic integration test.
+- Added a local Android SMS parser and encrypted Room queue for eligible devices. Permission denial leaves manual entry available. The existing authenticated candidate endpoint receives only normalized fields and opaque delivery metadata.
+- Preserved the existing pending review and ledger boundary. Unknown facts remain unknown; refunds and reversals are classified separately and cannot be posted as ordinary income. Candidate readers tolerate missing timestamps without redesigning the workflow.
+- Fixed the existing Android split-screen session-expiry callback signature to restore compilation; allocation and settlement behavior did not change.
+- See [Phase 07A evidence](evidence/phase-07/7a/SUMMARY.md) for observed checks and limitations. No real Gmail mailbox, SMS permission release, cross-source reconciliation, or later phase work.
+
+## 2026-12-15 — Phase 07B: Unified Reconciliation and Client Integration
+
+- Added deterministic reconciliation under the existing owner lock. Only unambiguous, corroborated Gmail/SMS payments auto-link; uncertain candidates can be linked explicitly or confirmed separately. Source references, delivery idempotency and confirmation replay are preserved; a late matching delivery does not post a second expense.
+- Connected Angular's existing Gmail and pending review screens to historical import progress, status/history, duplicate review and combined attribution. The live routes do not use demo data. Android can explicitly import and retry minimized SMS observations, refresh the shared review queue, and resolve potential matches.
+- Both clients hand the resulting canonical expense to the Phase 06 split workflow rather than recalculating allocations. This is a separate allocation step; abandoning it does not undo a confirmed payment. Refunds and reversals remain distinct review observations.
+- Reverified Phase 07A first. Added PostgreSQL integration tests for concurrent imports and confirmations, late provenance, owner isolation, uncertainty and split handoff; JVM tests cover Android retry/review behavior. See [Phase 07 validation](evidence/phase-07/TEST_RESULTS.md) for observed counts, migration results, browser test limits and APK builds.
+- No live Gmail, physical-device SMS permission, on-device instrumentation, or Phase 08 work is claimed.
+
+## 2026-12-15 — Phase 08A: Budgets, Savings Goals and Analytics
+
+- Implemented owner-scoped monthly category budgets with exact utilization, remaining limits, configurable in-app warnings, and overspending. Added savings goal CRUD and retry-safe contribution history; virtual contributions never change account balances or ledger totals.
+- Consolidated financial reads around the confirmed ledger and existing split allocations. Dashboard, budgets, and date-range analytics use the same UTC, fixed-point query. Matched SMS/Gmail observations count once; pending and rejected candidates, transfers, voids, and settlement cash events are excluded. Recorded split refunds restate the original payment month.
+- Connected the Angular budget view and added savings and analytics routes using the existing dashboard, chart renderer, and reusable editor. Connected Android Compose flows using the existing session, navigation, Retrofit, Hilt, and encrypted Room cache. The browser check found and verified a fix for a date-input race during the initial report request.
+- Validation: 173 backend tests passed on PostgreSQL, including the migration and ingestion regressions; Python compilation and targeted Ruff checks passed. Angular production build, typechecks, lint, 24 tests in the integrated browser, and a live synthetic planning workflow passed. Android debug and release JVM suites each passed 25 tests, all three APK variants built, and debug lint reported no errors. See [Phase 08A evidence](evidence/phase-08/TEST_RESULTS.md) for details and environment fallbacks.
+- Limitations: Android planning writes require connectivity; no device was available for instrumentation. Warnings are in-app, analytics do not convert currencies, and pending imported adjustments do not post by themselves. No recurring payments, bill reminders, Phase 08B or Phase 09 work.
+
+## 2026-12-17 — Phase 08B: Recurring Payments, Bill Reminders and Final Integration
+
+- Added authenticated UTC recurring schedules, bounded occurrence processing, pause/resume/cancellation, immutable explicit-confirmation attempts, and owner-scoped reminder preferences and dismissals. Expected payments never affect the ledger until the user confirms them. Existing SMS/Gmail review can associate an expectation or attach evidence to the canonical payment without a second posting.
+- Angular and Android use the existing planning and review flows; Android can deliver generic local notifications on foreground refresh, with stable per-occurrence deduplication and OS permission. There is no server push or scheduled background delivery.
+- PostgreSQL full regression: 185 passed, including a late-payment regression and explicit ambiguous-match resolution. Angular: 26 tests, production build, and live synthetic planning/payment workflow verified. Android: 27 JVM tests, lint without errors, and a signature-verified debug APK.
+- Android device end-to-end and notification delivery were not run (no connected device); full Phase 08 acceptance remains open. See [Phase 08B results](evidence/phase-08/8b/TEST_RESULTS.md). Phase 09 was not started.
+
+## 2026-12-17 — Phase 09A: Android Offline Synchronization
+
+- Extended the existing versioned transaction edit endpoint with owner-scoped idempotency receipts that acknowledge the exact applied audit revision. Duplicate submissions, revision checks, account effects and split guards remain in the same canonical ledger transaction.
+- Added an encrypted, ordered Room outbox for Android manual transactions, transfers and edits, using connected WorkManager delivery with exponential retry and same-key recovery. Existing transaction and synchronization screens surface durable status, manual retry, and explicit version conflict resolution.
+- Authenticated delivery pauses on rejected sessions and resumes the same owner's queue after sign-in. Candidate review, voids, split/settlement writes and general two-way delta synchronization were not moved into the outbox.
+- Verified 189 PostgreSQL tests, 33 Android JVM tests in each variant, debug/release/instrumentation APK builds, and the Room migration schema comparison. Android device validation and screenshots were not run because no device was connected. See [Phase 09A evidence](evidence/phase-09/SUMMARY.md). No Phase 09B or Phase 10 work.
+
+## 2026-12-17 — Phase 09B: Gmail Synchronization and Cross-Platform Consistency
+
+- Extended the existing Gmail import batches with durable incremental history IDs, serialized/coalesced retries, recovery scans and gap reporting. Added default-off continuation of due user-started batches, preserving the restricted-scope and server-side credential boundaries.
+- Updated the existing Angular and Android Gmail destinations with backend progress, authorization recovery and shared review. Android refreshes Room read snapshots without changing the Phase 09A mutation queue. The existing canonical ledger still owns all posting, split and settlement effects.
+- See [Phase 09B evidence](evidence/phase-09/9b/SUMMARY.md) for validation, synthetic artifacts and open live-device checks. Phase 10 was not started.
+
+## 2026-12-20 — Phase 10A: Security Audit and Financial Data Integrity
+
+- Restricted production CORS to explicitly configured HTTPS origins, sanitized unexpected request failures and logs, and stopped Gmail callbacks for inactive initiating sessions. Kept the existing JWT, refresh, OAuth and AES-GCM implementations and wire formats.
+- Preserved duplicate review for matching SMS/Gmail observations after a corrected amount, rejected changes that invalidate linked recurring payments, and corrected debit-form reversal classification in the shared Android/Gmail fixture. No database schema change or historical data rewrite.
+- Updated Angular and charting dependencies within their existing major versions, including focused build-tool security patches. Recorded residual build-time advisories and deployment risks in the [security audit](docs/security/SECURITY_AUDIT.md).
+- Affected PostgreSQL suites: 229 passed, 1 explicit live-KMS skip. Angular typecheck and production build passed, with 27 Chrome Headless tests passing and no production dependency findings. The Android SMS parser JVM test passed. See [validation evidence](evidence/phase-10/TEST_RESULTS.md) for the dependency audits and chronological runs. The [financial integrity audit](docs/security/FINANCIAL_INTEGRITY_AUDIT.md) and [handoff](docs/security/PHASE_10B_HANDOFF.md) record limits and next-phase checks. Phase 10B was not started.
+
+## 2026-12-20 — Phase 10B: Application Stabilization and Build Verification
+
+- Fixed Gmail retry classification for large provider error responses, database cleanup after worker failure, browser retries after an account change, and stale Android ledger overlays after void or refresh. Existing queue, canonical ledger, API and schema remain unchanged.
+- Verified 249 PostgreSQL tests (1 live-KMS skip), all 16 existing migrations on disposable PostgreSQL, 28 Angular unit tests, 5 demo and 7 real API/browser flows, Angular production build, 37 Android JVM tests per variant, Android lint with no errors, and a signature-verified debug APK.
+- See the [stabilization report](docs/testing/STABILIZATION_REPORT.md), [test report](docs/testing/TEST_REPORT.md) and [competition evidence](evidence/phase-10/10b/SUMMARY.md). The native bearer replay was verified against Angular and FastAPI; actual Android device synchronization, APK installation and instrumentation remain unverified. No live Gmail, dependency changes, deployment or Phase 11 work.
+
+## 2026-12-20 — UI/UX Phase 1: Design analysis and implementation planning
+
+**Status:** Planning and baseline audit complete; no UI implementation or dependency changes. The requested `web/DESIGN.md` was absent from this checkout. The supplied `design_md.txt` was used as the authoritative visual reference and was not edited, renamed, or added to Git. This is UI/UX Phase 1, not a reopening of Backend Phase 01. See [phase evidence](evidence/phase-01/ui-ux/SUMMARY.md).
+
+### Design requirements and product interpretation
+
+| Area | Reference requirement | Application interpretation |
+| --- | --- | --- |
+| Color and themes | Cream `#f7f4ed` canvas/surfaces, charcoal `#1c1c1c`, off-white `#fcfbf8` on dark actions, muted `#5f5f5d`; charcoal at 82–83% for secondary text, 40% for interactive boundaries, 3–4% for tints. Passive border `#eceae4`. | Use a cream-first light theme, not white cards on a green canvas. The reference gives no dark palette; preserve the existing persisted dark preference and retain its current palette until a warm dark variant is approved and checked. Define muted semantic roles for financial states without relying on color alone. |
+| Typography and spacing | Camera Plain Variable with `ui-sans-serif, system-ui` fallback. Weight 400 for UI/body, 600 for emphasis, 480 for alternate display; 60/48/36px display with −1.5/−1.2/−0.9px tracking, 20px card titles, 18/16px body and 14px compact text. 8px rhythm with 10/12/16/24/32/40px working steps; larger editorial intervals up to 208px. | Use the fallback unless the licensed font is available; no asset taken from the reference site. Keep app routes compact, with 12–24px card interiors, editorial display sizes reserved for true display roles, and tabular numerals for money. |
+| Layout and navigation | Center content at about 1200px; cream top navigation with left wordmark, sticky/fixed treatment, dark primary action where needed; collapse around 768px. Two- or three-column layouts collapse to one, with reduced page padding. | Keep Canopy's identity and route URLs. Group destinations in a cream desktop header; use a labeled menu/sheet on smaller widths. Avoid recreating the reference site's marketing hero, gallery, chat, or footer in the authenticated workspace. |
+| Components and interactions | Border-defined cream cards (8/12/16px radii, no default shadow); 6px rectangular controls, 8px × 16px action padding, pill shapes only for pill/icon actions. Charcoal primary with the specified layered inset shadow; ghost outline and cream tertiary. Soft focus shadow, blue 2px input ring at 50%, 0.8 active opacity, subtle hover tints. | Reuse the same action hierarchy across tables, dialogs and forms. The provided pale divider is decorative (about 1.10:1 on cream); the 40% charcoal boundary and 50% blue ring alone are about 2.45:1 and 1.78:1. Keep that treatment but add a contrast-checked cue for controls/focus where needed. No reference chart timings or general motion durations are specified. |
+| Responsive behavior | Reference transition bands around 600, 640, 700, 768, 1024 and 1280px; 60→48→36px display; horizontal navigation and metrics stack as space runs out. | Base density on available width; test 320/390/768/1024/1440px, zoom and long labels. Keep horizontal scroll inside labeled table regions when needed, not on the page. Protect touch hit areas independently of visual padding. |
+| Financial data | Reference supplies a large-number stats treatment, not ledger, currency or chart semantics. | Use prominent metrics with period and currency context; preserve signs, exact amounts, UTC semantics, and distinctions between posted, pending, expected, settlement, and savings allocations. Keep receivables separate and keep the backend authoritative. These are fintech application requirements, not claims from the reference. |
+
+### Existing UI audit
+
+Read all routed components, the shell, shared UI and styles. Rendered the 17 named routes/variants in the local Angular demo; exercised the populated Gmail/review flow and rendered analytics, savings and recurring with intercepted synthetic local API responses. No real provider session was used. See [validation record](evidence/phase-01/ui-ux/TEST_RESULTS.md) for commands and limitations.
+
+| Screen or UI | Finding and priority | Reuse or behavior to retain |
+| --- | --- | --- |
+| Shell, profile menu and theme | **P0:** Desktop green sidebar stays visible at 768px (collapse currently 700px). Its seven links omit review, analytics, goals and recurring; review/Gmail rely on indirect paths and demo hides some planning links. The expanded mobile menu doesn't close on Escape. Topbar repeats many page titles; Unicode icons are mixed with Material and text controls. | Keep guarded/lazy routes, skip link, active states, session/sign-out handling, and persisted `Preferences`. |
+| Login, register, forgot password | **P2:** Green radial wash, heavyweight typography and Material surfaces conflict with the cream spec; reset is a preview, not a working password reset. | Preserve form labels, autocomplete, validation, announcements, auth/session integration and reset limitations. |
+| Overview | **P1:** Green balance tile, busy legends and fixed-height plots compete with net cash flow and recent activity. Charts have textual equivalents but static swatches and hover-only plot data. Recent activity scrolls within the table on narrow widths; that region has no explicit keyboard focus/label. | Keep statement month, exact KPI/ledger presentation, pending count, chart wrapper and monthly figures. |
+| Accounts and categories | **P2:** Plain cards and lists give comparable weight to labels, balances and actions; hierarchy and actions vary by screen. | Keep account/category editors, archive/status behavior, balances and category grouping. |
+| Transactions | **P0:** The seven-column ledger measured 643px inside a 254px region at 320px; the page itself fit. Filters, amounts and row actions are separated on phones. Existing named scroll region and dialog keyboard behavior are worth preserving. | Keep filters, manual entry, transfer/edit/void, details, statuses and paging. |
+| Pending review, standard and demo | **P0:** At 320px the populated demo page was 408px wide, including overflow from the no-wrap synthetic notice; the table also needed horizontal scrolling. Up to five inline actions compete with provenance, amount and duplicate warnings. | Keep separate confirm/reject/link/shared actions, explicit ambiguity, confidence text, candidate details and source identity. |
+| Budgets and savings goals | **P1:** Repeated cards and native progress bars offer little hierarchy between spent/saved, remaining, target and state; secondary actions wrap. Demo budget has existing sample data; populated savings was checked with a local stub. | Keep accessible progress labels, textual overspend/remaining values, contribution history and date scope. Do not turn allocations into transfers. |
+| Analytics | **P1:** Dashboard and Analytics repeat bar setup with separate hard-coded colors; Analytics tooltips do not use the dashboard's currency formatter. Category, budget and goal data are mostly text lists; comparison context and reporting dates need more prominence. | Keep date filters, exact tabular figures and authoritative report values. Do not imply full-month comparisons for an arbitrary range. |
+| Recurring payments | **P1:** Reminders, expected payments and schedules share similar visual weight. State enum labels and inline actions compete with the due date; the expected-payments table scrolls and lacks an explicit keyboard-focusable region. | Keep reminder preferences, expected versus confirmed separation, matching/confirm, and schedule/history controls. |
+| Split expenses | **P1:** Allocation, friends, payment states and settlement history share a long workspace; the history table scrolls without an explicit labeled keyboard region. | Preserve equal/custom/percentage allocation, receivables, settlement/refund/reversal rules and original gross expense. |
+| Settings and Gmail, standard and demo | **P0** for Gmail overflow, **P2** for polish: Connected accounts with synthetic import history measured 345px at a 320px viewport. Provider consent, sync and review actions need clearer hierarchy; live history and date inputs use different patterns from the demo table. | Keep profile/theme controls, optional consent, permissions copy, explicit sync/retry/reauthorization states, import history and review deep links. |
+
+Existing strengths: standalone architecture, reusable native and Material behavior, skip link, live status/error text, signed tabular figures and chart text alternatives. Keep these through the migration. Existing global styling mixes an Angular Material theme, Tailwind utilities, fixed chart colors and feature CSS. Several earlier components still use inline templates or lack CSS companions; split their files when touched rather than converting unrelated code in bulk.
+
+### Compatibility and adoption decisions
+
+| Technology | Verified finding | Decision for later phases |
+| --- | --- | --- |
+| Installed app stack | Angular core/common/forms/router **20.3.36**, CLI/build **20.3.43**, Material/CDK **20.2.0**, TypeScript **5.9.3**, Tailwind and its PostCSS integration **4.1.14**, ECharts **6.1.0**. Confirmed against installed manifests and [package configuration](web/package.json). | Keep Angular, Tailwind PostCSS, CDK/Material and ECharts as the baseline. Do not add a new framework or chart engine. |
+| Spartan UI | [Architecture/catalog](https://www.spartan.ng/documentation) and [installation](https://www.spartan.ng/documentation/installation): Brain provides headless behavior; Helm is owned Tailwind-styled component source. Tailwind v4 fits. [Stable Brain 1.11.3](https://registry.npmjs.org/@spartan-ng/brain/1.11.3) peers Angular core/common/forms/CDK `>=21 <23`; the [matching CLI](https://registry.npmjs.org/@spartan-ng/cli/1.11.3) also needs Angular 21+. [Brain alpha.707](https://registry.npmjs.org/@spartan-ng/brain/0.0.1-alpha.707) advertises `>=20 <22` peers, but a matching Helm/CLI stack was not installed or validated. | Do not install latest, force peers or make Angular 21+ an implicit redesign prerequisite. Start with tokenized native/Material primitives. Prefer stable Spartan once a separately approved Angular/CDK upgrade is validated; only consider a matched, explicitly approved prerelease spike if there is a concrete reason. Translate Helm tokens into the finance theme rather than adopting upstream defaults. |
+| Font Awesome Free | [Angular guide](https://docs.fontawesome.com/web/use-with/angular) and [official compatibility matrix](https://github.com/FortAwesome/angular-fontawesome#compatibility-table) map Angular 20 to adapter **3.x**. [3.0.0 metadata](https://registry.npmjs.org/@fortawesome/angular-fontawesome/3.0.0) confirms Angular `^20.0.0` and SVG core `^7.0.0`; [Free Solid 7.3.1](https://registry.npmjs.org/@fortawesome/free-solid-svg-icons/7.3.1) was published at review time. | Pin adapter `3.0.0` with matching, verified SVG core and Free Solid 7.x releases in the lockfile during implementation. Import individual SVGs (e.g. table columns, wallet, list/check, chart, calendar, users, gear, bars, chevron, sun/moon); do not use a kit, whole library, extra icon runtime or copy proprietary assets. Use text for signs and statuses. |
+| Bklit UI | [Installation](https://bklit.com/docs/installation), [Bar](https://bklit.com/docs/components/bar-chart), [Area](https://bklit.com/docs/components/area-chart), [Pie](https://bklit.com/docs/components/pie-chart), [Tooltip](https://bklit.com/docs/utility/tooltip), [Legend](https://bklit.com/docs/utility/legend) and [Theming](https://bklit.com/docs/theming). Open-source MIT React chart source uses shadcn-style distribution, D3 and Motion; docs demonstrate spring/staggered entry, grouped bars, gradients, donut center labels, crosshair/date and series tooltip rows, synced legend markers/values, and separate theme tokens. | Adapt the patterns, not executable source or dependencies. Rebuild with Angular templates and ECharts options/actions; use short, nonessential transitions only when motion is allowed, and keep chart meaning available without pointer access. |
+
+**Spartan shortlist:** native input/label, select or combobox, checkbox/radio, and validation wrappers for reactive forms; Button, Card, Badge and Separator for surfaces; Dialog and Alert Dialog for editors and destructive confirmations; Sheet for mobile navigation, Dropdown Menu for profile/row actions, Tabs for intra-page views only, Popover for filters, Tooltip for supplemental hints, and Table for semantic ledgers. Retain RouterLink in navigation and native table markup under Helm styles. Don't introduce a data-table engine for existing server-filtered or paginated ledgers. When evaluating Helm, replace any generated alternative icons with the Font Awesome mapping.
+
+**Bklit patterns proposed for approval:** start with the existing grouped cash-flow bar and spending donut. Share token-derived series/axis/grid colors and use formatted period/series/amount rows, a restrained axis pointer, and a viewport-constrained, nonessential tooltip. Use Angular legend buttons only if interaction adds value; synchronize highlight and selection with chart events, keep focus and touch equivalent, and derive swatches/markers from the same series model. For categories show exact amount and share in a ranked list; use donut center total only for a meaningful selected scope. Consider a restrained line/area for a comparable time series, a target marker or paired bars for budget vs. actual, and labeled progress for goals; avoid 3D, ornamental effects and inaccessible chart-only values. Resolve CSS tokens to concrete colors for canvas and update options on a theme change. Keep an inline summary and semantic tables; add chart ARIA descriptions/decals as appropriate and avoid duplicating announcements. Animate initial/data transitions briefly, not money counters, and disable canvas motion explicitly under `prefers-reduced-motion`.
+
+### Prioritized implementation checklist (not started)
+
+1. [ ] **P0 — Foundations:** Add a semantic token layer to the existing global stylesheet and map Tailwind utilities and Material theme overrides to it. Implement contrast-safe control/focus cues and wrapping for status text. Resolve licensed typography and dark theme decisions without removing current dark mode.
+2. [ ] **P0 — Reusable primitives:** Standardize button, label/field, status, card, named table container and dialog appearance first using current components. Keep [Editor](web/src/app/shared/editor.ts), [Details](web/src/app/shared/details.ts), [RequestStatus](web/src/app/shared/request-status.ts) and [StateMessage](web/src/app/shared/state-message.ts). Move touched Angular component templates/styles to separate files. Evaluate one compatible Spartan overlay/form pilot before expanding; test focus trap, Escape, focus return, validation, scrolling and keyboard selection against the existing behavior.
+3. [ ] **P0 — Icons and shell:** Add the pinned Free integration and map existing shell/feature icons centrally without recreating components. Reuse [Shell](web/src/app/core/shell.ts), [routes](web/src/app/app.routes.ts) and [Preferences](web/src/app/core/preferences.ts). Group Overview, Activity (Transactions, Review), Planning (Budgets, Savings goals, Analytics, Recurring), Accounts/Categories, Splits and Settings/Connected accounts in a compact header and accessible mobile navigation. Preserve direct URLs/demo boundaries; add a visible dismiss action, Escape handling and appropriate focus management.
+4. [ ] **P1 — Charts and metrics:** Reuse the [ECharts wrapper](web/src/app/shared/chart.ts) and existing resize/disposal. Pilot dashboard cash flow and category spend, then reuse options/presentation in Analytics. Preserve current [money helpers](web/src/app/models/money.ts), query scope and exact API values in visible tables and tooltip labels; numeric plotting conversions are for rendering only.
+5. [ ] **P0/P1 — High-use and risk-sensitive screens:** Fix narrow layout and contrast in review, ledger and Gmail before adding visual polish. Refine transaction/review action hierarchy and accessible overflow; separate due/reminder/confirmed states in Recurring and original payment/receivables/settled states in Splits. Align Budgets and Goals with the metrics system. Finish Accounts, Categories, Settings and Auth with the same primitives; keep [FinanceStore](web/src/app/state/finance-store.ts), existing services and workflows.
+6. [ ] **P0 acceptance throughout:** Inspect actual layouts at 320/390/768/1024/1440px, at browser zoom, in light/dark and with reduced motion. Check WCAG 2.2 AA text/non-text contrast, visible focus, order and restoration, accessible names/status, touch targets (24px minimum where applicable; aim for 44px on major mobile actions), scoped horizontal scrolling and logged-in deep links. Regression-test auth, edit/void/transfer, decimal/currency display, budgets/goals, split settlement, review reconciliation and synthetic Gmail. Verify filters, empty/loading/errors, and keyboard/touch charts against exact totals; run web typecheck, lint, build, unit and Playwright checks before accepting implementation.
+
+Phase 1 made no changes to the application, the design input, package manifests, backend, Android, financial calculations, or API contracts. UI Phase 2 requires an explicit request.
+
+## 2026-12-21 — UI/UX Phase 2: Angular design system and application shell
+
+- Added [Tailwind and runtime tokens](web/src/tokens.css) for parchment/charcoal surfaces, warm dark mode, text, dividers, focus, status, spacing, radii, shadows and chart series. Shared panels, tables, badges, notifications and Material controls now use the finance theme. Typography uses the design's local font name and system fallback; no licensed font file was distributed.
+- Followed Spartan's [manual Brain installation](https://www.spartan.ng/documentation/installation). Pinned **0.0.1-alpha.707**: its Angular/CDK peers include 20 and its Tailwind peer includes 4. Stable 1.11.3 requires Angular 21+. Used Brain buttons in the shell, inputs for the Gmail date fields and a tooltip on the appearance control. No framework upgrade, forced peers, CLI, or second overlay/notification stack. Existing reactive selects, profile dropdown, dialogs/confirmation and toasts remain Material; cards/tables/badges and loading placeholders are styled HTML. No unused tabs or popover fixtures were added.
+- Integrated the [official Font Awesome Angular adapter](https://github.com/FortAwesome/angular-fontawesome) 3.0.0 with SVG core and Free Solid 7.3.1; [one icon map](web/src/app/shared/icons.ts) supplies the shell, auth brand and success state. Regular/Brands/Pro packs were unnecessary. Currency signs remain text.
+- Modernized the existing sidebar, sticky header, profile and theme controls, including a scrollable mobile disclosure with first-link focus and Escape restoration. Exposed review and live planning destinations without changing URLs, guards, API calls or calculations. Extracted remaining inline component templates into companion files without redesigning feature pages.
+- Updated the [shared ECharts renderer](web/src/app/shared/chart.ts): token-based default axes, grid and tooltip, bounded responsive canvas, reduced-motion handling and shared legend styling. Feature chart options and exact textual figures remain authoritative; no per-feature chart migration.
+- [Phase 2 evidence](evidence/phase-02/ui-ux/SUMMARY.md) includes actual synthetic Chrome screenshots, check results and the live API test limitation. Phase 3 not started.
+
+## 2026-12-23 — UI/UX Phase 2 refresh: dark-first design
+
+- Applied the replacement design reference supplied in `design_md.txt`: a near-black canvas, four layered surfaces, restrained lavender actions, hairline dividers, 8px controls and 12px panels. [Shared Tailwind and runtime tokens](web/src/tokens.css) drive the routed workspace and existing controls. The new install default is dark; explicit light choices remain saved and use a cool light palette. System fonts remain the fallback; no proprietary assets or marketing layouts were copied.
+- Reworked the Canopy shell with grouped Workspace, Planning and Preferences navigation, a 56px header, and a scrollable mobile disclosure. It restores focus on Escape and moves focus to the page after selection. Existing routes, guards, provider boundaries and finance workflows are unchanged.
+- Kept the verified Angular 20, Tailwind 4, Spartan Brain and Font Awesome Free pins. Existing Spartan primitives, Material overlays and semantic HTML now share the new surfaces, controls and focus states; no dependency changes or new frameworks.
+- Reused the existing ECharts wrapper and chart definitions. Replaced feature-local green colors with shared theme-aware series, axes and tooltip styling without changing chart types, values, table equivalents or calculations.
+- [Refresh evidence](evidence/phase-02/ui-ux/dark-refresh/SUMMARY.md) records the current synthetic screenshots, validation and live test availability. Earlier Phase 2 results remain historical. The supplied design reference was not edited; Phase 3 was not started.
+
+## 2026-12-23 — UI/UX Phase 3: Screen modernization and financial visualization
+
+- Modernized the existing overview, ledger, accounts, categories, split/settlement workspace, budgets, goals, analytics, recurring payments, Gmail connection and review, sign-in/registration/reset, and settings. Reused Canopy's dark-first tokens, centralized Font Awesome Free icons, pinned Spartan inputs/actions, and existing Material dialogs and selectors.
+- Added an overview budget read through the existing monthly budget API and reused the original synthetic budget display calculation. Overview values, exact balances, source labels, posted/pending status and split receipts retain their existing sources and meanings.
+- Adapted [Bklit](https://bklit.com/) grouped bars, area/line trends, donut with an HTML center/legend, horizontal comparisons, sparklines and progress/radial indicators. Shared ECharts options format exact INR tooltip values from underlying decimal strings, preserve textual values, and respect reduced motion. No React code, dependencies or additional chart engine were added.
+- Preserved available semantics: the contribution line charts recorded contribution amounts, not an inferred balance or cumulative savings series. No daily heatmap was added because the available ledger pages do not cover a complete daily range. The latest balance remains a snapshot.
+- Converted the ledger and pending review into readable mobile rows with preserved table roles, dates, readable source badges and actions. Improved focus and status feedback, touch action size, and keyboard access to remaining scroll regions.
+- See [Phase 3 evidence](evidence/phase-03/ui-ux/SUMMARY.md) for the real synthetic before/after captures, observed validation, and limits. No changes to the design attachment, Android, API contracts or live finance rules. No subsequent phase started.

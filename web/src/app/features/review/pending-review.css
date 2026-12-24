@@ -1,0 +1,7 @@
+:host { display: block; }
+.ledger td { vertical-align: top; }
+.ledger td:nth-child(5) > .badge { margin-bottom: var(--space-xs); }
+.status-note { margin-block-end: var(--space-md); }
+@media (max-width: 768px) {
+  .responsive-ledger td:nth-child(5) { grid-column: 1 / -1; }
+}
