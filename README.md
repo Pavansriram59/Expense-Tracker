@@ -4,6 +4,36 @@
 
 ---
 
+## Why TrueSpend?
+
+### The problem
+
+Starting **January 1, 2027**, HDFC Bank is discontinuing SMS alerts for eligible UPI payments of **₹500 or less**, as [Mint reported][hdfc-alert-policy]. This is not a change at every Indian bank. When an email alert still arrives but no SMS does, an SMS-only tracker can miss the payment. And even when a tracker captures the payment, counting the whole bill as personal spending overstates what the payer actually spent when friends share the cost.
+
+### TrueSpend's solution
+
+- **Capture and review:** Import eligible bank alerts from a connected Gmail account or through on-device Android SMS detection, or enter a transaction manually. Imported expenses wait in **Pending Review** until confirmed. Matching Gmail and SMS alerts are reconciled so the same payment is not posted twice; uncertain matches are left for the user to resolve.
+- **Track what you actually spent:** After confirming a shared payment, use the split workflow to specify your contribution. TrueSpend preserves the original debit, counts only your share in spending analytics, and tracks what friends owe separately. Repayments settle that balance rather than counting as income.
+
+### Example: a ₹400 meal
+
+You pay ₹400 for a meal split equally between you and three friends. TrueSpend can detect the bank's Gmail alert even if no SMS arrives. You review and confirm the payment, then record the split: **₹400 original debit**, **₹100 personal expense**, and **₹300 owed by friends**.
+
+```mermaid
+flowchart TD
+    A["Gmail import or Android SMS detection"] --> B["Reconcile matching alerts"]
+    B --> C["Pending Review"]
+    C --> D["Confirm and record original payment"]
+    D --> E{"Was the payment shared?"}
+    E -->|No| F["Full payment counts as personal spending"]
+    E -->|Yes| G["Confirm your share in the split workflow"]
+    G --> H["Count your share as spending and track what friends owe"]
+```
+
+[hdfc-alert-policy]: https://news.google.com/articles/CBMi_gFBVV95cUxNb0xUN0JqZ2p3S0ljMUpZMmZ1ZHFkWVBPZGhVOEl4RlhNNWpSVEljZkQxdFN0Vlh2UzZuMzVWb2xkck1VQ1MyQm16RmY1LXhqbEd2NlZSdTZnWDZWOVNuWUtjcDhheHk2NV9NZTJGNmJlUUs0ZWEyMnpKc3haMHdweUIwU3dDdkI1VnhFU2lEejYxZEJqNi0xVEZKMUJ1dFBmSFhMNGpGRTM0TGtLdUotSFNxSlc4YUhQTld0VmVwblVSdEdBNXppck5JNlNIOE5JNG5rQ3A0X18zdld0XzBMSy1vUi1pdXFlRE1oVDd2QTdUYmgyVUdqS2VNODQ4Z9IBgwJBVV95cUxON3RMQnpxSElNQ1h1a2ZsM0lELU56MzFNU3FpY2xoVWRkYW1CV3hOYWhhQm9veHNhSHpsMlFzdXZOc3B6WnowUDFNM0haeDFYYTg1encxNWZsWVR6ODdaa3FkT3FGaGJNR1g2WUt6VVpld0VaTDhQTEhaMTcycE5PazN5eHZ5RnJMSWc4b3ZQNHhQdExoaG5JbWl5VVh5NmpVSWdyZlR6SVFDdXhXblhBa1dybk1tZ0FlYVc3WEhSRVI3a0hfWGhDLU9acERHR3dwMWljdVlMUktvZGNQNWU2WFFBXzRKV1pKbWxrSkoxZV9BbHFpd1o1MlVnZ0YxWU1SY2JF?oc=5
+
+---
+
 ## ✨ Core Features & Highlights
 
 - 📱 **Automated On-Device SMS Transaction Ingestion (Android):**
