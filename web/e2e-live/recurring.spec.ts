@@ -23,18 +23,19 @@ test('a bill reminder remains expected until a user confirms payment', async ({ 
   await page.getByRole('option', { name: /Synthetic bank/ }).click();
   await page.getByLabel('Expected amount').fill('30');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  const expected = page.getByRole('row').filter({ hasText: 'Synthetic electricity' }).filter({ hasText: 'DUE' });
+  const expected = page.getByRole('row').filter({ hasText: 'Synthetic electricity' })
+    .filter({ has: page.getByRole('cell', { name: 'Due', exact: true }) });
   await expect(expected).toBeVisible();
   await expect(page.getByRole('button', { name: 'Dismiss reminder' })).toBeVisible();
 
   await page.goto('/dashboard');
   await expect(page.getByText('No recent transactions')).toBeVisible();
-  await page.getByRole('main').getByRole('link', { name: 'Recurring payments' }).click();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Recurring payments' }).click();
   await expected.getByRole('button', { name: 'Confirm payment' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await expect(expected).toHaveCount(0);
   await page.getByRole('button', { name: 'History', exact: true }).click();
-  await expect(page.getByText(/PAID/)).toBeVisible();
+  await expect(page.getByText(/\bPaid\b/)).toBeVisible();
   await page.goto('/dashboard');
   await expect(page.getByRole('row').filter({ hasText: 'Synthetic electricity' })).toBeVisible();
 });

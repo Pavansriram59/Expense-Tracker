@@ -1,13 +1,12 @@
 <div class="page-head">
-  <div><h1>Pending transaction review</h1><p>Check amount, account and source before posting an imported payment.</p></div>
+  <div><h1>Pending transaction review</h1><p>Check the amount, account and source before posting.</p></div>
   <a hlmButton [routerLink]="demo ? '/settings/gmail/demo' : '/transactions'">{{ demo ? 'Back to demo imports' : 'Back to transactions' }}</a>
 </div>
 @if (demo) { <p class="status-note mb-4">Synthetic demo · Decisions stay here and do not affect your ledger</p> }
 <app-request-status [loading]="request.loading() || context.loading()" [error]="request.error() || context.error()"
   (retry)="request.retry(); context.retry()" />
 @if (demo || request.value()) {
-  <section class="panel" aria-labelledby="pending-list">
-    <div class="section-heading"><div><h2 id="pending-list"><app-finance-icon name="review" /> Awaiting review</h2><p class="panel-sub">Imported candidates are not posted transactions.</p></div></div>
+  <section class="panel" aria-label="Unposted imports">
     @if (rows().length) {
       <div class="table-scroll" tabindex="0" role="region" aria-label="Pending transactions">
         <table class="ledger responsive-ledger" role="table">
@@ -23,21 +22,36 @@
                 </td><td role="cell"><span class="mobile-label" aria-hidden="true">Account</span>{{ accountName(row) }}</td>
                 <td role="cell"><span class="mobile-label" aria-hidden="true">Source</span><div class="flex flex-wrap gap-1">@for (source of row.sources?.length ? row.sources : [row.source]; track source) { <app-source-label [source]="source" /> }</div></td>
                 <td role="cell">
-                  <span class="badge" [class.pending]="row.confidence < 0.8">{{ row.confidence < 0.8 ? 'Needs attention' : 'Pending review' }}</span>
-                  <br><small>Parse confidence {{ (row.confidence * 100).toFixed(0) }}%</small>
-                  @if (duplicate(row)) { <br><span class="badge pending"><app-finance-icon name="warning" /> Possible duplicate</span> }
+                  <small>Parse confidence {{ (row.confidence * 100).toFixed(0) }}%</small>
+                  @if (row.confidence < 0.8 || duplicate(row)) {
+                    <div class="review-warnings">
+                      @if (row.confidence < 0.8) { <span class="badge pending">Needs attention</span> }
+                      @if (duplicate(row)) { <span class="badge pending">Possible duplicate</span> }
+                    </div>
+                  }
                 </td>
                 <td role="cell" class="amount"><span class="mobile-label" aria-hidden="true">Amount</span>{{ inr(row.amount, row.currency) }}</td>
-                <td role="cell" class="row-action-cell">
+                <td role="cell" class="row-action-cell" brnCollapsible>
                   <div class="row-actions">
-                    <button hlmButton (click)="edit(row)" [disabled]="!choices() || adjustment(row)" [attr.aria-label]="'Edit ' + row.name">Edit</button>
-                    <button hlmButton data-variant="outline" (click)="edit(row, true)" [disabled]="!choices() || adjustment(row)" [attr.aria-label]="'Confirm ' + row.name">Confirm</button>
-                    <button hlmButton (click)="reject(row)" [attr.aria-label]="'Reject ' + row.name">Reject</button>
-                    <button hlmButton (click)="findMatch(row)" [disabled]="!canFindMatch(row)" [attr.aria-label]="'Find match for ' + row.name">Find match</button>
-                    @if (row.direction === 'Expense' && !adjustment(row)) {
-                      <button hlmButton (click)="edit(row, true, true)" [disabled]="!choices()" [attr.aria-label]="'Confirm shared expense ' + row.name">Confirm shared</button>
+                    @if (!adjustment(row)) {
+                      <button hlmButton data-variant="outline" (click)="edit(row, true)" [disabled]="!choices()" [attr.aria-label]="'Confirm ' + row.name">Confirm</button>
+                      <button hlmButton brnCollapsibleTrigger [attr.aria-label]="'More actions for ' + row.name + ' (' + row.source + ')'">More</button>
+                    } @else {
+                      <button hlmButton (click)="reject(row)" [attr.aria-label]="'Reject ' + row.name">Reject</button>
                     }
                   </div>
+                  @if (!adjustment(row)) {
+                    <div brnCollapsibleContent class="row-actions disclosure-content review-options">
+                      <button hlmButton (click)="edit(row)" [disabled]="!choices()" [attr.aria-label]="'Edit ' + row.name">Edit</button>
+                      <button hlmButton (click)="reject(row)" [attr.aria-label]="'Reject ' + row.name">Reject</button>
+                      @if (canFindMatch(row)) {
+                        <button hlmButton (click)="findMatch(row)" [attr.aria-label]="'Find match for ' + row.name">Find match</button>
+                      }
+                      @if (row.direction === 'Expense') {
+                        <button hlmButton (click)="edit(row, true, true)" [disabled]="!choices()" [attr.aria-label]="'Confirm shared expense ' + row.name">Confirm shared</button>
+                      }
+                    </div>
+                  }
                 </td>
               </tr>
             }
@@ -45,7 +59,7 @@
         </table>
       </div>
     } @else {
-      <app-state-message title="No pending transactions" [message]="demo ? 'Run a synthetic import to explore the queue.' : 'New Gmail or SMS candidates will appear here when the backend receives them.'" />
+      <app-state-message title="No pending transactions" [message]="demo ? 'Run a synthetic import to add candidates.' : 'New Gmail and SMS candidates appear here first.'" />
     }
     @if (request.value(); as result) {
       <div class="flex items-center justify-between section-gap">

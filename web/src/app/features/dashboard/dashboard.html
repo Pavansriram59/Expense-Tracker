@@ -1,15 +1,16 @@
 <div class="page-head">
-  <div><h1>Financial overview</h1><p>Balances, spending and cash flow for {{ monthLabel(month()) }}.</p></div>
-  @if (store.demo) { <app-select label="Statement month" [value]="month()" [options]="monthOptions()"
-    (valueChange)="selectMonth($event ?? month())" /> } @else {
-    <div class="flex flex-wrap gap-2">
+  <h1>Financial overview</h1>
+  <div class="flex flex-wrap items-end gap-3">
+    @if (store.demo) {
+      <app-select label="Statement month" [value]="month()" [options]="monthOptions()"
+        (valueChange)="selectMonth($event ?? month())" />
+    } @else {
       <a hlmButton routerLink="/analytics">Explore analytics</a>
-      <a hlmButton routerLink="/recurring">Recurring payments</a>
-    </div>
-    <label class="field"><span class="field-label">Statement month (UTC)</span>
-      <input hlmInput type="month" min="1900-01" max="9998-12" #statement [value]="month()" (change)="selectMonth(statement.value)">
-    </label>
-  }
+      <label class="field"><span class="field-label">Statement month (UTC)</span>
+        <input hlmInput type="month" min="1900-01" max="9998-12" #statement [value]="month()" (change)="selectMonth(statement.value)">
+      </label>
+    }
+  </div>
 </div>
 <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
 @if (store.demo || request.value()) {
@@ -21,10 +22,9 @@
     <a class="metric-link" routerLink="/accounts">{{ store.demo ? 'Across ' + store.data().accounts.length + ' accounts' : 'View ' + currency() + ' accounts' }}</a>
   </section>
   <section class="panel stat">
-    <span class="stat-label"><app-finance-icon name="income" /> Monthly income</span>
+    <span class="stat-label">Posted monthly income</span>
     <strong>{{ money(totals().income) }}</strong>
     @if (trend().length > 1) { <app-chart [options]="incomeTrend()" [compact]="true" /> }
-    <small>Posted income</small>
   </section>
   <section class="panel stat">
     <span class="stat-label"><app-finance-icon name="expense" /> Monthly expenses</span>
@@ -51,15 +51,16 @@
       <app-state-message kind="loading" title="Loading cash flow" />
     }
     <div class="legend"><span>Income</span><span>Expenses</span></div>
-    <details class="section-gap"><summary>View monthly figures</summary>
-      <div class="table-scroll" role="region" aria-label="Monthly figures" tabindex="0">
+    <div brnCollapsible>
+      <button hlmButton brnCollapsibleTrigger>View monthly figures</button>
+      <div brnCollapsibleContent class="table-scroll disclosure-content" role="region" aria-label="Monthly figures" tabindex="0">
         <table class="ledger"><thead><tr><th>Month</th><th class="amount">Income</th><th class="amount">Expenses</th></tr></thead>
           <tbody>@for (row of trend(); track row.label) {
             <tr><td>{{ row.label }}</td><td class="amount">{{ money(row.income) }}</td><td class="amount">{{ money(row.expense) }}</td></tr>
           }</tbody>
         </table>
       </div>
-    </details>
+    </div>
   </section>
   <section class="panel" aria-labelledby="spending">
     <h2 id="spending">Spending by category</h2>
@@ -79,11 +80,11 @@
 
 <section class="panel section-gap" aria-labelledby="recent">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div><h2 id="recent">Recent transactions</h2><p class="panel-sub">Latest activity across your accounts</p></div>
+    <h2 id="recent">Recent transactions</h2>
     <div class="flex flex-wrap items-center gap-2">
       <a hlmButton data-variant="outline" [routerLink]="store.demo ? '/transactions' : '/transactions/review'"
         [queryParams]="store.demo ? {status: 'Pending'} : null"><app-finance-icon name="review" /> {{ pending() }} pending</a>
-      <a hlmButton routerLink="/transactions">View all</a>
+      <a hlmButton routerLink="/transactions">All transactions</a>
     </div>
   </div>
   @if (!recent().length) { <app-state-message title="No recent transactions" /> }
@@ -100,8 +101,7 @@
 <section class="panel section-gap" aria-labelledby="overview-budgets">
   <div class="section-heading">
     <div>
-      <h2 id="overview-budgets"><app-finance-icon name="budgets" /> Budget progress</h2>
-      <p class="panel-sub">{{ monthLabel(month()) }} limits and spending</p>
+      <h2 id="overview-budgets">Budget progress</h2>
     </div>
     <a hlmButton routerLink="/budgets">View budgets</a>
   </div>

@@ -82,8 +82,14 @@ test('mocked Gmail OAuth and historical import retain the batch and remove callb
   expect(completed).toBe(1);
   await expect(page).toHaveURL(/\/settings\/gmail$/);
   expect(await page.evaluate(() => sessionStorage.getItem('canopy-gmail-flow'))).toBeNull();
+  const importDates = page.getByRole('button', { name: 'Import dates' });
+  await expect(importDates).toHaveAttribute('aria-expanded', 'false');
+  await importDates.press('Enter');
   await page.getByLabel('From (UTC)').fill(date_from);
   await page.getByLabel('Until (exclusive UTC)').fill(date_to);
+  await importDates.click();
+  await expect(page.getByLabel('From (UTC)')).toBeHidden();
+  await expect(page.getByText(date_from + ' to before ' + date_to + ' (UTC)')).toBeVisible();
   await page.getByRole('button', { name: 'Import now' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'In progress' }).filter({ hasText: '1 new observations' })).toBeVisible();
   await expect(page.getByText('Import complete. Review the pending transactions.')).toBeVisible();

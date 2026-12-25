@@ -38,3 +38,4 @@ Use the [model-decision template](MODEL_DECISIONS_TEMPLATE.md) for each phase's 
 | UI/UX Phase 03 — Screen modernization and financial visualization | Implemented and visually verified; see test results for coverage | [Summary](phase-03/ui-ux/SUMMARY.md) |
 | UI/UX Phase 04 — Complete Spartan UI migration | Implemented locally; browser, dependency and build evidence recorded; Git approval pending | [Summary](phase-04/ui-ux/SUMMARY.md) |
 | UI/UX Phase 05 — Responsive Spartan Sidebar | Build, unit and browser checks passed locally; Git approval pending | [Summary](phase-05/ui-ux/SUMMARY.md) |
+| UI/UX Phase 06 — TrueSpend route audit and decluttering | Implemented locally; route audit and matched screenshots recorded; Git approval pending | [Summary](phase-06/ui-ux/SUMMARY.md) |

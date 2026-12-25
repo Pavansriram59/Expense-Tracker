@@ -30,9 +30,6 @@
         </div>
       }
     </nav>
-    @if (!compact) {
-      <div hlmSidebarFooter class="sidebar-footer">{{ store.demo ? 'Demo workspace' : 'Personal workspace' }}</div>
-    }
   </hlm-sidebar>
   <div class="workspace">
     <header class="topbar">
@@ -45,7 +42,7 @@
           [attr.aria-label]="toggleLabel" [brnTooltip]="toggleLabel">
           <fa-icon [icon]="icons.menu" aria-hidden="true" />
         </button>
-        <span class="topbar-title">{{ title() }}</span>
+        @if (store.demo) { <span class="workspace-mode">Demo workspace</span> }
       </div>
       <div class="flex items-center gap-2">
         <button hlmButton data-variant="icon" type="button" brnTooltip="Change appearance" (click)="preferences.toggle()"

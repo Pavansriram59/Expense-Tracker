@@ -1,7 +1,6 @@
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { FinanceApi } from '../../core/api/finance-api';
 import { BudgetView, PlanningApi } from '../../core/api/planning-api';
@@ -15,12 +14,11 @@ import { openEditor } from '../../shared/editor';
 import { RequestStatus } from '../../shared/request-status';
 import { StateMessage } from '../../shared/state-message';
 import { demoBudgetRows } from '../../mocks/budget-progress';
-import { FinanceIcon } from '../../shared/finance-icon';
 import { FinanceProgress } from '../../shared/finance-progress';
 
 /** Monthly category limits and server-owned spending progress. */
 @Component({
-  imports: [HlmButton, HlmInput, RouterLink, RequestStatus, StateMessage, FinanceIcon, FinanceProgress],
+  imports: [HlmButton, HlmInput, RequestStatus, StateMessage, FinanceProgress],
   templateUrl: './budgets.html',
   styleUrl: './budgets.css',
 })

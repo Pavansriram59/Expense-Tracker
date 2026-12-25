@@ -1,9 +1,9 @@
 <div class="page-head">
-  <div><h1>Transactions</h1><p>Browse income, expenses and imported activity.</p></div>
+  <h1>Transactions</h1>
   <div class="flex flex-wrap gap-2">
-    <a hlmButton [routerLink]="store.demo ? '/transactions/review/demo' : '/transactions/review'"><app-finance-icon name="review" /> Review imports</a>
+    <a hlmButton [routerLink]="store.demo ? '/transactions/review/demo' : '/transactions/review'">Review imports</a>
     @if (!store.demo) { <button hlmButton data-variant="outline" (click)="transfer()" [disabled]="!choices.value()?.accounts?.length">Transfer funds</button> }
-    <button hlmButton data-variant="primary" (click)="edit()" [disabled]="!store.demo && !choices.value()?.accounts?.length"><app-finance-icon name="add" /> Add transaction</button>
+    <button hlmButton data-variant="primary" (click)="edit()" [disabled]="!store.demo && !choices.value()?.accounts?.length">Add transaction</button>
   </div>
 </div>
 <app-request-status [loading]="choices.loading()" [error]="choices.error()" (retry)="loadChoices()" />
@@ -24,10 +24,13 @@
     <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable transaction table">
       <table class="ledger responsive-ledger" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Description</th><th role="columnheader">Date</th><th role="columnheader">Account</th><th role="columnheader">Source</th><th role="columnheader">Status</th><th role="columnheader" class="amount">Amount</th><th role="columnheader">Actions</th></tr></thead>
         <tbody role="rowgroup">@for (row of rows(); track row.id) {
-          <tr role="row"><td role="cell"><div class="row-identity"><app-finance-icon [name]="row.direction === 'Income' ? 'income' : row.direction === 'Transfer' ? 'transactions' : 'expense'" /><div><strong>{{ row.name }}</strong><small class="block">{{ categoryName(row.categoryId) }}</small></div></div></td><td role="cell"><span class="mobile-label" aria-hidden="true">Date</span><time [attr.datetime]="row.date">{{ row.date }}</time></td>
+          <tr role="row"><td role="cell"><strong>{{ row.name }}</strong><small class="block">{{ categoryName(row.categoryId) }}</small></td><td role="cell"><span class="mobile-label" aria-hidden="true">Date</span><time [attr.datetime]="row.date">{{ row.date }}</time></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Account</span>{{ accountName(row.accountId) }} @if (row.draft?.to_account_id; as destination) { → {{ accountName(destination) }} }</td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Source</span><div class="flex flex-wrap gap-1">@for (source of row.sources?.length ? row.sources : [row.source]; track source) { <app-source-label [source]="source" /> }</div></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Status</span><span class="badge" [class.pending]="row.status === 'Pending'">{{ row.status }}</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Status</span>
+              @if (row.status === 'Pending') { <span class="badge pending">Pending</span> }
+              @else { <span class="muted">{{ row.status }}</span> }
+            </td>
             <td role="cell" class="amount" [class.income]="row.direction === 'Income'"><span class="mobile-label" aria-hidden="true">Amount</span>{{ row.direction === 'Transfer' ? '⇄ ' : row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount, row.currency) }}</td>
             <td role="cell" class="row-action-cell"><div class="row-actions">
               <button hlmButton (click)="details(row)" [attr.aria-label]="'Details for ' + row.name">Details</button>

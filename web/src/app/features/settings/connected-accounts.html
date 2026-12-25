@@ -1,21 +1,20 @@
 <div class="page-head">
-  <div><h1>Connected accounts</h1><p>Manage Gmail access and review imported transactions.</p></div>
+  <h1>Connected accounts</h1>
   <a hlmButton routerLink="/settings">Back to settings</a>
 </div>
 @if (demo) {
   <p class="status-note mb-4">Synthetic demo · No Google access or live ledger writes</p>
 }
-<div class="two-columns">
   <section class="panel" aria-labelledby="gmail-connection">
     <div class="flex flex-wrap justify-between items-center gap-2">
-      <h2 id="gmail-connection"><app-finance-icon name="gmail" /> Gmail connection</h2><span class="badge">{{ statusText() }}</span>
+      <h2 id="gmail-connection">Gmail connection</h2><span class="badge">{{ statusText() }}</span>
     </div>
     @if (demo && sandbox.connected()) {
       <p class="panel-sub">{{ sandbox.mailbox }}</p>
     } @else if (connection()?.status === 'connected') {
       <p class="panel-sub">One Google mailbox linked. Its address is not exposed by the server.</p>
     } @else if (connection()?.status === 'reauthorization_required') {
-      <p class="panel-sub">Google authorization expired or was revoked. Reconnect before attempting another import.</p>
+      <p class="panel-sub">Google access expired or was revoked. Reconnect to import again.</p>
     }
     @if (!unavailable()) {
       <app-request-status [loading]="request.loading() || busy()" [error]="request.error()" (retry)="load()" />
@@ -23,6 +22,7 @@
       <p class="section-gap">Gmail authorization is not enabled on this server.</p>
       <a hlmButton data-variant="outline" class="section-gap" routerLink="/settings/gmail/demo">Explore synthetic demo</a>
     }
+    <p class="panel-sub gmail-privacy">Gmail access is optional and separate from signing in. The server keeps credentials and uses read-only access. Imports require review before posting.</p>
     <div class="flex flex-wrap gap-2 section-gap">
       @if (demo ? !sandbox.connected() : connection()?.status === 'disconnected' || connection()?.status === 'reauthorization_required') {
         <button hlmButton data-variant="primary" (click)="connect()" [disabled]="busy() || request.loading()">
@@ -36,16 +36,10 @@
       }
     </div>
   </section>
-  <section class="panel">
-    <h2><app-finance-icon name="privacy" /> Permissions and privacy</h2>
-    <p class="panel-sub">Google consent is optional and separate from signing in to TrueSpend. The backend requests read-only Gmail access; provider credentials stay on the server.</p>
-    <p class="section-gap">When mailbox import is enabled, it reads the chosen history window. Imported candidates require review before they can affect balances.</p>
-  </section>
-</div>
 
 <section class="panel section-gap" aria-labelledby="import-history">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <div><h2 id="import-history"><app-finance-icon name="sync" /> Import history</h2>
+    <div><h2 id="import-history">Import history</h2>
       <p class="panel-sub">Last successful sync:
         @if (lastSync()) { {{ lastSync() | date:'medium' }} }
         @else { Never }
@@ -59,18 +53,29 @@
       @if (demo && sandbox.connected()) { <button hlmButton (click)="sync(true)">Simulate import failure</button> }
       @if (!demo) {
         <button hlmButton data-variant="secondary" (click)="syncNew()"
-          [disabled]="busy() || !!activeImport() || connection()?.status !== 'connected'"><app-finance-icon name="sync" /> Sync new messages</button>
+          [disabled]="busy() || !!activeImport() || connection()?.status !== 'connected'">Sync new messages</button>
       }
     </div>
   </div>
   @if (message()) { <app-state-message kind="success" [title]="message()" /> }
   @if (error()) { <app-state-message kind="error" [title]="error()" /> }
   @if (!demo) {
-    <div class="flex flex-wrap gap-4 section-gap">
-      <label>From (UTC) <input hlmInput #start type="date" [disabled]="!!activeImport()" (input)="dateFrom.set(start.value)"></label>
-      <label>Until (exclusive UTC) <input hlmInput #end type="date" [disabled]="!!activeImport()" (input)="dateTo.set(end.value)"></label>
+    <div brnCollapsible class="section-gap">
+      <div class="flex flex-wrap items-center gap-2">
+        <button hlmButton brnCollapsibleTrigger>Import dates</button>
+        <span class="muted import-window">
+          @if (dateFrom() && dateTo()) {
+            {{ dateFrom() }} to before {{ dateTo() }} (UTC)
+          } @else if (dateFrom() || dateTo()) {
+            Select both dates.
+          } @else { Last 7 UTC calendar days }
+        </span>
+      </div>
+      <div brnCollapsibleContent class="flex flex-wrap gap-3 disclosure-content">
+        <label>From (UTC) <input hlmInput #start type="date" [disabled]="!!activeImport()" (input)="dateFrom.set(start.value)"></label>
+        <label>Until (exclusive UTC) <input hlmInput #end type="date" [disabled]="!!activeImport()" (input)="dateTo.set(end.value)"></label>
+      </div>
     </div>
-    <p class="panel-sub">Leave dates blank to import the last seven UTC calendar days.</p>
     @if (progress(); as batch) {
       <p class="status-note section-gap" role="status">{{ stageLabels[batch.stage] }} · {{ batchLabels[batch.status] }}:
         {{ batch.pages_processed }} pages read, {{ batch.staged }} new observations,
@@ -104,5 +109,5 @@
         }</tbody>
       </table>
     </div>
-  } @else { <app-state-message title="No imports yet" message="Connect the synthetic mailbox and run your first import." /> }
+  } @else { <app-state-message title="No imports yet" /> }
 </section>

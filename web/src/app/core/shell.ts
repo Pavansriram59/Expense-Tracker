@@ -50,7 +50,6 @@ export class Shell {
   readonly ledgerMatch: IsActiveMatchOptions = { paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored' };
   readonly icons = icons;
   readonly sidebar = inject(HlmSidebarService);
-  readonly title = signal('Overview');
   private readonly router = inject(Router);
   private focusContentAfterClose = false;
   private readonly content = viewChild<ElementRef<HTMLElement>>('content');
@@ -59,8 +58,6 @@ export class Shell {
     this.router.events.pipe(filter(event => event instanceof NavigationEnd ||
       (event instanceof NavigationSkipped && event.code === NavigationSkippedCode.IgnoredSameUrlNavigation)),
       takeUntilDestroyed()).subscribe(() => {
-      const current = this.router.routerState.snapshot.root.firstChild?.firstChild?.title;
-      this.title.set(current ?? 'Overview');
       if (this.sidebar.openMobile()) {
         this.focusContentAfterClose = true;
         this.sidebar.setOpenMobile(false);

@@ -1,7 +1,7 @@
-<div class="page-head"><div><h1>Settings</h1><p>Manage your profile, preferences and connections.</p></div></div>
+<div class="page-head"><h1>Settings</h1></div>
     <div class="two-columns">
       <section class="panel profile-panel">
-        <h2><app-finance-icon name="settings" /> Profile</h2>
+        <h2>Profile</h2>
         <form [formGroup]="form" (ngSubmit)="save()" (input)="saved.set(false)" class="grid mt-4">
           <div class="field">
             <label class="field-label" for="settings-name">Full name</label>
@@ -21,7 +21,7 @@
         @if (error()) { <app-state-message kind="error" [title]="error()" /> }
       </section>
       <section class="panel">
-        <h2><app-finance-icon name="moon" /> Appearance</h2><p class="panel-sub">Choose the color theme for this browser.</p>
+        <h2>Appearance</h2>
         <div brnRadioGroup class="theme-options" aria-label="Color theme" [value]="preferences.theme()" (valueChange)="preferences.theme.set($event ?? preferences.theme())">
           <brn-radio value="light" aria-label="Light">
             <span target class="choice"><span class="radio-indicator" aria-hidden="true"></span>Light</span>
@@ -32,9 +32,8 @@
         </div>
       </section>
       <section class="panel">
-        <h2><app-finance-icon name="gmail" /> Connected accounts</h2>
-        <p class="panel-sub">Gmail access is optional and separate from your TrueSpend sign-in. Imports enter review before posting.</p>
-        @if (store.demo) { <span class="badge">Not connected</span> }
+        <h2>Connected accounts</h2>
+        <p class="panel-sub">Optional Gmail imports go to review before posting.</p>
         <a hlmButton class="section-gap" routerLink="/settings/gmail">Manage Gmail</a>
         @if (!store.demo) { <a hlmButton class="section-gap" routerLink="/settings/gmail/demo">Synthetic demo</a> }
       </section>

@@ -43,7 +43,7 @@ test('budgets, savings and date-range analytics use the live ledger', async ({ p
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(budget.getByText('Over budget', { exact: true })).toBeVisible();
 
-  await page.getByRole('main').getByRole('link', { name: 'Savings goals', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Savings goals', exact: true }).click();
   await page.getByRole('button', { name: 'Create savings goal', exact: true }).click();
   await page.getByLabel('Goal name').fill('Emergency fund');
   await page.getByLabel('Target (INR)').fill('1000');
@@ -62,6 +62,7 @@ test('budgets, savings and date-range analytics use the live ledger', async ({ p
   await page.getByLabel('Through (UTC)').fill('2026-07-01');
   await page.getByRole('button', { name: 'Apply dates', exact: true }).click();
   await expect(page.getByText(/2026-06-01 through 2026-07-01/)).toBeVisible();
+  await page.getByRole('button', { name: 'All category totals' }).click();
   await expect(page.getByText('Food & dining', { exact: true })).toBeVisible();
   await expect(page.getByText(/2026-06 · Food & dining/)).toBeVisible();
   await expect(page.getByText('Emergency fund', { exact: true })).toBeVisible();

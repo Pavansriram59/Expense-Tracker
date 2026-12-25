@@ -1,6 +1,5 @@
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
 import { HlmButton } from '../../shared/helm-controls';
-import { FinanceIcon } from '../../shared/finance-icon';
 import { Component, computed, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { FinanceApi } from '../../core/api/finance-api';
@@ -12,7 +11,7 @@ import { openEditor, options } from '../../shared/editor';
 
 /** Default and user-created categories. */
 @Component({
-  imports: [FinanceIcon, HlmButton, RequestStatus],
+  imports: [HlmButton, RequestStatus],
   styleUrl: './categories.css', templateUrl: './categories.html',
 })
 export class Categories {
