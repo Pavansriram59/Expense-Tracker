@@ -1,6 +1,7 @@
 :host { display: block; padding: var(--space-lg); }
 .editor-fields { display: grid; gap: var(--space-field); margin-block: var(--space-field); }
 .editor-fields:empty { margin: 0; }
+.hlm-button[data-variant='destructive'] { color: var(--danger); border-color: currentColor; }
 @media (min-width: 769px) {
   .editor-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .editor-fields > .status-note, .editor-fields > .field:only-child { grid-column: 1 / -1; }

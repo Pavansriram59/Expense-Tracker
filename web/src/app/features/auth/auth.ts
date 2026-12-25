@@ -1,4 +1,5 @@
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
+import { BackNavigation } from '../../shared/back-navigation';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -11,7 +12,7 @@ import { icons } from '../../shared/icons';
 
 /** UI-only login, account creation and password reset preview. */
 @Component({
-  imports: [RouterLink, ReactiveFormsModule, HlmButton, HlmInput, FaIconComponent],
+  imports: [BackNavigation, RouterLink, ReactiveFormsModule, HlmButton, HlmInput, FaIconComponent],
   styleUrl: './auth.css', templateUrl: './auth.html',
 })
 export class Auth {

@@ -6,8 +6,8 @@ const publicRoutes = [
 ] as const;
 const privateRoutes = [
   ['/', 'Financial overview'], ['/dashboard', 'Financial overview'], ['/accounts', 'Accounts'],
-  ['/transactions', 'Transactions'], ['/transactions/review', 'Pending transaction review'],
-  ['/transactions/review/demo', 'Pending transaction review'], ['/categories', 'Categories'],
+  ['/transactions', 'Transactions'], ['/transactions/review', 'Pending review'],
+  ['/transactions/review/demo', 'Pending review'], ['/categories', 'Categories'],
   ['/budgets', 'Budgets'], ['/savings-goals', 'Savings goals'], ['/analytics', 'Analytics'],
   ['/recurring', 'Recurring payments'], ['/splits', 'Split expenses'], ['/settings', 'Settings'],
   ['/settings/gmail', 'Connected accounts'], ['/settings/gmail/demo', 'Connected accounts'],

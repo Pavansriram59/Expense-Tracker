@@ -1,9 +1,9 @@
-<div class="field-caption">
+<div class="field-caption" [class.sr-only]="hideLabel()">
   <label class="field-label" [for]="controlId">{{ label() }}</label>
   @if (required()) { <span aria-hidden="true">*</span> }
 </div>
 <brn-popover #popover="brnPopover" brnSelect align="start" [sideOffset]="4" [value]="selection()" [disabled]="isDisabled()"
-  [autoFocus]="'#' + listId" [closeDelay]="0" [aria-label]="label()"
+  [autoFocus]="'#' + listId" [closeDelay]="0" closeOnOutsidePointerEvents [aria-modal]="false" [aria-label]="label()"
   [itemToString]="itemToString" (valueChange)="choose($event)" (closed)="touch()">
   <button type="button" brnSelectTrigger [id]="controlId" [forceInvalid]="invalid()"
     [attr.aria-required]="required() || null" [attr.aria-invalid]="invalid() || null"

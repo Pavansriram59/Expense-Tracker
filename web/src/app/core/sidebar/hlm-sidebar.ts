@@ -2,7 +2,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Directive, inject, input, output } from '@angular/core';
 import { BrnSheet, BrnSheetClose, BrnSheetContent } from '@spartan-ng/brain/sheet';
-import { BrnTooltip, provideBrnTooltipDefaultOptions } from '@spartan-ng/brain/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { HlmButton } from '../../shared/helm-controls';
 import { icons } from '../../shared/icons';
@@ -68,13 +67,9 @@ export class HlmSidebarMenuItem {}
 @Directive({ selector: '[hlmSidebarFooter]', host: { 'data-slot': 'sidebar-footer' } })
 export class HlmSidebarFooter {}
 
-/** Navigation link with the official Sidebar active and tooltip slots. */
+/** Navigation link with the official Sidebar active slot. */
 @Directive({
   selector: 'a[hlmSidebarMenuButton]',
-  providers: [provideBrnTooltipDefaultOptions({
-    position: 'right', showDelay: 150, tooltipContentClasses: 'finance-tooltip',
-  })],
-  hostDirectives: [{ directive: BrnTooltip, inputs: ['brnTooltip: tooltip', 'tooltipDisabled'] }],
   host: { 'data-slot': 'sidebar-menu-button', '[attr.data-active]': 'isActive()' },
 })
 export class HlmSidebarMenuButton {

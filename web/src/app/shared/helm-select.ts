@@ -1,5 +1,8 @@
-import { Component, computed, forwardRef, input, model, signal, viewChild } from '@angular/core';
+import { Component, computed, forwardRef, inject, input, model, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { NavigationStart, Router } from '@angular/router';
+import { filter } from 'rxjs';
 import { BrnPopover, BrnPopoverContent } from '@spartan-ng/brain/popover';
 import {
   BrnSelect, BrnSelectContent, BrnSelectItem, BrnSelectList, BrnSelectTrigger, BrnSelectValue,
@@ -25,6 +28,7 @@ export class HlmSelect<T extends string> implements ControlValueAccessor {
   readonly controlId = `finance-select-${++HlmSelect.nextId}`;
   readonly listId = this.controlId + '-options';
   readonly label = input.required<string>();
+  readonly hideLabel = input(false);
   readonly options = input.required<readonly SelectOption<T>[]>();
   readonly placeholder = input('Choose an option');
   readonly required = input(false);
@@ -37,8 +41,14 @@ export class HlmSelect<T extends string> implements ControlValueAccessor {
   readonly selection = computed(() => this.options().some(option => option.value === this.value()) ? this.value() : null);
   readonly itemToString = (value: T) => this.options().find(option => option.value === value)?.label ?? '';
   readonly brain = viewChild<BrnSelect<T>>(BrnSelect);
+  private readonly popover = viewChild(BrnPopover);
   private onChange?: (value: T) => void;
   private onTouched?: () => void;
+
+  constructor() {
+    inject(Router).events.pipe(filter(event => event instanceof NavigationStart), takeUntilDestroyed())
+      .subscribe(() => this.popover()?.close());
+  }
 
   /** Pass a user choice to both the signal and Angular form consumers. */
   choose(value: T | null): void {

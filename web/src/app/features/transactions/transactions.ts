@@ -1,7 +1,12 @@
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
 import { HlmSelect } from '../../shared/helm-select';
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
-import { SourceLabel } from '../../shared/source-label';
+import { DatePipe } from '@angular/common';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faEllipsis, faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
+import { HlmTableImports } from '../../shared/helm-table';
+import { HlmBadge } from '../../shared/helm-badge';
+import { HlmDropdownMenuImports } from '../../shared/helm-dropdown-menu';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, forkJoin, map } from 'rxjs';
@@ -17,12 +22,15 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Searchable transaction ledger with mock manual entry and import review. */
 @Component({
-  imports: [SourceLabel, HlmButton, HlmInput, HlmSelect, StateMessage, RequestStatus, RouterLink],
-  styleUrl: './transactions.css', templateUrl: './transactions.html',
+  imports: [DatePipe, FaIconComponent, HlmButton, HlmInput, HlmSelect, HlmTableImports, HlmBadge,
+    HlmDropdownMenuImports, StateMessage, RequestStatus, RouterLink],
+  styleUrls: ['../../shared/helm-ledger.css', './transactions.css'], templateUrl: './transactions.html',
 })
 export class Transactions {
   readonly store = inject(FinanceStore);
   readonly inr = inr;
+  protected readonly searchIcon = faMagnifyingGlass;
+  protected readonly moreIcon = faEllipsis;
   readonly query = signal('');
   readonly directionOptions = [{ value: '', label: 'All types' }, ...options(this.store.demo
     ? ['Income', 'Expense'] : ['Income', 'Expense', 'Transfer'])];
@@ -33,9 +41,12 @@ export class Transactions {
   readonly direction = signal('');
   readonly source = signal('');
   readonly status = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('status') === 'Pending' ? 'Pending' : '');
+  readonly filtersActive = computed(() => !!(this.query() || this.direction() || this.source() || this.status()));
   private readonly api = inject(FinanceApi);
   readonly page = signal(1);
   readonly request = requestState<Page<LedgerRow>>();
+  readonly ledgerLoading = computed(() => this.request.loading() ||
+    (!this.store.demo && !this.request.value() && !this.request.error()));
   readonly choices = requestState<{ accounts: RealAccount[]; categories: Category[] }>();
   readonly rows = computed<LedgerRow[]>(() => !this.store.demo ? this.request.value()?.items ?? [] : this.store.transactions().filter(row =>
     (!this.direction() || row.direction === this.direction()) &&
@@ -75,6 +86,27 @@ export class Transactions {
   filter(target: 'query' | 'source' | 'direction' | 'status', value: string): void {
     this[target].set(value);
     this.page.set(1);
+  }
+
+  /** Restore the default ledger view and restart at the first page. */
+  clearFilters(): void {
+    this.query.set('');
+    this.direction.set('');
+    this.source.set('');
+    this.status.set('');
+    this.page.set(1);
+  }
+
+  /** Let the dropdown restore trigger focus before opening a row dialog. */
+  rowAction(row: LedgerRow, action: 'details' | 'review' | 'edit' | 'void'): void {
+    queueMicrotask(() => {
+      switch (action) {
+        case 'details': this.details(row); break;
+        case 'review': this.edit(row, true); break;
+        case 'edit': this.edit(row); break;
+        case 'void': this.voidRow(row); break;
+      }
+    });
   }
 
   /** Resolve the account's current display name. */
@@ -140,7 +172,7 @@ export class Transactions {
   /** Confirm voiding; the server reverses the account effects. */
   voidRow(row: LedgerRow): void {
     openEditor(this.dialog, {
-      title: 'Void ' + row.name, action: 'Void transaction', fields: [],
+      title: 'Void ' + row.name, action: 'Void transaction', fields: [], destructive: true,
       message: 'This reverses the balance changes and keeps the entry in your history.',
       save: async () => { await firstValueFrom(this.api.void(row.id)); this.request.retry(); },
     });

@@ -1,72 +1,121 @@
 <div class="page-head">
-  <div><h1>Pending transaction review</h1><p>Check the amount, account and source before posting.</p></div>
-  <a hlmButton [routerLink]="demo ? '/settings/gmail/demo' : '/transactions'">{{ demo ? 'Back to demo imports' : 'Back to transactions' }}</a>
+  <div class="flex items-center gap-2">
+    <app-back-navigation [destination]="demo ? '/settings/gmail/demo' : '/transactions'"
+      [label]="demo ? 'Back to demo imports' : 'Back to transactions'" />
+    <h1>Pending review</h1>
+  </div>
 </div>
-@if (demo) { <p class="status-note mb-4">Synthetic demo · Decisions stay here and do not affect your ledger</p> }
-<app-request-status [loading]="request.loading() || context.loading()" [error]="request.error() || context.error()"
-  (retry)="request.retry(); context.retry()" />
-@if (demo || request.value()) {
-  <section class="panel" aria-label="Unposted imports">
-    @if (rows().length) {
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Pending transactions">
-        <table class="ledger responsive-ledger" role="table">
-          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Payment</th><th role="columnheader" scope="col">Date (UTC)</th><th role="columnheader" scope="col">Account</th><th role="columnheader" scope="col">Source</th><th role="columnheader" scope="col">Review</th><th role="columnheader" scope="col" class="amount">Amount</th><th role="columnheader" scope="col">Actions</th></tr></thead>
-          <tbody role="rowgroup">
-            @for (row of rows(); track row.id) {
-              <tr role="row">
-                <td role="cell"><strong>{{ row.name }}</strong><br><small>{{ row.observationKind === 'refund' ? 'Refund' :
-                  row.observationKind === 'reversal' ? 'Reversal' :
-                  row.unknownDirection && !row.draft ? 'Unknown direction' : row.direction }}</small></td>
-                <td role="cell"><span class="mobile-label" aria-hidden="true">Date (UTC)</span>
-                  @if (row.date) { <time [attr.datetime]="row.date">{{ row.date }}</time> } @else { Unknown }
-                </td><td role="cell"><span class="mobile-label" aria-hidden="true">Account</span>{{ accountName(row) }}</td>
-                <td role="cell"><span class="mobile-label" aria-hidden="true">Source</span><div class="flex flex-wrap gap-1">@for (source of row.sources?.length ? row.sources : [row.source]; track source) { <app-source-label [source]="source" /> }</div></td>
-                <td role="cell">
-                  <small>Parse confidence {{ (row.confidence * 100).toFixed(0) }}%</small>
-                  @if (row.confidence < 0.8 || duplicate(row)) {
-                    <div class="review-warnings">
-                      @if (row.confidence < 0.8) { <span class="badge pending">Needs attention</span> }
-                      @if (duplicate(row)) { <span class="badge pending">Possible duplicate</span> }
-                    </div>
-                  }
-                </td>
-                <td role="cell" class="amount"><span class="mobile-label" aria-hidden="true">Amount</span>{{ inr(row.amount, row.currency) }}</td>
-                <td role="cell" class="row-action-cell" brnCollapsible>
-                  <div class="row-actions">
-                    @if (!adjustment(row)) {
-                      <button hlmButton data-variant="outline" (click)="edit(row, true)" [disabled]="!choices()" [attr.aria-label]="'Confirm ' + row.name">Confirm</button>
-                      <button hlmButton brnCollapsibleTrigger [attr.aria-label]="'More actions for ' + row.name + ' (' + row.source + ')'">More</button>
-                    } @else {
-                      <button hlmButton (click)="reject(row)" [attr.aria-label]="'Reject ' + row.name">Reject</button>
-                    }
+@if (demo) { <p class="demo-note">Demo decisions don’t affect your ledger.</p> }
+
+<section class="panel review-panel" aria-label="Unposted imports">
+  @if (request.loading() || context.loading() || request.error() || context.error()) {
+    <div class="queue-state">
+      <app-request-status [loading]="request.loading() || context.loading()" [error]="request.error() || context.error()"
+        (retry)="request.retry(); context.retry()" />
+    </div>
+  }
+  @if (rows().length) {
+    <div hlmTableContainer class="queue-scroll" tabindex="0" role="region" aria-label="Pending transactions">
+      <table hlmTable role="table" aria-label="Pending transactions" [attr.aria-busy]="request.loading()">
+        <thead hlmTHead role="rowgroup">
+          <tr hlmTr role="row">
+            <th hlmTh role="columnheader" scope="col" class="payment">Payment</th>
+            <th hlmTh role="columnheader" scope="col" class="account">Account</th>
+            <th hlmTh role="columnheader" scope="col" class="source">Source</th>
+            <th hlmTh role="columnheader" scope="col" class="amount">Amount</th>
+            <th hlmTh role="columnheader" scope="col" class="actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody hlmTBody role="rowgroup">
+          @for (row of rows(); track row.id) {
+            @let isAdjustment = adjustment(row);
+            @let needsAttention = row.confidence < 0.8;
+            @let possibleDuplicate = duplicate(row);
+            @let directionMissing = !isAdjustment && row.unknownDirection && !row.draft;
+            @let detailsMissing = !row.date || (!isAdjustment && (!row.accountId || directionMissing));
+            <tr hlmTr role="row">
+              <td hlmTd role="cell" class="payment">
+                <strong class="merchant" tabindex="0" [hlmTooltip]="paymentDetails">{{ row.name }}</strong>
+                <ng-template #paymentDetails>
+                  <span class="tooltip-payment">{{ row.name }}</span>
+                  <span class="tooltip-confidence">Parse confidence {{ (row.confidence * 100).toFixed(0) }}%</span>
+                </ng-template>
+                <div class="payment-secondary">
+                  <div class="payment-meta">
+                    <span [class.missing-detail]="directionMissing">{{ row.observationKind === 'refund' ? 'Refund' :
+                      row.observationKind === 'reversal' ? 'Reversal' :
+                      directionMissing ? 'Unknown direction' : row.direction }}</span>
+                    <span class="payment-date">
+                      <span aria-hidden="true">· </span>
+                      @if (row.date) { <time [attr.datetime]="row.date">{{ row.date }} UTC</time> }
+                      @else { <span class="missing-detail">Date unknown</span> }
+                    </span>
                   </div>
-                  @if (!adjustment(row)) {
-                    <div brnCollapsibleContent class="row-actions disclosure-content review-options">
-                      <button hlmButton (click)="edit(row)" [disabled]="!choices()" [attr.aria-label]="'Edit ' + row.name">Edit</button>
-                      <button hlmButton (click)="reject(row)" [attr.aria-label]="'Reject ' + row.name">Reject</button>
+                  @if (possibleDuplicate || needsAttention || detailsMissing) {
+                    <span hlmBadge variant="warning">
+                      @if (possibleDuplicate && needsAttention) { Possible duplicate · Low confidence }
+                      @else if (possibleDuplicate) { Possible duplicate }
+                      @else if (needsAttention) { Needs attention }
+                      @else { Missing details }
+                    </span>
+                  }
+                </div>
+              </td>
+              <td hlmTd role="cell" class="account">
+                <span class="compact-label" aria-hidden="true">Account</span>
+                <span [class.missing-detail]="!row.accountId">{{ accountName(row) }}</span>
+              </td>
+              <td hlmTd role="cell" class="source">
+                <div class="badges">
+                  @for (source of row.sources?.length ? row.sources : [row.source]; track source) {
+                    <span hlmBadge variant="outline">{{ source }}</span>
+                  }
+                </div>
+              </td>
+              <td hlmTd role="cell" class="amount">{{ inr(row.amount, row.currency) }}</td>
+              <td hlmTd role="cell" class="actions">
+                <div class="action-group">
+                  @if (!isAdjustment) {
+                    <button type="button" hlmButton data-variant="primary" class="confirm-button"
+                      (click)="edit(row, true)" [disabled]="!choices()" [attr.aria-label]="'Confirm ' + row.name">Confirm</button>
+                  }
+                  <button type="button" hlmButton data-variant="icon" class="menu-button" [hlmDropdownMenuTrigger]="menu"
+                    [attr.aria-label]="'More actions for ' + row.name + ' (' + row.source + ')'">
+                    <fa-icon [icon]="moreIcon" aria-hidden="true" />
+                  </button>
+                </div>
+                <ng-template #menu>
+                  <hlm-dropdown-menu [attr.aria-label]="'Actions for ' + row.name">
+                    @if (!isAdjustment) {
+                      <button type="button" hlmDropdownMenuItem [disabled]="!choices()" (triggered)="reviewAction(row, 'edit')">Edit</button>
                       @if (canFindMatch(row)) {
-                        <button hlmButton (click)="findMatch(row)" [attr.aria-label]="'Find match for ' + row.name">Find match</button>
+                        <button type="button" hlmDropdownMenuItem (triggered)="reviewAction(row, 'match')">Find match</button>
                       }
                       @if (row.direction === 'Expense') {
-                        <button hlmButton (click)="edit(row, true, true)" [disabled]="!choices()" [attr.aria-label]="'Confirm shared expense ' + row.name">Confirm shared</button>
+                        <button type="button" hlmDropdownMenuItem [disabled]="!choices()"
+                          (triggered)="reviewAction(row, 'shared')">Confirm shared expense</button>
                       }
-                    </div>
-                  }
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    } @else {
-      <app-state-message title="No pending transactions" [message]="demo ? 'Run a synthetic import to add candidates.' : 'New Gmail and SMS candidates appear here first.'" />
-    }
-    @if (request.value(); as result) {
-      <div class="flex items-center justify-between section-gap">
-        <button hlmButton [disabled]="page() === 1 || request.loading()" (click)="page.set(page() - 1)">Previous</button>
-        <span>Page {{ result.page }}</span>
-        <button hlmButton [disabled]="!result.has_more || request.loading()" (click)="page.set(page() + 1)">Next</button>
-      </div>
-    }
-  </section>
-}
+                    }
+                    <button type="button" hlmDropdownMenuItem class="reject-item" (triggered)="reviewAction(row, 'reject')">Reject</button>
+                  </hlm-dropdown-menu>
+                </ng-template>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if ((demo || request.value()) && !request.loading() && !request.error()) {
+    <div class="queue-state">
+      <app-state-message title="No pending transactions"
+        [message]="demo ? 'Run a synthetic import to add candidates.' : 'New Gmail and SMS candidates appear here first.'" />
+    </div>
+  }
+  @if (request.value(); as result) {
+    <div class="pagination" aria-label="Pending review pages" role="group">
+      <button type="button" hlmButton [disabled]="page() === 1 || request.loading()" (click)="page.set(page() - 1)">Previous</button>
+      <span>Page {{ result.page }}</span>
+      <button type="button" hlmButton [disabled]="!result.has_more || request.loading()" (click)="page.set(page() + 1)">Next</button>
+    </div>
+  }
+</section>

@@ -1,14 +1,14 @@
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { IsActiveMatchOptions, NavigationEnd, NavigationSkipped, NavigationSkippedCode, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { IsActiveMatchOptions, NavigationEnd, NavigationSkipped, NavigationSkippedCode, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { BrnTooltip, provideBrnTooltipDefaultOptions } from '@spartan-ng/brain/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { HlmSidebarImports } from './sidebar/hlm-sidebar';
 import { HlmSidebarService } from './sidebar/hlm-sidebar.service';
 import { icons } from '../shared/icons';
 import { HlmButton } from '../shared/helm-controls';
+import { HlmTooltip } from '../shared/helm-tooltip';
 import { notify } from '../shared/notification';
 import { FinanceStore } from '../state/finance-store';
 import { BrowserSession } from './api/session';
@@ -35,9 +35,9 @@ const navigation = [
 
 /** Responsive app navigation and profile actions. */
 @Component({
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, HlmButton, BrnTooltip, FaIconComponent,
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, HlmButton, HlmTooltip, FaIconComponent,
     CdkMenu, CdkMenuItem, CdkMenuTrigger, HlmSidebarImports],
-  providers: [HlmSidebarService, provideBrnTooltipDefaultOptions({ tooltipContentClasses: 'finance-tooltip', position: 'bottom' })],
+  providers: [HlmSidebarService],
   styleUrl: './shell.css', templateUrl: './shell.html',
 })
 export class Shell {
@@ -53,8 +53,11 @@ export class Shell {
   private readonly router = inject(Router);
   private focusContentAfterClose = false;
   private readonly content = viewChild<ElementRef<HTMLElement>>('content');
+  private readonly profileTrigger = viewChild(CdkMenuTrigger);
 
   constructor() {
+    this.router.events.pipe(filter(event => event instanceof NavigationStart), takeUntilDestroyed())
+      .subscribe(() => this.profileTrigger()?.close());
     this.router.events.pipe(filter(event => event instanceof NavigationEnd ||
       (event instanceof NavigationSkipped && event.code === NavigationSkippedCode.IgnoredSameUrlNavigation)),
       takeUntilDestroyed()).subscribe(() => {

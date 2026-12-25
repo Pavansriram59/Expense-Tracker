@@ -1,24 +1,95 @@
 <div class="page-head">
-      <h1>Accounts</h1>
-      <button hlmButton data-variant="primary" (click)="edit()">Add account</button>
-    </div>
-    <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
-    @if (store.demo || request.value()) { <div class="cards">
-      @for (row of rows(); track row.id) {
-        <article class="panel stat">
-          <div class="account-kind">
-            <h2>{{ row.name }}</h2>
-            <small>{{ row.kind }}@if (archived(row)) { · Archived }</small>
+  <h1>Accounts</h1>
+  <button hlmButton type="button" data-variant="primary" (click)="edit()">Add account</button>
+</div>
+
+@if (request.loading()) {
+  <p role="status" class="sr-only">{{ request.value() ? 'Updating accounts…' : 'Loading accounts…' }}</p>
+}
+@if (request.error()) {
+  <app-request-status [loading]="false" [error]="request.error()" (retry)="request.retry()" />
+}
+
+@if (request.loading() && !request.value()) {
+  <div class="account-grid" aria-hidden="true">
+    @for (placeholder of [1, 2, 3]; track placeholder) {
+      <div hlmCard class="account-card">
+        <div hlmCardHeader class="account-heading">
+          <div hlmSkeleton class="account-icon"></div>
+          <div>
+            <div hlmSkeleton class="skeleton-name"></div>
+            <div hlmSkeleton class="skeleton-meta"></div>
           </div>
-          <strong>{{ balance(row) }}</strong>
-          <small>{{ row.kind === 'Card' ? 'Current balance, including debt' : 'Current balance' }}</small>
-          <div class="tile-actions">
-            <button hlmButton (click)="details(row)">Details</button>
-            @if (!archived(row)) {
-              <button hlmButton (click)="edit(row)">Edit</button>
-              @if (!store.demo) { <button hlmButton (click)="archive(row)">Archive</button> }
-            }
+        </div>
+        <div hlmCardContent>
+          <div hlmSkeleton class="skeleton-label"></div>
+          <div hlmSkeleton class="skeleton-balance"></div>
+        </div>
+      </div>
+    }
+  </div>
+} @else if (cards().length) {
+  @if (overview().length) {
+    <section class="account-overview" aria-label="Active account balances">
+      @for (summary of overview(); track summary.currency) {
+        <dl class="balance-summary" [attr.aria-label]="summary.currency">
+          @if (summary.assets !== null) {
+            <div><dt>Asset balances <span>{{ summary.currency }}</span></dt><dd>{{ summary.assets }}</dd></div>
+          }
+          @if (summary.debt !== null) {
+            <div><dt>Card debt <span>{{ summary.currency }}</span></dt><dd class="debt">{{ summary.debt }}</dd></div>
+          }
+        </dl>
+      }
+    </section>
+  }
+  <section class="account-grid" aria-label="Your accounts">
+    @for (card of cards(); track card.row.id) {
+      <article hlmCard class="account-card" [attr.aria-labelledby]="'account-title-' + card.row.id">
+        <header hlmCardHeader class="account-heading">
+          <span class="account-icon"><fa-icon [icon]="card.type.icon" aria-hidden="true" /></span>
+          <div class="account-identity">
+            <h2 hlmCardTitle [id]="'account-title-' + card.row.id">{{ card.row.name }}</h2>
+            <p hlmCardDescription class="account-meta">
+              {{ card.type.label }}
+              @if (card.suffix) {
+                <span aria-hidden="true"> · •••• {{ card.suffix }}</span>
+                <span class="sr-only">ending in {{ card.suffix }}</span>
+              }
+            </p>
           </div>
-        </article>
-      } @empty { <app-state-message title="No accounts yet" /> }
-    </div> }
+          <div hlmCardAction>
+            <button hlmButton data-variant="icon" type="button" [hlmDropdownMenuTrigger]="menu"
+              [attr.aria-label]="'Actions for ' + card.row.name">
+              <fa-icon [icon]="moreIcon" aria-hidden="true" />
+            </button>
+          </div>
+          <ng-template #menu>
+            <hlm-dropdown-menu [attr.aria-label]="'Actions for ' + card.row.name">
+              <button hlmDropdownMenuItem type="button" (triggered)="openAction(card.row, 'details')">View details</button>
+              @if (!card.archived) {
+                <button hlmDropdownMenuItem type="button" (triggered)="openAction(card.row, 'edit')">Edit</button>
+                @if (!store.demo) {
+                  <button hlmDropdownMenuItem type="button" class="archive-item"
+                    (triggered)="openAction(card.row, 'archive')">Archive</button>
+                }
+              }
+            </hlm-dropdown-menu>
+          </ng-template>
+        </header>
+        <dl hlmCardContent class="account-balance">
+          <dt>
+            {{ card.liability ? 'Card debt' : card.kind === 'Card' && card.amount > 0 ? 'Card credit' : 'Current balance' }}
+            @if (card.archived) { <span> · Archived</span> }
+          </dt>
+          <dd [class.debt]="card.liability">{{ card.balance }}</dd>
+        </dl>
+      </article>
+    }
+  </section>
+} @else if (!request.error() && (store.demo || request.value())) {
+  <section hlmCard class="account-empty" aria-label="Getting started with accounts">
+    <app-state-message title="No accounts yet" message="Add a bank account, card, wallet, or cash account to start tracking balances." />
+    <button hlmButton type="button" data-variant="outline" (click)="edit()">Add your first account</button>
+  </section>
+}

@@ -2,54 +2,124 @@
   <h1>Transactions</h1>
   <div class="flex flex-wrap gap-2">
     <a hlmButton [routerLink]="store.demo ? '/transactions/review/demo' : '/transactions/review'">Review imports</a>
-    @if (!store.demo) { <button hlmButton data-variant="outline" (click)="transfer()" [disabled]="!choices.value()?.accounts?.length">Transfer funds</button> }
-    <button hlmButton data-variant="primary" (click)="edit()" [disabled]="!store.demo && !choices.value()?.accounts?.length">Add transaction</button>
+    @if (!store.demo) {
+      <button type="button" hlmButton data-variant="outline" (click)="transfer()" [disabled]="!choices.value()?.accounts?.length">Transfer funds</button>
+    }
+    <button type="button" hlmButton data-variant="primary" (click)="edit()"
+      [disabled]="!store.demo && !choices.value()?.accounts?.length">Add transaction</button>
   </div>
 </div>
 <app-request-status [loading]="choices.loading()" [error]="choices.error()" (retry)="loadChoices()" />
-<section class="panel" aria-label="Transaction history">
-  <div class="filter-bar" role="group" aria-label="Transaction filters">
-    @if (store.demo || status() !== 'Pending') {
-    <label class="filter-search">Search transactions<input hlmInput type="search" #search [value]="query()" maxlength="200" (input)="filter('query', search.value)"></label>
-    <app-select label="Type" [value]="direction()" [options]="directionOptions"
-    (valueChange)="filter('direction', $event ?? '')" />
-    <app-select label="Source" [value]="source()" [options]="sourceOptions"
-    (valueChange)="filter('source', $event ?? '')" />
+<section class="panel ledger-panel" aria-label="Transaction history">
+  <div class="ledger-filters" role="search" aria-label="Transaction filters">
+    <label class="search-field">
+      <span class="sr-only">Search transactions</span>
+      <fa-icon [icon]="searchIcon" aria-hidden="true" />
+      <input hlmInput type="search" #search [value]="query()" maxlength="200" placeholder="Search transactions"
+        (input)="filter('query', search.value)">
+    </label>
+    <app-select label="Type" [hideLabel]="true" [value]="direction()" [options]="directionOptions"
+      (valueChange)="filter('direction', $event ?? '')" />
+    <app-select label="Source" [hideLabel]="true" [value]="source()" [options]="sourceOptions"
+      (valueChange)="filter('source', $event ?? '')" />
+    <app-select label="Status" [hideLabel]="true" [value]="status()" [options]="statusOptions"
+      (valueChange)="filter('status', $event ?? '')" />
+    @if (filtersActive()) {
+      <button hlmButton type="button" (click)="clearFilters(); search.focus()">Clear filters</button>
     }
-    <app-select label="Status" [value]="status()" [options]="statusOptions"
-    (valueChange)="filter('status', $event ?? '')" />
   </div>
-  <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
+  @if (ledgerLoading() || request.error()) {
+    <div class="ledger-state">
+      <app-request-status [loading]="ledgerLoading()" [error]="request.error()" (retry)="request.retry()" />
+    </div>
+  }
   @if (rows().length) {
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable transaction table">
-      <table class="ledger responsive-ledger" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Description</th><th role="columnheader">Date</th><th role="columnheader">Account</th><th role="columnheader">Source</th><th role="columnheader">Status</th><th role="columnheader" class="amount">Amount</th><th role="columnheader">Actions</th></tr></thead>
-        <tbody role="rowgroup">@for (row of rows(); track row.id) {
-          <tr role="row"><td role="cell"><strong>{{ row.name }}</strong><small class="block">{{ categoryName(row.categoryId) }}</small></td><td role="cell"><span class="mobile-label" aria-hidden="true">Date</span><time [attr.datetime]="row.date">{{ row.date }}</time></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Account</span>{{ accountName(row.accountId) }} @if (row.draft?.to_account_id; as destination) { → {{ accountName(destination) }} }</td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Source</span><div class="flex flex-wrap gap-1">@for (source of row.sources?.length ? row.sources : [row.source]; track source) { <app-source-label [source]="source" /> }</div></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Status</span>
-              @if (row.status === 'Pending') { <span class="badge pending">Pending</span> }
-              @else { <span class="muted">{{ row.status }}</span> }
-            </td>
-            <td role="cell" class="amount" [class.income]="row.direction === 'Income'"><span class="mobile-label" aria-hidden="true">Amount</span>{{ row.direction === 'Transfer' ? '⇄ ' : row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount, row.currency) }}</td>
-            <td role="cell" class="row-action-cell"><div class="row-actions">
-              <button hlmButton (click)="details(row)" [attr.aria-label]="'Details for ' + row.name">Details</button>
-              @if (row.status === 'Pending') { <button hlmButton (click)="edit(row, true)" [disabled]="!store.demo && !choices.value()" [attr.aria-label]="'Review ' + row.name">Review</button> }
-              @else if (row.status === 'Posted') {
-                <button hlmButton (click)="edit(row)" [disabled]="!store.demo && !choices.value()" [attr.aria-label]="'Edit ' + row.name">Edit</button>
-                @if (!store.demo) { <button hlmButton (click)="voidRow(row)" [attr.aria-label]="'Void ' + row.name">Void</button> }
-              }
-            </div></td>
+    <div hlmTableContainer class="queue-scroll" tabindex="0" role="region" aria-label="Scrollable transaction table">
+      <table hlmTable role="table" aria-label="Transactions" [attr.aria-busy]="request.loading()">
+        <thead hlmTHead role="rowgroup">
+          <tr hlmTr role="row">
+            <th hlmTh scope="col" role="columnheader" class="description">Description</th>
+            <th hlmTh scope="col" role="columnheader" class="date">{{ store.demo ? 'Date' : 'Date (UTC)' }}</th>
+            <th hlmTh scope="col" role="columnheader" class="account">Account</th>
+            <th hlmTh scope="col" role="columnheader" class="source">Source</th>
+            <th hlmTh scope="col" role="columnheader" class="status">Status</th>
+            <th hlmTh scope="col" role="columnheader" class="amount">Amount</th>
+            <th hlmTh scope="col" role="columnheader" class="actions"><span class="sr-only">Actions</span></th>
           </tr>
-        }</tbody>
+        </thead>
+        <tbody hlmTBody role="rowgroup">
+          @for (row of rows(); track row.id) {
+            <tr hlmTr role="row">
+              <td hlmTd role="cell" class="description">
+                <strong>{{ row.name }}</strong>
+                @if (row.direction !== 'Transfer') { <small>{{ categoryName(row.categoryId) }}</small> }
+              </td>
+              <td hlmTd role="cell" class="date">
+                @if (row.date) {
+                  <time [attr.datetime]="row.date">{{ (row.date + 'T00:00:00Z') | date:'d MMM y':'UTC' }}</time>
+                  @if (!store.demo) { <span class="date-zone"> UTC</span> }
+                } @else { Date unknown }
+              </td>
+              <td hlmTd role="cell" class="account">
+                {{ accountName(row.accountId) }}
+                @if (row.draft?.to_account_id; as destination) { → {{ accountName(destination) }} }
+              </td>
+              <td hlmTd role="cell" class="source">
+                <div class="badges">
+                  @for (source of row.sources?.length ? row.sources : [row.source]; track source) {
+                    <span hlmBadge variant="outline">{{ source }}</span>
+                  }
+                </div>
+              </td>
+              <td hlmTd role="cell" class="status">
+                <span hlmBadge [variant]="row.status === 'Pending' ? 'warning' : 'secondary'">{{ row.status }}</span>
+              </td>
+              <td hlmTd role="cell" class="amount" [class.income]="row.direction === 'Income'">
+                {{ row.direction === 'Transfer' ? '' : row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount, row.currency) }}
+                <small class="amount-type">{{ row.direction }}</small>
+              </td>
+              <td hlmTd role="cell" class="actions">
+                <button type="button" hlmButton data-variant="icon" class="row-menu-trigger" [hlmDropdownMenuTrigger]="menu"
+                  [attr.aria-label]="'Actions for ' + row.name">
+                  <fa-icon [icon]="moreIcon" aria-hidden="true" />
+                </button>
+                <ng-template #menu>
+                  <hlm-dropdown-menu [attr.aria-label]="'Actions for ' + row.name">
+                    <button type="button" hlmDropdownMenuItem (triggered)="rowAction(row, 'details')">Details</button>
+                    @if (row.status === 'Pending') {
+                      <button type="button" hlmDropdownMenuItem [disabled]="!store.demo && !choices.value()"
+                        (triggered)="rowAction(row, 'review')">Review</button>
+                    } @else if (row.status === 'Posted') {
+                      <button type="button" hlmDropdownMenuItem [disabled]="!store.demo && !choices.value()"
+                        (triggered)="rowAction(row, 'edit')">Edit</button>
+                      @if (!store.demo) {
+                        <button type="button" hlmDropdownMenuItem class="destructive-item" (triggered)="rowAction(row, 'void')">Void</button>
+                      }
+                    }
+                  </hlm-dropdown-menu>
+                </ng-template>
+              </td>
+            </tr>
+          }
+        </tbody>
       </table>
     </div>
-  } @else if (store.demo || request.value()) { <app-state-message title="No matching transactions" message="Try a different search or change the filters." /> }
-  @if (request.value(); as result) {
-    <div class="flex items-center justify-between section-gap">
-      <button hlmButton [disabled]="page() === 1 || request.loading()" (click)="page.set(page() - 1)">Previous</button>
-      <span>Page {{ result.page }}</span>
-      <button hlmButton [disabled]="!result.has_more || request.loading()" (click)="page.set(page() + 1)">Next</button>
+  } @else if (!request.loading() && !request.error() && (store.demo || request.value())) {
+    <div class="ledger-state">
+      <app-state-message [title]="filtersActive() ? 'No matching transactions' : 'No transactions yet'"
+        [message]="filtersActive() ? 'Try a different search or clear the filters.' : 'Add a transaction or review your imports.'" />
     </div>
+  }
+  @if (!store.demo) {
+    <nav class="ledger-pagination" aria-label="Transaction pages">
+      <span role="status">Page {{ page() }}</span>
+      <div class="flex gap-1">
+        <button hlmButton type="button"
+          [disabled]="page() === 1 || request.loading() || (request.value() !== null && request.value()?.page !== page())"
+          (click)="page.set(page() - 1)">Previous</button>
+        <button hlmButton type="button" [disabled]="!request.value()?.has_more || request.value()?.page !== page() || request.loading()"
+          (click)="page.set(page() + 1)">Next</button>
+      </div>
+    </nav>
   }
 </section>

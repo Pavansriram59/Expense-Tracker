@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms';
+import { BRN_ALERT_DIALOG_DEFAULT_OPTIONS } from '@spartan-ng/brain/alert-dialog';
 import { BrnDialogClose, BrnDialogDescription, BrnDialogRef, BrnDialogService, BrnDialogTitle,
   injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 
@@ -13,7 +14,10 @@ export interface Field {
   options?: SelectOption[];
 }
 type Values = Record<string, string>;
-interface EditorData { title: string; fields: Field[]; action?: string; message?: string; save: (values: Values) => void | Promise<void> }
+interface EditorData {
+  title: string; fields: Field[]; action?: string; message?: string; destructive?: boolean;
+  save: (values: Values) => void | Promise<void>;
+}
 
 /** Shared accessible editor with validation and inline save errors. */
 @Component({
@@ -51,7 +55,7 @@ export class Editor {
     } catch (error) {
       this.error = apiError(error);
     } finally {
-      if (this.ref.open) this.ref.updateOptions({ disableClose: false, closeOnBackdropClick: true });
+      if (this.ref.open) this.ref.updateOptions({ disableClose: false, closeOnBackdropClick: !this.data.destructive });
       this.saving.set(false);
     }
   }
@@ -61,6 +65,7 @@ export class Editor {
 export function openEditor(dialog: BrnDialogService, data: EditorData): void {
   dialog.open(Editor, undefined, data, {
     panelClass: 'finance-dialog', backdropClass: 'finance-scrim', closeOnOutsidePointerEvents: false,
+    ...(data.destructive ? { ...BRN_ALERT_DIALOG_DEFAULT_OPTIONS, autoFocus: '[data-editor-cancel]' } : {}),
   }).closed$.subscribe(saved => {
     if (saved) notify('Saved.', 3500);
   });

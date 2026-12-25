@@ -1,3 +1,67 @@
 :host { display: block; }
-.stat { grid-template-rows: auto auto 1fr auto; }
-.stat h2 { overflow-wrap: anywhere; }
+.account-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-field);
+}
+.account-card, .account-empty, .account-overview {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+}
+.account-card {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 9rem;
+  gap: var(--space-md);
+  padding: var(--space-field);
+}
+article.account-card:is(:hover, :focus-within, :has([aria-expanded='true'])) { border-color: var(--line-strong); }
+.account-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-sm);
+  align-items: start;
+}
+.account-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: var(--control-radius);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: .875rem;
+}
+.account-identity h2 { overflow-wrap: anywhere; font-size: 1rem; line-height: 1.25; }
+.account-meta { margin-block-start: 3px; color: var(--muted); font-size: .75rem; }
+.account-meta span[aria-hidden] { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.account-heading [data-slot='card-action'] button { min-inline-size: 32px; min-block-size: 32px; }
+.account-balance { margin: auto 0 0; }
+.account-balance dt, .balance-summary dt { color: var(--muted); font-size: .75rem; }
+.account-balance dd, .balance-summary dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -.035em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.account-balance dd { font-size: clamp(1.5rem, 3vw, 2rem); }
+.debt, .archive-item { color: var(--danger); }
+.account-overview { margin-block-end: var(--space-field); }
+.balance-summary { display: flex; flex-wrap: wrap; gap: var(--space-md) var(--space-lg); margin: 0; padding: var(--space-field); }
+.balance-summary + .balance-summary { border-block-start: 1px solid var(--line); }
+.balance-summary dt span { margin-inline-start: var(--space-xs); }
+.balance-summary dd { font-size: 1.25rem; }
+.account-empty { padding: var(--space-md); }
+[data-slot='skeleton'] { background: var(--surface-high); border-radius: var(--control-radius); }
+.skeleton-name { inline-size: min(100%, 8rem); block-size: 14px; }
+.skeleton-meta, .skeleton-label { inline-size: min(100%, 5rem); block-size: 10px; margin-block-start: 6px; }
+.skeleton-balance { inline-size: min(100%, 9rem); block-size: 26px; margin-block-start: 6px; }
+
+@media (pointer: coarse) {
+  .account-heading [data-slot='card-action'] button { min-inline-size: 44px; min-block-size: 44px; }
+  .spartan-dropdown-menu-item { min-block-size: 44px; }
+}

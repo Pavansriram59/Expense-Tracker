@@ -36,7 +36,8 @@ test('real session and financial workflows through Angular and FastAPI', async (
   await account(page, 'Demo bank', '5000');
   await account(page, 'Demo wallet', '50');
   const wallet = page.getByRole('article').filter({ hasText: 'Demo wallet' });
-  await wallet.getByRole('button', { name: 'Edit' }).click();
+  await wallet.getByRole('button', { name: 'Actions for Demo wallet' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Demo reserve');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Demo reserve' })).toBeVisible();
@@ -58,7 +59,8 @@ test('real session and financial workflows through Angular and FastAPI', async (
   await select(page, 'Account', 'Demo bank');
   await select(page, 'Category', 'Cinema · Expense');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByRole('button', { name: 'Edit Matinee ticket' }).click();
+  await page.getByRole('button', { name: 'Actions for Matinee ticket' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
   await page.getByLabel('Amount', { exact: true }).fill('175.50');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: 'Matinee ticket' })).toContainText('₹175.50');
@@ -83,7 +85,8 @@ test('real session and financial workflows through Angular and FastAPI', async (
 
   await page.getByRole('link', { name: 'Transactions', exact: true }).click();
   await page.getByLabel('Search transactions').fill('Matinee');
-  await page.getByRole('button', { name: 'Void Matinee ticket' }).click();
+  await page.getByRole('button', { name: 'Actions for Matinee ticket' }).click();
+  await page.getByRole('menuitem', { name: 'Void' }).click();
   await page.getByRole('button', { name: 'Void transaction', exact: true }).click();
   await expect(page.getByText('No matching transactions')).toBeVisible();
   await select(page, 'Status', 'Include voided');
@@ -91,9 +94,10 @@ test('real session and financial workflows through Angular and FastAPI', async (
 
   await page.getByRole('link', { name: 'Accounts', exact: true }).click();
   const reserve = page.getByRole('article').filter({ hasText: 'Demo reserve' });
-  await reserve.getByRole('button', { name: 'Archive' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
-  await expect(reserve.getByText('Archived')).toBeVisible();
+  await reserve.getByRole('button', { name: 'Actions for Demo reserve' }).click();
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Archive' }).click();
+  await expect(reserve).toContainText('Archived');
   await page.getByRole('button', { name: 'Profile menu' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/login$/);
@@ -142,8 +146,9 @@ test('native-contract replay posts once and Angular shows the same balance', asy
   await expect(page.getByText('₹479.99', { exact: true }).first()).toBeVisible();
   await page.getByRole('link', { name: 'Transactions', exact: true }).press('Enter');
   await expect(page.getByRole('row').filter({ hasText: 'Synced draft' })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Void Synced draft' }).press('Enter');
-  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', { name: 'Actions for Synced draft' }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Void' }).press('Enter');
+  const dialog = page.getByRole('alertdialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Void transaction', exact: true }).press('Enter');
   await expect(dialog).toBeHidden();

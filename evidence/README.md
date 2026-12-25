@@ -39,3 +39,7 @@ Use the [model-decision template](MODEL_DECISIONS_TEMPLATE.md) for each phase's 
 | UI/UX Phase 04 — Complete Spartan UI migration | Implemented locally; browser, dependency and build evidence recorded; Git approval pending | [Summary](phase-04/ui-ux/SUMMARY.md) |
 | UI/UX Phase 05 — Responsive Spartan Sidebar | Build, unit and browser checks passed locally; Git approval pending | [Summary](phase-05/ui-ux/SUMMARY.md) |
 | UI/UX Phase 06 — TrueSpend route audit and decluttering | Implemented locally; route audit and matched screenshots recorded; Git approval pending | [Summary](phase-06/ui-ux/SUMMARY.md) |
+| UI/UX Phase 07 — Spartan tooltip and dropdown interactions | Build, unit and desktop/touch browser regressions passed locally; Git approval pending | [Summary](phase-07/ui-ux/SUMMARY.md) |
+| UI/UX Phase 08 — Pending review queue | Build, unit and desktop/mobile browser checks passed locally; Git approval pending | [Summary](phase-08/ui-ux/SUMMARY.md) |
+| UI/UX Phase 09 — Transactions ledger and back navigation | Implemented and verified locally; Git approval pending | [Summary](phase-09/ui-ux/SUMMARY.md) |
+| UI/UX Phase 10 — Accounts workspace | Implemented and verified locally; Git approval pending | [Summary](phase-10/ui-ux/SUMMARY.md) |

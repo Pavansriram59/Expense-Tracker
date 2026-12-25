@@ -22,7 +22,8 @@ test('desktop dashboard, pending review, and account and category editors', asyn
   if (process.env['EVIDENCE_SCREENSHOTS'] === '1') await page.screenshot({ path: '../evidence/phase-05/dashboard-light.png', fullPage: true });
   await page.getByRole('link', { name: '2 pending' }).click();
   await expect(page.getByText('Paper & Pine Books')).toBeVisible();
-  await page.getByRole('button', { name: 'Review Paper & Pine Books' }).click();
+  await page.getByRole('button', { name: 'Actions for Paper & Pine Books' }).click();
+  await page.getByRole('menuitem', { name: 'Review' }).click();
   await page.getByRole('button', { name: 'Post transaction', exact: true }).click();
   await expect(page.getByText('Paper & Pine Books')).toHaveCount(0);
   await page.getByRole('link', { name: 'Accounts', exact: true }).click();
@@ -33,7 +34,8 @@ test('desktop dashboard, pending review, and account and category editors', asyn
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   const account = page.getByRole('article').filter({ hasText: 'Travel cash' });
   await expect(account).toContainText('₹1,234.50');
-  await account.getByRole('button', { name: 'Edit' }).click();
+  await account.getByRole('button', { name: 'Actions for Travel cash' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Trip cash');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Trip cash' })).toBeVisible();
@@ -118,14 +120,65 @@ test('manual transaction validation, filters and edit', async ({ page }) => {
   await page.getByLabel('Search transactions').fill('demo cinema');
   const row = page.getByRole('row').filter({ hasText: 'Demo cinema' });
   await expect(row).toContainText('₹299.90');
+  await expect(row.getByText('Expense', { exact: true })).toBeVisible();
+  await expect(row.locator('time')).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
   await select(page, 'Source', 'SMS');
   await expect(page.getByText('No matching transactions')).toBeVisible();
   await select(page, 'Source', 'Manual');
-  await row.getByRole('button', { name: 'Edit Demo cinema' }).click();
+  const actions = row.getByRole('button', { name: 'Actions for Demo cinema' });
+  const menu = page.getByRole('menu', { name: 'Actions for Demo cinema' });
+  await actions.press('ArrowDown');
+  await expect(menu.getByRole('menuitem', { name: 'Details' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(actions).toBeFocused();
+  await actions.click();
+  await actions.click();
+  await expect(menu).toBeHidden();
+  await actions.click();
+  await page.getByRole('heading', { name: 'Transactions', exact: true }).click();
+  await expect(menu).toBeHidden();
+  await actions.click();
+  await menu.getByRole('menuitem', { name: 'Edit' }).click();
+  await expect(menu).toBeHidden();
   await amount.fill('349.90');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await row.getByRole('button', { name: 'Details for Demo cinema' }).click();
+  await actions.click();
+  await menu.getByRole('menuitem', { name: 'Details' }).click();
   await expect(page.getByRole('dialog')).toContainText('₹349.90');
   await page.keyboard.press('Escape');
-  await expect(row.getByRole('button', { name: 'Details for Demo cinema' })).toBeFocused();
+  await expect(actions).toBeFocused();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByRole('searchbox', { name: 'Search transactions' })).toBeFocused();
+  await expect(page.getByRole('searchbox', { name: 'Search transactions' })).toHaveValue('');
+  await expect(page.getByRole('combobox', { name: 'Source' })).toHaveText('All sources');
+  await select(page, 'Status', 'Pending');
+  await page.getByRole('button', { name: 'Actions for Paper & Pine Books' }).click();
+  const pendingMenu = page.getByRole('menu', { name: 'Actions for Paper & Pine Books' });
+  await expect(pendingMenu.getByRole('menuitem')).toHaveText(['Details', 'Review']);
+  await pendingMenu.getByRole('menuitem', { name: 'Review' }).click();
+  await expect(page.getByRole('dialog', { name: 'Review and post transaction' })).toBeVisible();
+});
+
+test('ledger and heading back links stay usable on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await demo(page);
+  await page.evaluate(() => {
+    history.pushState(null, '', '/transactions');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('table', { name: 'Transactions' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const title = page.getByRole('heading', { level: 1 });
+  await page.getByRole('link', { name: 'Review imports' }).click();
+  const backToImports = page.getByRole('link', { name: 'Back to demo imports' });
+  await expect(backToImports.locator('svg')).toBeVisible();
+  await expect(
+    backToImports.locator('xpath=../following-sibling::h1'),
+  ).toHaveText('Pending review');
+  await backToImports.focus();
+  await expect(page.getByRole('tooltip', { name: 'Back to demo imports' })).toBeVisible();
+  await backToImports.press('Enter');
+  await expect(title).toHaveText('Connected accounts');
+  await page.getByRole('link', { name: 'Back to settings' }).click();
+  await expect(title).toHaveText('Settings');
 });

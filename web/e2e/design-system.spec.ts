@@ -51,7 +51,7 @@ test('finance shell preserves theme, keyboard navigation and readable mobile lay
   await page.setViewportSize({ width: 320, height: 760 });
   await menu.click();
   await nav.getByRole('link', { name: 'Pending review' }).click();
-  await expect(page.getByRole('heading', { name: 'Pending transaction review' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pending review' })).toBeVisible();
   await expect(page.getByRole('main')).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await menu.click();

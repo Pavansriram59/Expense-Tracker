@@ -1,0 +1,56 @@
+﻿.queue-scroll {
+  overflow: auto;
+  max-block-size: min(45rem, 72dvh);
+  border-radius: inherit;
+}
+.queue-scroll:focus-visible { outline-offset: -3px; }
+.spartan-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: .875rem; }
+.spartan-table-head, .spartan-table-cell { padding: var(--space-sm) var(--space-field); text-align: start; }
+.spartan-table-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--surface-raised);
+  box-shadow: inset 0 -1px var(--line);
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 600;
+}
+.spartan-table-cell { border-block-end: 1px solid var(--line); }
+.spartan-table-body .spartan-table-row:last-child .spartan-table-cell { border-block-end: 0; }
+.spartan-table-body .spartan-table-row:is(:hover, :focus-within, :has([aria-expanded='true'])) { background: var(--surface-raised); }
+.badges { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.spartan-badge {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 1px 6px;
+  background: var(--surface-high);
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.spartan-badge[data-variant='outline'] { border-color: var(--line-strong); background: transparent; }
+.spartan-badge[data-variant='warning'] { background: var(--warning-bg); color: var(--warning); }
+.spartan-dropdown-menu {
+  display: grid;
+  min-inline-size: 10rem;
+  padding: var(--space-xs);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--control-radius);
+  background: var(--surface-overlay);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+}
+.spartan-dropdown-menu-item {
+  min-block-size: 34px;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: 6px;
+  text-align: start;
+  font-size: .875rem;
+}
+.spartan-dropdown-menu-item:is(:hover, :focus):not([aria-disabled='true']) { background: var(--surface-high); }
+.spartan-dropdown-menu-item[aria-disabled='true'] { opacity: .55; cursor: default; }
+.spartan-dropdown-menu-item.reject-item { color: var(--danger); }
