@@ -6,7 +6,7 @@ const publicRoutes = [
 ] as const;
 const workspaceRoutes = [
   ['/dashboard', 'Financial overview'], ['/accounts', 'Accounts'], ['/transactions', 'Transactions'],
-  ['/transactions/review', 'Pending transaction review'], ['/transactions/review/demo', 'Pending transaction review'],
+  ['/transactions/review', 'Pending review'], ['/transactions/review/demo', 'Pending review'],
   ['/categories', 'Categories'], ['/budgets', 'Budgets'], ['/savings-goals', 'Savings goals'],
   ['/analytics', 'Analytics'], ['/recurring', 'Recurring payments'], ['/splits', 'Split expenses'],
   ['/settings', 'Settings'], ['/settings/gmail', 'Connected accounts'], ['/settings/gmail/demo', 'Connected accounts'],
@@ -113,6 +113,15 @@ test('every TrueSpend route fits desktop and mobile with synthetic data', async 
     for (const [path, title] of workspaceRoutes) {
       await navigate(path);
       await inspect(path, title, theme);
+      const profile = page.getByRole('button', { name: 'Profile menu' });
+      const profileMenu = page.getByRole('menu', { name: 'Profile' });
+      for (const width of [320, 1440]) {
+        await page.setViewportSize({ width, height: 960 });
+        await profile.click();
+        await expect(profileMenu).toBeVisible();
+        await profile.click();
+        await expect(profileMenu).toBeHidden();
+      }
       if (path === '/analytics') {
         const disclosure = page.getByRole('button', { name: 'Monthly figures', exact: true });
         const figures = page.getByRole('region', { name: 'Analytics monthly figures' });

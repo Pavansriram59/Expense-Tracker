@@ -1,5 +1,10 @@
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faBuildingColumns, faCreditCard, faEllipsis, faMoneyBill, faWallet } from '@fortawesome/free-solid-svg-icons';
 import { HlmButton } from '../../shared/helm-controls';
+import { HlmCardImports } from '../../shared/helm-card';
+import { HlmDropdownMenuImports } from '../../shared/helm-dropdown-menu';
+import { HlmSkeleton } from '../../shared/helm-skeleton';
 import { Component, computed, inject } from '@angular/core';
 import { firstValueFrom, map } from 'rxjs';
 import { FinanceApi, RealAccount } from '../../core/api/finance-api';
@@ -12,18 +17,41 @@ import { FinanceStore } from '../../state/finance-store';
 import { openDetails } from '../../shared/details';
 import { openEditor, options } from '../../shared/editor';
 import { StateMessage } from '../../shared/state-message';
+import { summarizePositions } from './account-overview';
+
+const accountTypes = {
+  Bank: { label: 'Bank account', icon: faBuildingColumns },
+  Cash: { label: 'Cash', icon: faMoneyBill },
+  Card: { label: 'Credit card', icon: faCreditCard },
+  Wallet: { label: 'Digital wallet', icon: faWallet },
+} satisfies Record<AccountKind, unknown>;
 
 /** Accounts list, details and local create/edit actions. */
 @Component({
-  imports: [HlmButton, StateMessage, RequestStatus],
-  styleUrl: './accounts.css', templateUrl: './accounts.html',
+  imports: [HlmButton, HlmCardImports, HlmDropdownMenuImports, HlmSkeleton, FaIconComponent, StateMessage, RequestStatus],
+  styleUrls: ['../../shared/helm-ledger.css', './accounts.css'], templateUrl: './accounts.html',
 })
 export class Accounts {
   readonly store = inject(FinanceStore);
   private readonly api = inject(FinanceApi);
   private readonly session = inject(BrowserSession);
   readonly request = requestState<RealAccount[]>();
-  readonly rows = computed(() => this.store.demo ? this.store.data().accounts : this.request.value() ?? []);
+  private readonly rows = computed<(Account | RealAccount)[]>(() =>
+    this.store.demo ? this.store.data().accounts : this.request.value() ?? []);
+  protected readonly moreIcon = faEllipsis;
+  protected readonly cards = computed(() => this.rows().map(row => {
+    const amount = 'current' in row ? row.current : this.store.balance(row.id);
+    const currency = 'currency' in row ? row.currency : 'INR';
+    return {
+      row, amount, currency, kind: row.kind,
+      balance: inr(amount, currency),
+      archived: 'archived' in row && row.archived,
+      suffix: 'suffix' in row ? row.suffix?.slice(-4) : null,
+      type: accountTypes[row.kind],
+      liability: row.kind === 'Card' && amount < 0,
+    };
+  }));
+  protected readonly overview = computed(() => summarizePositions(this.cards()));
 
   constructor() { this.reload(); }
 
@@ -31,19 +59,15 @@ export class Accounts {
     if (!this.store.demo) this.request.load(this.api.accounts());
   }
 
-  /** Display current balance from the account response. */
-  balance(row: Account): string {
-    return 'current' in row ? inr((row as RealAccount).current, (row as RealAccount).currency)
-      : inr(this.store.balance(row.id));
+  /** Let the menu restore focus to its trigger before opening a dialog. */
+  openAction(row: Account, action: 'details' | 'edit' | 'archive'): void {
+    queueMicrotask(() => this[action](row));
   }
-
-  /** Check whether the account is archived. */
-  archived(row: Account): boolean { return 'archived' in row && (row as RealAccount).archived; }
 
   /** Confirm archival before applying the server mutation. */
   archive(row: Account): void {
     openEditor(this.dialog, {
-      title: 'Archive ' + row.name, action: 'Archive', fields: [],
+      title: 'Archive ' + row.name, action: 'Archive', fields: [], destructive: true,
       message: 'Archiving keeps the account balance and history but prevents new postings.',
       save: async () => {
         const archived = await firstValueFrom(this.api.archiveAccount(row.id));

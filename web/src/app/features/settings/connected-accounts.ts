@@ -1,5 +1,6 @@
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
+import { BackNavigation } from '../../shared/back-navigation';
 import { BrnCollapsibleImports } from '@spartan-ng/brain/collapsible';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
@@ -27,7 +28,7 @@ function isCode(error: unknown, code: string): boolean {
 
 /** Shared Gmail state and deliberately isolated synthetic import history. */
 @Component({
-  imports: [BrnCollapsibleImports, HlmButton, HlmInput, DatePipe, RouterLink, RequestStatus, StateMessage],
+  imports: [BackNavigation, BrnCollapsibleImports, HlmButton, HlmInput, DatePipe, RouterLink, RequestStatus, StateMessage],
   styleUrl: './connected-accounts.css', templateUrl: './connected-accounts.html',
 })
 export class ConnectedAccounts {

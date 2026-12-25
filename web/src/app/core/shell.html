@@ -19,7 +19,7 @@
                   <a hlmSidebarMenuButton [routerLink]="'/' + link.path" routerLinkActive #active="routerLinkActive"
                     [routerLinkActiveOptions]="link.path === 'transactions' ? ledgerMatch : { exact: false }"
                     [isActive]="active.isActive" ariaCurrentWhenActive="page" [attr.aria-label]="link.name"
-                    [tooltip]="link.name" [tooltipDisabled]="!compact">
+                    [hlmTooltip]="link.name" position="right" [tooltipDisabled]="!compact">
                     <fa-icon [icon]="link.icon" class="nav-icon" aria-hidden="true" />
                     @if (!compact) { <span class="nav-text">{{ link.name }}</span> }
                   </a>
@@ -39,17 +39,18 @@
           [attr.aria-controls]="!sidebar.isMobile() || sidebar.openMobile() ? 'app-navigation' : null"
           [attr.aria-haspopup]="sidebar.isMobile() ? 'dialog' : null"
           [attr.aria-expanded]="sidebar.isMobile() ? sidebar.openMobile() : sidebar.open()"
-          [attr.aria-label]="toggleLabel" [brnTooltip]="toggleLabel">
+          [attr.aria-label]="toggleLabel" [hlmTooltip]="toggleLabel" position="bottom" [tooltipDisabled]="sidebar.isMobile()">
           <fa-icon [icon]="icons.menu" aria-hidden="true" />
         </button>
         @if (store.demo) { <span class="workspace-mode">Demo workspace</span> }
       </div>
       <div class="flex items-center gap-2">
-        <button hlmButton data-variant="icon" type="button" brnTooltip="Change appearance" (click)="preferences.toggle()"
+        <button hlmButton data-variant="icon" type="button" hlmTooltip="Change appearance" position="bottom" (click)="preferences.toggle()"
           [attr.aria-label]="preferences.theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'">
           <span aria-hidden="true"><fa-icon [icon]="preferences.theme() === 'dark' ? icons.sun : icons.moon" /></span>
         </button>
-        <button hlmButton data-variant="icon" type="button" [cdkMenuTriggerFor]="profileMenu" aria-label="Profile menu">
+        <button hlmButton data-variant="icon" type="button"
+          [cdkMenuTriggerFor]="profileMenu" aria-label="Profile menu">
           <span class="avatar" aria-hidden="true">{{ userName().charAt(0) }}</span>
           <span class="profile-name">{{ userName() }}</span>
         </button>

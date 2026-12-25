@@ -1,11 +1,16 @@
 import { notify } from '../../shared/notification';
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
-import { BrnCollapsibleImports } from '@spartan-ng/brain/collapsible';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faEllipsis } from '@fortawesome/free-solid-svg-icons';
 import { HlmButton } from '../../shared/helm-controls';
-import { SourceLabel } from '../../shared/source-label';
+import { HlmTableImports } from '../../shared/helm-table';
+import { HlmBadge } from '../../shared/helm-badge';
+import { HlmDropdownMenuImports } from '../../shared/helm-dropdown-menu';
+import { HlmTooltip } from '../../shared/helm-tooltip';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { BackNavigation } from '../../shared/back-navigation';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import { CandidateMatch, Draft, FinanceApi, LedgerRow, Page, RealAccount, ReviewCandidate } from '../../core/api/finance-api';
 import { apiError, requestState } from '../../core/api/request-state';
@@ -28,9 +33,10 @@ export function compatible(candidate: ReviewCandidate, other: LedgerRow): boolea
 
 /** Candidate review for all backend sources, with an isolated synthetic mode. */
 @Component({
-  imports: [BrnCollapsibleImports, SourceLabel, RouterLink, HlmButton, RequestStatus, StateMessage],
+  imports: [BackNavigation, HlmButton, HlmTableImports, HlmBadge, HlmDropdownMenuImports, HlmTooltip,
+    FaIconComponent, RequestStatus, StateMessage],
   templateUrl: './pending-review.html',
-  styleUrl: './pending-review.css',
+  styleUrls: ['../../shared/helm-ledger.css', './pending-review.css'],
   host: { '(window:focus)': 'refreshReview()' },
 })
 export class PendingReview {
@@ -40,6 +46,7 @@ export class PendingReview {
   private readonly sandbox = inject(GmailDemo);
   readonly demo = inject(FinanceStore).demo || inject(ActivatedRoute).snapshot.data['synthetic'] === true;
   readonly inr = inr;
+  readonly moreIcon = faEllipsis;
   readonly page = signal(1);
   readonly request = requestState<Page<ReviewCandidate>>();
   readonly context = requestState<Context>();
@@ -132,9 +139,21 @@ export class PendingReview {
   reject(row: ReviewCandidate): void {
     openEditor(this.dialog, {
       title: 'Reject ' + row.name, message: 'This removes the candidate from the pending queue without changing balances.',
-      action: 'Reject transaction', fields: [],
+      action: 'Reject transaction', fields: [], destructive: true,
       save: () => this.apply(() => this.demo ? this.sandbox.review(row, 'reject')
         : firstValueFrom(this.api.reject(row.id, row.version))),
+    });
+  }
+
+  /** Let the menu return focus to its trigger before a dialog records that focus target. */
+  reviewAction(row: ReviewCandidate, action: 'edit' | 'match' | 'shared' | 'reject'): void {
+    queueMicrotask(() => {
+      switch (action) {
+        case 'edit': void this.edit(row); break;
+        case 'match': void this.findMatch(row); break;
+        case 'shared': void this.edit(row, true, true); break;
+        case 'reject': this.reject(row); break;
+      }
     });
   }
 

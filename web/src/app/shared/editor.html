@@ -25,7 +25,8 @@
     @if (error) { <p class="form-error status-note warning" role="alert">{{ error }}</p> }
   </div>
   <div class="dialog-actions">
-    <button type="button" hlmButton brnDialogClose [disabled]="saving()">Cancel</button>
-    <button type="submit" hlmButton data-variant="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : data.action ?? 'Save' }}</button>
+    <button type="button" hlmButton brnDialogClose data-editor-cancel [disabled]="saving()">Cancel</button>
+    <button type="submit" hlmButton [attr.data-variant]="data.destructive ? 'destructive' : 'primary'"
+      [disabled]="saving()">{{ saving() ? 'Saving…' : data.action ?? 'Save' }}</button>
   </div>
 </form>

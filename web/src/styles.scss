@@ -72,7 +72,40 @@ progress { width: 100%; accent-color: var(--accent); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
 }
 
-.finance-tooltip { background: var(--surface-high); color: var(--text); border: 1px solid var(--line-strong); padding: 4px 8px; border-radius: var(--control-radius); font-size: .875rem; }
+.spartan-tooltip-content {
+  position: relative;
+  display: block;
+  max-inline-size: min(16rem, calc(100vw - 16px));
+  padding: 4px 8px;
+  background: var(--text);
+  color: var(--canvas);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+  font-size: .75rem;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.cdk-overlay-pane:has(> .spartan-tooltip-content) { pointer-events: none; }
+.spartan-tooltip-arrow { position: absolute; display: block; }
+.spartan-tooltip-arrow svg { display: block; fill: var(--text); }
+.spartan-tooltip-content[data-side='top'] .spartan-tooltip-arrow {
+  top: 100%; left: 50%; transform: translateX(-50%);
+}
+.spartan-tooltip-content[data-side='bottom'] .spartan-tooltip-arrow {
+  bottom: 100%; left: 50%; transform: translateX(-50%) rotate(180deg);
+}
+.spartan-tooltip-content[data-side='right'] .spartan-tooltip-arrow {
+  inset-inline-end: calc(100% - 2.5px); top: 50%; transform: translateY(-50%) rotate(90deg);
+}
+.spartan-tooltip-content[data-side='left'] .spartan-tooltip-arrow {
+  inset-inline-start: calc(100% - 2.5px); top: 50%; transform: translateY(-50%) rotate(-90deg);
+}
+[dir='rtl'] .spartan-tooltip-content[data-side='right'] .spartan-tooltip-arrow {
+  transform: translateY(-50%) rotate(-90deg);
+}
+[dir='rtl'] .spartan-tooltip-content[data-side='left'] .spartan-tooltip-arrow {
+  transform: translateY(-50%) rotate(90deg);
+}
 
 .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-field); }
 .filter-bar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-field); }
@@ -162,6 +195,7 @@ form > .field { margin-bottom: var(--space-field); }
   border: 1px solid var(--line-strong);
   border-radius: var(--control-radius);
   color: var(--text);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 16%);
 }
 [brnSelectItem] {
   display: grid;

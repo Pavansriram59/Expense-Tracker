@@ -1,6 +1,8 @@
 <div class="page-head">
-  <h1>Connected accounts</h1>
-  <a hlmButton routerLink="/settings">Back to settings</a>
+  <div class="flex items-center gap-2">
+    <app-back-navigation destination="/settings" label="Back to settings" />
+    <h1>Connected accounts</h1>
+  </div>
 </div>
 @if (demo) {
   <p class="status-note mb-4">Synthetic demo · No Google access or live ledger writes</p>

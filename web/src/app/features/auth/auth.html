@@ -1,7 +1,10 @@
 <main class="auth-shell">
       <section class="panel auth-card" aria-labelledby="auth-title">
         <div class="brand"><span class="brand-mark" aria-hidden="true"><fa-icon [icon]="brandIcon" /></span>TrueSpend</div>
-        <h1 id="auth-title">{{ mode === 'register' ? 'Create an account' : mode === 'reset' ? 'Reset password' : 'Welcome back' }}</h1>
+        <div class="flex items-center gap-2">
+          @if (mode !== 'login') { <app-back-navigation destination="/login" label="Back to login" /> }
+          <h1 id="auth-title">{{ mode === 'register' ? 'Create an account' : mode === 'reset' ? 'Reset password' : 'Welcome back' }}</h1>
+        </div>
         @if (mode === 'reset') { <p class="panel-sub">Preview only. No email will be sent.</p> }
         @else if (store.demo) { <p class="panel-sub">Demo only. Use synthetic information, not a real password.</p> }
         <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="saving()">
@@ -39,10 +42,10 @@
         @if (error()) { <p class="form-error status-note warning section-gap" role="alert">{{ error() }}</p> }
         @if (notice()) { <p class="status-note section-gap" role="status">{{ notice() }}</p> }
         @if (mode === 'login' && store.demo) { <button hlmButton data-variant="outline" class="section-gap w-full" type="button" (click)="enter()">Explore demo</button> }
-        <div class="flex flex-wrap justify-between gap-2 section-gap">
-          @if (mode === 'login') {
+        @if (mode === 'login') {
+          <div class="flex flex-wrap justify-between gap-2 section-gap">
             <a routerLink="/register">Create account</a><a routerLink="/forgot-password">Forgot password?</a>
-          } @else { <a routerLink="/login">Back to login</a> }
-        </div>
+          </div>
+        }
       </section>
     </main>

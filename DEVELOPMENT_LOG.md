@@ -24,6 +24,30 @@
 
 ---
 
+## 2026-12-25 — UI/UX Phase 10: Accounts workspace
+
+- Redesigned Accounts with Spartan Card and Skeleton slots, responsive account cards, type icons, masked suffixes and balance-first typography.
+- Separated active asset balances and card liabilities by currency without changing any source balance, account API, or balance calculation. Archived accounts retain their balance and history.
+- Moved details, edit, and archive into the existing Spartan Dropdown Menu; archive uses an Alert Dialog with Cancel focused first. See [phase verification](evidence/phase-10/ui-ux/TEST_RESULTS.md).
+
+## 2026-12-25 — UI/UX Phase 09: Transactions ledger and back navigation
+
+- Reworked the Transactions ledger using the existing Spartan Helm Table, Badge, and Dropdown Menu, with compact filters, readable calendar dates, signed amounts, and a stacked narrow layout.
+- Preserved filtering, API paging, and transaction actions. Void now opens a Spartan Alert Dialog with Cancel initially focused. Replaced existing return links with a shared Font Awesome back arrow that uses the same route destinations.
+- See [phase verification](evidence/phase-09/ui-ux/TEST_RESULTS.md). No backend, financial calculation, API contract, or chart changes.
+
+## 2026-12-25 — UI/UX Phase 08: Pending review queue
+
+- Reworked the queue with Spartan Helm Table and Badge slots, right-aligned amounts, a sticky desktop header and stacked rows on narrow screens. Removed the dedicated Review column: only flagged payments show a warning badge; parse confidence remains available in the payment tooltip.
+- Moved secondary decisions into a Font Awesome ellipsis and Spartan Dropdown Menu. Reject now uses Spartan Alert Dialog defaults, focusing Cancel before any destructive action.
+- Preserved draft editing, confirmation, duplicate linking and split handoff. See [phase verification](evidence/phase-08/ui-ux/TEST_RESULTS.md).
+
+## 2026-12-25 — UI/UX Phase 07: Spartan tooltip and dropdown interactions
+
+- Applied one shared Helm tooltip skin to the top bar and compact desktop sidebar. Spartan Brain still owns the portal, focus/hover, viewport fallback and arrow side; the skin adds compact theme-aware styling and click/Escape dismissal.
+- Enabled built-in outside-pointer dismissal for the shared Select Popover, including a second trigger click and switching to another dropdown. Closed Select and profile-menu overlays on router navigation without changing form, filter or API state.
+- Preserved Font Awesome, ECharts/Bklit visualizations and the supplied design reference. See [overlay validation](evidence/phase-07/ui-ux/TEST_RESULTS.md) for the desktop and touch checks.
+
 ## 2026-12-24 — Phase 11 follow-up: TrueSpend on Cloudflare Workers
 
 - Replaced Cloudflare Pages routing with Workers Static Assets, including native SPA fallback. Moved the existing Render API proxy into the Worker entry point; only API paths invoke it first, preserving first-party authentication.

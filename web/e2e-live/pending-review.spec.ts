@@ -40,22 +40,27 @@ test('browser decisions persist in the backend used by another client', async ({
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await page.getByRole('link', { name: '2 pending', exact: true }).click();
   const gmail = page.getByRole('row').filter({ hasText: 'Synthetic email' });
-  await expect(gmail).toContainText('Parse confidence 82%');
+  await expect(gmail.getByRole('cell').first()).toContainText('Missing details');
+  await gmail.getByText('Synthetic email', { exact: true }).focus();
+  await expect(page.getByRole('tooltip')).toContainText('Parse confidence 82%');
+  await page.keyboard.press('Escape');
   await expect(gmail).toContainText('0421');
   await gmail.getByRole('button', { name: /More actions for Synthetic email/ }).click();
-  await gmail.getByRole('button', { name: 'Edit Synthetic email' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
   await page.getByRole('combobox', { name: 'Account', exact: true }).click();
   await page.getByRole('option', { name: 'Review savings', exact: true }).click();
   await page.getByRole('button', { name: 'Save corrections' }).click();
   await expect(gmail).toContainText('Review savings');
+  await expect(gmail.getByRole('cell').first()).not.toContainText('Missing details');
   expect((await (await request.get(api + '/accounts/' + accountId, { headers })).json()).current_balance).toBe('5000.00');
 
   await gmail.getByRole('button', { name: 'Confirm Synthetic email' }).click();
   await page.getByRole('button', { name: 'Confirm transaction', exact: true }).click();
   await expect(gmail).toHaveCount(0);
   await page.getByRole('button', { name: /More actions for Incorrect SMS alert/ }).click();
-  await page.getByRole('button', { name: 'Reject Incorrect SMS alert' }).click();
-  await page.getByRole('button', { name: 'Reject transaction', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Reject' }).click();
+  await page.getByRole('alertdialog', { name: 'Reject Incorrect SMS alert' })
+    .getByRole('button', { name: 'Reject transaction', exact: true }).click();
   await expect(page.getByText('No pending transactions')).toBeVisible();
 
   const posted = await (await request.get(api + '/transactions?source=GMAIL', { headers })).json();
