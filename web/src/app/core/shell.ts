@@ -5,6 +5,8 @@ import { filter } from 'rxjs';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { BrnTooltip, provideBrnTooltipDefaultOptions } from '@spartan-ng/brain/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { HlmSidebarImports } from './sidebar/hlm-sidebar';
+import { HlmSidebarService } from './sidebar/hlm-sidebar.service';
 import { icons } from '../shared/icons';
 import { HlmButton } from '../shared/helm-controls';
 import { notify } from '../shared/notification';
@@ -34,8 +36,8 @@ const navigation = [
 /** Responsive app navigation and profile actions. */
 @Component({
   imports: [RouterOutlet, RouterLink, RouterLinkActive, HlmButton, BrnTooltip, FaIconComponent,
-    CdkMenu, CdkMenuItem, CdkMenuTrigger],
-  providers: [provideBrnTooltipDefaultOptions({ tooltipContentClasses: 'finance-tooltip', position: 'bottom' })],
+    CdkMenu, CdkMenuItem, CdkMenuTrigger, HlmSidebarImports],
+  providers: [HlmSidebarService, provideBrnTooltipDefaultOptions({ tooltipContentClasses: 'finance-tooltip', position: 'bottom' })],
   styleUrl: './shell.css', templateUrl: './shell.html',
 })
 export class Shell {
@@ -47,37 +49,27 @@ export class Shell {
   readonly navigation = navigation;
   readonly ledgerMatch: IsActiveMatchOptions = { paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored' };
   readonly icons = icons;
-  readonly menuOpen = signal(false);
-  readonly title = signal('Overview');
+  readonly sidebar = inject(HlmSidebarService);
   private readonly router = inject(Router);
+  private focusContentAfterClose = false;
   private readonly content = viewChild<ElementRef<HTMLElement>>('content');
 
   constructor() {
     this.router.events.pipe(filter(event => event instanceof NavigationEnd ||
       (event instanceof NavigationSkipped && event.code === NavigationSkippedCode.IgnoredSameUrlNavigation)),
       takeUntilDestroyed()).subscribe(() => {
-      const current = this.router.routerState.snapshot.root.firstChild?.firstChild?.title;
-      this.title.set(current ?? 'Overview');
-      if (this.menuOpen()) {
-        this.menuOpen.set(false);
-        this.content()?.nativeElement.focus({ preventScroll: true });
+      if (this.sidebar.openMobile()) {
+        this.focusContentAfterClose = true;
+        this.sidebar.setOpenMobile(false);
       }
     });
   }
 
-  /** Open the preceding navigation region at its first link. */
-  toggleMenu(nav: HTMLElement): void {
-    this.menuOpen.update(open => !open);
-    if (this.menuOpen()) requestAnimationFrame(() => {
-      if (this.menuOpen()) nav.querySelector<HTMLAnchorElement>('nav a')?.focus();
-    });
-  }
-
-  /** Dismiss the mobile disclosure and restore its keyboard trigger. */
-  closeMenu(trigger: HTMLButtonElement): void {
-    if (!this.menuOpen()) return;
-    this.menuOpen.set(false);
-    trigger.focus();
+  /** Move focus to the routed page only after the modal has released focus. */
+  onMobileSidebarClosed(): void {
+    if (!this.focusContentAfterClose) return;
+    this.focusContentAfterClose = false;
+    this.content()?.nativeElement.focus({ preventScroll: true });
   }
 
   /** End the local demo session. */

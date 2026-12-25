@@ -1,3 +1,4 @@
+import { BrnCollapsibleImports } from '@spartan-ng/brain/collapsible';
 import { HlmSelect } from '../../shared/helm-select';
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { Component, computed, inject, signal } from '@angular/core';
@@ -19,7 +20,7 @@ import { cashFlowChart, sparkline, spendingDonut } from '../../shared/financial-
 
 /** Snapshot of balances, personal cash flow and recent activity. */
 @Component({
-  imports: [RouterLink, HlmButton, HlmSelect, HlmInput, Chart, StateMessage, RequestStatus,
+  imports: [BrnCollapsibleImports, RouterLink, HlmButton, HlmSelect, HlmInput, Chart, StateMessage, RequestStatus,
     FinanceIcon, FinanceProgress, SourceLabel],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',

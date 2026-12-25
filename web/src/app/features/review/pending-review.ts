@@ -1,7 +1,7 @@
 import { notify } from '../../shared/notification';
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
+import { BrnCollapsibleImports } from '@spartan-ng/brain/collapsible';
 import { HlmButton } from '../../shared/helm-controls';
-import { FinanceIcon } from '../../shared/finance-icon';
 import { SourceLabel } from '../../shared/source-label';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal } from '@angular/core';
@@ -28,7 +28,7 @@ export function compatible(candidate: ReviewCandidate, other: LedgerRow): boolea
 
 /** Candidate review for all backend sources, with an isolated synthetic mode. */
 @Component({
-  imports: [FinanceIcon, SourceLabel, RouterLink, HlmButton, RequestStatus, StateMessage],
+  imports: [BrnCollapsibleImports, SourceLabel, RouterLink, HlmButton, RequestStatus, StateMessage],
   templateUrl: './pending-review.html',
   styleUrl: './pending-review.css',
   host: { '(window:focus)': 'refreshReview()' },

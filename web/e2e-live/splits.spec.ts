@@ -49,6 +49,6 @@ test('allocate and settle a posted expense without counting the receipt as incom
 
   await page.getByRole('link', { name: 'Overview' }).click();
   await expect(page.locator('section').filter({ has: page.getByText('Monthly expenses', { exact: true }) })).toContainText('₹10.01');
-  await expect(page.locator('section').filter({ has: page.getByText('Monthly income', { exact: true }) })).toContainText('₹0');
+  await expect(page.locator('section').filter({ has: page.getByText('Posted monthly income', { exact: true }) })).toContainText('₹0');
   await expect(page.locator('section').filter({ has: page.getByText('Total balance', { exact: true }) })).toContainText('₹89.99');
 });

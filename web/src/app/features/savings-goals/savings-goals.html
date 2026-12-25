@@ -1,13 +1,13 @@
 <div class="page-head">
   <div><h1>Savings goals</h1><p>Track allocations without changing your account balances.</p></div>
-  <button hlmButton data-variant="primary" (click)="edit()"><app-finance-icon name="add" /> Create savings goal</button>
+  <button hlmButton data-variant="primary" (click)="edit()">Create savings goal</button>
 </div>
 <app-request-status [loading]="goals.loading()" [error]="goals.error()" (retry)="goals.retry()" />
 @if (goals.value(); as items) {
   <div class="cards">
     @for (goal of items; track goal.id) {
       <article class="panel stat">
-        <div class="progress-text"><h2><app-finance-icon name="goals" /> {{ goal.name }}</h2>
+        <div class="progress-text"><h2>{{ goal.name }}</h2>
           @if (goal.completed) { <span class="badge"><app-finance-icon name="success" /> Complete</span> }</div>
         <div class="goal-progress">
           <app-finance-progress [label]="goal.name + ' progress'" [percent]="goal.progress_percent" [radial]="true" />
@@ -27,8 +27,8 @@
           <app-request-status [loading]="history.loading()" [error]="history.error()" (retry)="history.retry()" />
           @if (history.value(); as entries) {
             @if (entries.length > 1) {
-              <h3>Contribution amounts</h3>
-              <p class="panel-sub">Per contribution, in recorded order from oldest to newest</p>
+              <h3>Contributions</h3>
+              <p class="panel-sub">Oldest to newest</p>
               @defer (on immediate) { <app-chart [options]="contributions()" /> }
             }
             <ul aria-label="Contribution history">

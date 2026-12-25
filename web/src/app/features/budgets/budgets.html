@@ -1,15 +1,16 @@
 <div class="page-head">
-  <div><h1>Budgets</h1><p>Track personal spending against monthly category limits.</p></div>
-  <div class="flex flex-wrap items-center gap-2">
-    @if (!store.demo) { <a hlmButton routerLink="/savings-goals">Savings goals</a> }
-    <button hlmButton data-variant="primary" [disabled]="catalog.loading()" (click)="edit()"><app-finance-icon name="add" /> Create budget</button>
+  <h1>Budgets</h1>
+  <div class="flex flex-wrap items-end gap-3">
+    @if (!store.demo) {
+      <label class="field">
+      <span class="field-label">Budget month (UTC)</span>
+      <input hlmInput type="month" min="1900-01" max="9998-12" #filter [value]="month()" (change)="selectMonth(filter.value)">
+      </label>
+    }
+    <button hlmButton data-variant="primary" [disabled]="catalog.loading()" (click)="edit()">Create budget</button>
   </div>
 </div>
 @if (!store.demo) {
-  <label class="field">
-      <span class="field-label">Budget month (UTC)</span>
-      <input hlmInput type="month" min="1900-01" max="9998-12" #filter [value]="month()" (change)="selectMonth(filter.value)">
-    </label>
   <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
   <app-request-status [loading]="catalog.loading()" [error]="catalog.error()" (retry)="catalog.retry()" />
 }
@@ -18,10 +19,10 @@
     @for (row of rows(); track row.id) {
       <article class="panel stat budget-card" [class.needs-attention]="row.overspent">
         <div class="progress-text">
-          <h2><app-finance-icon name="budgets" /> {{ row.category }}</h2>
-          <span class="badge" [class.pending]="row.overspent || row.threshold_reached">
-            {{ row.overspent ? 'Over budget' : row.threshold_reached ? 'Threshold reached' : 'On track' }}
-          </span>
+          <h2>{{ row.category }}</h2>
+          @if (row.overspent || row.threshold_reached) {
+            <span class="badge pending">{{ row.overspent ? 'Over budget' : 'Threshold reached' }}</span>
+          }
         </div>
         @if (store.demo) { <small>{{ row.month }}</small> }
         <div class="budget-amount"><strong>{{ money(row.spent, row.currency) }}</strong><small>of {{ money(row.limit_amount, row.currency) }} limit</small></div>
@@ -37,6 +38,6 @@
           </div>
         }
       </article>
-    } @empty { <app-state-message title="No budgets for this month" message="Create a monthly spending limit." /> }
+    } @empty { <app-state-message title="No budgets for this month" /> }
   </div>
 }

@@ -1,6 +1,6 @@
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
-import { FinanceIcon } from '../../shared/finance-icon';
+import { BrnCollapsibleImports } from '@spartan-ng/brain/collapsible';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
@@ -27,7 +27,7 @@ function isCode(error: unknown, code: string): boolean {
 
 /** Shared Gmail state and deliberately isolated synthetic import history. */
 @Component({
-  imports: [FinanceIcon, HlmButton, HlmInput, DatePipe, RouterLink, RequestStatus, StateMessage],
+  imports: [BrnCollapsibleImports, HlmButton, HlmInput, DatePipe, RouterLink, RequestStatus, StateMessage],
   styleUrl: './connected-accounts.css', templateUrl: './connected-accounts.html',
 })
 export class ConnectedAccounts {
@@ -107,14 +107,14 @@ export class ConnectedAccounts {
     });
   }
 
-  /** Ask for confirmation because disconnection stops future access. */
+  /** Confirm revoking real access; the synthetic connection can be toggled directly. */
   disconnect(): void {
     if (this.busy()) return;
+    if (this.demo) { this.sandbox.connected.set(false); return; }
     openEditor(this.dialog, {
       title: 'Disconnect Gmail?', fields: [], action: 'Disconnect',
       message: 'This stops mailbox access. Transactions already posted remain in your ledger.',
       save: async () => {
-        if (this.demo) { this.sandbox.connected.set(false); return; }
         this.current.set(await firstValueFrom(this.api.disconnect()));
         this.error.set('');
         this.message.set(this.current()?.status === 'revocation_pending'

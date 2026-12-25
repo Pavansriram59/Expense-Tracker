@@ -1,6 +1,5 @@
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
 import { HlmButton } from '../../shared/helm-controls';
-import { FinanceIcon } from '../../shared/finance-icon';
 import { Component, computed, inject } from '@angular/core';
 import { firstValueFrom, map } from 'rxjs';
 import { FinanceApi, RealAccount } from '../../core/api/finance-api';
@@ -16,7 +15,7 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Accounts list, details and local create/edit actions. */
 @Component({
-  imports: [FinanceIcon, HlmButton, StateMessage, RequestStatus],
+  imports: [HlmButton, StateMessage, RequestStatus],
   styleUrl: './accounts.css', templateUrl: './accounts.html',
 })
 export class Accounts {

@@ -1,6 +1,6 @@
 <div class="page-head">
   <div><h1>Split expenses</h1><p>Share a payment without changing the original expense.</p></div>
-  <button hlmButton data-variant="primary" (click)="open()" [disabled]="creating() || !canMutate() || (!store.demo && !request.value())"><app-finance-icon name="add" /> New split</button>
+  <button hlmButton data-variant="primary" (click)="open()" [disabled]="creating() || !canMutate() || (!store.demo && !request.value())">New split</button>
 </div>
 <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
 @if (creating()) {
@@ -26,7 +26,7 @@
             (valueChange)="mode.set($event ?? mode())" />
         </div>
         <fieldset class="split-participants">
-          <legend>Friends sharing this payment with you</legend>
+          <legend>Participants</legend>
           @if (!store.demo && mode() !== 'Equal') {
             <label class="field">
               <span class="field-label">Your share ({{ mode() === 'Percentage' ? '%' : currency() }})</span>
@@ -65,7 +65,7 @@
       <app-state-message title="No eligible payments" message="Add or post an unsplit expense first." />
     }
     @if (error()) { <app-state-message kind="error" [title]="error()" /> }
-    <div class="flex gap-2 mt-3"><button hlmButton type="button" [disabled]="saving()" (click)="close()">Cancel</button>
+    <div class="dialog-actions"><button hlmButton type="button" [disabled]="saving()" (click)="close()">Cancel</button>
       <button hlmButton data-variant="primary" type="submit" [disabled]="saving() || !canMutate() || (!payment() && !editing()) || !people().length">
         {{ saving() ? 'Saving…' : 'Save split' }}
       </button>
@@ -75,12 +75,11 @@
 @if (store.demo || request.value()) {
   <div class="two-columns">
     <section class="panel">
-      <h2><app-finance-icon name="splits" /> Shared payments</h2>
+      <h2>Shared payments</h2>
       @if (store.demo) {
         @for (row of store.data().splits; track row.id) {
           <article class="split-payment">
             <h3>{{ paymentName(row.transactionId) }}</h3>
-            <p class="panel-sub">Amounts owed by friends</p>
             <ul>
               @for (share of row.shares; track share.friendId) {
                 <li class="flex flex-wrap items-center justify-between gap-1">
@@ -108,7 +107,6 @@
                 <button hlmButton (click)="refund(bill)" [disabled]="!canMutate()">Record refund</button>
               }
             }
-            <p class="panel-sub">Amounts owed by friends</p>
             <ul>
               @for (share of bill.shares; track share.friend_id) {
                 <li class="flex flex-wrap items-center justify-between gap-1">
@@ -125,8 +123,10 @@
       }
     </section>
     <section class="panel">
-      <h2>Friends and balances</h2>
-      @if (!store.demo) { <button hlmButton (click)="friend()">Add friend</button> }
+      <div class="section-heading">
+        <h2>Friends and balances</h2>
+        @if (!store.demo) { <button hlmButton (click)="friend()">Add friend</button> }
+      </div>
       <dl class="details">
         @for (row of friends(); track row.id) {
           <div>

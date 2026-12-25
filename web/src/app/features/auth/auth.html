@@ -2,9 +2,8 @@
       <section class="panel auth-card" aria-labelledby="auth-title">
         <div class="brand"><span class="brand-mark" aria-hidden="true"><fa-icon [icon]="brandIcon" /></span>TrueSpend</div>
         <h1 id="auth-title">{{ mode === 'register' ? 'Create an account' : mode === 'reset' ? 'Reset password' : 'Welcome back' }}</h1>
-        <p class="panel-sub">{{ store.demo ? 'Demo only. Use synthetic information, not a real password.' :
-          mode === 'register' ? 'Set up your personal finance workspace.' :
-          mode === 'reset' ? 'Preview password recovery. No email will be sent.' : 'Sign in to manage your personal finances.' }}</p>
+        @if (mode === 'reset') { <p class="panel-sub">Preview only. No email will be sent.</p> }
+        @else if (store.demo) { <p class="panel-sub">Demo only. Use synthetic information, not a real password.</p> }
         <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="saving()">
           @if (mode === 'register') {
             <div class="field">
@@ -39,11 +38,11 @@
         </form>
         @if (error()) { <p class="form-error status-note warning section-gap" role="alert">{{ error() }}</p> }
         @if (notice()) { <p class="status-note section-gap" role="status">{{ notice() }}</p> }
+        @if (mode === 'login' && store.demo) { <button hlmButton data-variant="outline" class="section-gap w-full" type="button" (click)="enter()">Explore demo</button> }
         <div class="flex flex-wrap justify-between gap-2 section-gap">
           @if (mode === 'login') {
             <a routerLink="/register">Create account</a><a routerLink="/forgot-password">Forgot password?</a>
           } @else { <a routerLink="/login">Back to login</a> }
         </div>
-        @if (mode === 'login' && store.demo) { <button hlmButton data-variant="outline" class="section-gap w-full" type="button" (click)="enter()">Explore demo</button> }
       </section>
     </main>

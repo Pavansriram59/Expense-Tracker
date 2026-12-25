@@ -91,7 +91,8 @@ test('registration, settings and reset placeholder', async ({ page }) => {
   await page.getByRole('button', { name: 'Profile menu' }).click();
   await page.getByRole('menuitem', { name: 'Profile settings' }).click();
   await expect(page.getByLabel('Full name')).toHaveValue('Demo Person');
-  await expect(page.getByText('Not connected')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Manage Gmail' })).toBeVisible();
+  await expect(page.getByText('Not connected', { exact: true })).toBeHidden();
   await page.getByLabel('Full name').fill('Updated Demo');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByRole('status')).toContainText('Demo profile updated');
@@ -103,7 +104,7 @@ test('registration, settings and reset placeholder', async ({ page }) => {
 
 test('manual transaction validation, filters and edit', async ({ page }) => {
   await demo(page);
-  await page.getByRole('link', { name: 'Transactions' }).click();
+  await page.getByRole('link', { name: 'Transactions', exact: true }).click();
   await page.getByRole('button', { name: 'Add transaction' }).click();
   await page.getByRole('textbox', { name: 'Description' }).fill('Demo cinema');
   await select(page, 'Account', 'Cash on hand');

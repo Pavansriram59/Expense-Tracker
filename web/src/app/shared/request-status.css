@@ -1,1 +1,2 @@
 :host { display: block; }
+.request-error { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }

@@ -42,6 +42,7 @@ test('browser decisions persist in the backend used by another client', async ({
   const gmail = page.getByRole('row').filter({ hasText: 'Synthetic email' });
   await expect(gmail).toContainText('Parse confidence 82%');
   await expect(gmail).toContainText('0421');
+  await gmail.getByRole('button', { name: /More actions for Synthetic email/ }).click();
   await gmail.getByRole('button', { name: 'Edit Synthetic email' }).click();
   await page.getByRole('combobox', { name: 'Account', exact: true }).click();
   await page.getByRole('option', { name: 'Review savings', exact: true }).click();
@@ -52,6 +53,7 @@ test('browser decisions persist in the backend used by another client', async ({
   await gmail.getByRole('button', { name: 'Confirm Synthetic email' }).click();
   await page.getByRole('button', { name: 'Confirm transaction', exact: true }).click();
   await expect(gmail).toHaveCount(0);
+  await page.getByRole('button', { name: /More actions for Incorrect SMS alert/ }).click();
   await page.getByRole('button', { name: 'Reject Incorrect SMS alert' }).click();
   await page.getByRole('button', { name: 'Reject transaction', exact: true }).click();
   await expect(page.getByText('No pending transactions')).toBeVisible();

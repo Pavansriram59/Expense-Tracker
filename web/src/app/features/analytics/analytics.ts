@@ -1,3 +1,4 @@
+import { BrnCollapsibleImports } from '@spartan-ng/brain/collapsible';
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -7,13 +8,12 @@ import { decimalCurrency } from '../../models/money';
 import { Chart } from '../../shared/chart';
 import { RequestStatus } from '../../shared/request-status';
 import { StateMessage } from '../../shared/state-message';
-import { FinanceIcon } from '../../shared/finance-icon';
 import { FinanceProgress } from '../../shared/finance-progress';
 import { cashFlowChart, categoryComparison, moneyTrend } from '../../shared/financial-charts';
 
 /** Explore personal spending and monthly comparisons across a UTC date range. */
 @Component({
-  imports: [RouterLink, HlmButton, HlmInput, Chart, RequestStatus, StateMessage, FinanceIcon, FinanceProgress],
+  imports: [BrnCollapsibleImports, RouterLink, HlmButton, HlmInput, Chart, RequestStatus, StateMessage, FinanceProgress],
   templateUrl: './analytics.html',
   styleUrl: './analytics.css',
 })

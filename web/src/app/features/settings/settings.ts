@@ -1,6 +1,5 @@
 import { BrnRadio, BrnRadioGroup } from '@spartan-ng/brain/radio-group';
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
-import { FinanceIcon } from '../../shared/finance-icon';
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -12,7 +11,7 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Profile, theme, and provider placeholders for the synthetic workspace. */
 @Component({
-  imports: [FinanceIcon, ReactiveFormsModule, HlmButton, HlmInput, BrnRadio, BrnRadioGroup, StateMessage, RouterLink],
+  imports: [ReactiveFormsModule, HlmButton, HlmInput, BrnRadio, BrnRadioGroup, StateMessage, RouterLink],
   styleUrl: './settings.css', templateUrl: './settings.html',
 })
 export class Settings {

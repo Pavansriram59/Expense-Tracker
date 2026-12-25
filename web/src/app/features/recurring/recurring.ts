@@ -1,7 +1,7 @@
+import { TitleCasePipe } from '@angular/common';
 import { notify } from '../../shared/notification';
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
 import { HlmButton } from '../../shared/helm-controls';
-import { FinanceIcon } from '../../shared/finance-icon';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom, forkJoin } from 'rxjs';
@@ -16,7 +16,7 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Manage recurring schedules and confirm or reconcile actual payments. */
 @Component({
-  imports: [FinanceIcon, HlmButton, RouterLink, RequestStatus, StateMessage],
+  imports: [TitleCasePipe, HlmButton, RouterLink, RequestStatus, StateMessage],
   templateUrl: './recurring.html',
   styleUrl: './recurring.css',
 })

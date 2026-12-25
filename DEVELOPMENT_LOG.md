@@ -498,3 +498,15 @@ Phase 1 made no changes to the application, the design input, package manifests,
 - Preserved the authoritative design attachment and both palettes. Added regressions for keyboard overlays, validation, toasts, real ledger pagination and all 17 routes/variants plus redirect coverage at three widths in both themes.
 - The accounts view retains the server-confirmed record when an immediate list refresh is older, using existing response timestamps rather than recomputing balances. The HTTP regression covers older and newer snapshots within the same millisecond.
 - On Node 24, production build, TypeScript and lint passed, as did 32 Jasmine/Karma tests, 3 Worker proxy tests, 7 demo browser cases, and 9 live browser cases against local FastAPI/PostgreSQL. The [phase evidence](evidence/phase-04/ui-ux/SUMMARY.md) records reruns, before/after screenshots and verification limits. Nothing was deployed or published.
+
+## 2026-12-24 — UI/UX Phase 05: Responsive Spartan Sidebar
+
+- Replaced the fixed desktop sidebar and mobile disclosure with the [official Spartan Helm Sidebar](web/src/app/core/sidebar/hlm-sidebar.ts), adapted from the matching CLI alpha.707 sources. Reused the existing Brain Sheet and Tooltip, Helm button, theme tokens, and Font Awesome icons. No dependencies were added.
+- Added a header toggle, a persistent desktop icon rail, group labels and active-route styling, and mobile off-canvas navigation that closes on routing and hands focus to the destination. The workspace resizes without changes to the dashboard or chart code.
+- The production build, typecheck, lint, 32 unit tests, and 8 synthetic Playwright cases passed. The [phase evidence](evidence/phase-05/ui-ux/SUMMARY.md) records reruns and verification limits. The existing design attachment is unchanged; Git approval is pending.
+
+## 2026-12-24–25 — UI/UX Phase 06: TrueSpend route audit and decluttering
+
+- Audited all 17 explicit Angular routes and both redirects. Removed duplicate shell page titles, generic introductions, redundant status decoration and navigation shortcuts without changing the existing routes, finance services or chart definitions.
+- Used the pinned Spartan disclosures for advanced Gmail dates, secondary pending-review actions and exact chart values. Reduced form/section spacing and kept useful loading, error, empty and warning states. Only reversible synthetic Gmail disconnect skips confirmation; live revocation and finance confirmations remain.
+- The [route-by-route audit](evidence/phase-06/ui-ux/AUDIT.md), [15 matched screenshot pairs](evidence/phase-06/ui-ux/ARTIFACTS.md) and [validation record](evidence/phase-06/ui-ux/TEST_RESULTS.md) document the results. The design attachment is unchanged; the earlier sidebar phase remains separate and nothing was committed or pushed.

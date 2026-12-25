@@ -16,7 +16,7 @@ small, .muted { color: var(--muted); }
 .skip-link:focus { top: 1rem; }
 .brand { display: flex; align-items: center; gap: var(--space-field); color: var(--text); font-size: 1.125rem; font-weight: 600; text-decoration: none; }
 .brand-mark { display: grid; place-items: center; background: var(--brand-accent); color: var(--on-accent); width: 32px; height: 32px; border-radius: var(--control-radius); font-size: .875rem; }
-.page-head { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+.page-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-field); flex-wrap: wrap; margin-bottom: var(--space-md); }
 .page-head p, .panel-sub { margin-top: var(--space-xs); color: var(--subtle); font-size: .875rem; }
 .panel { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-radius); padding: var(--space-lg); }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); }
@@ -46,15 +46,16 @@ small, .muted { color: var(--muted); }
 .expense, .form-error { color: var(--danger); }
 .badge { background: var(--surface-high); color: var(--muted); padding: 2px 8px; border-radius: 9999px; display: inline-block; font-size: .75rem; font-weight: 500; overflow-wrap: anywhere; }
 .badge.pending { background: var(--warning-bg); color: var(--warning); }
-.state-message { text-align: center; padding: 24px 14px; color: var(--muted); }
+.state-message { padding-block: var(--space-field); color: var(--muted); }
 .state-message p { margin-top: 4px; }
+.state-message[role='alert'] { color: var(--danger); }
 .details > div { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); padding: 10px 0; }
 .details dt { color: var(--muted); }
 .details dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .auth-shell { min-height: 100dvh; display: grid; place-items: center; padding: var(--space-lg); }
 .auth-card { width: min(100%, 440px); padding: clamp(22px, 5vw, 36px); }
-.auth-card .brand { margin: 0 0 25px; color: var(--text); }
-.auth-card form { display: grid; margin-top: 20px; }
+.auth-card .brand { margin: 0 0 var(--space-md); color: var(--text); }
+.auth-card form { display: grid; margin-top: var(--space-md); }
 .toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
 .toolbar > app-select { flex: 1 1 150px; min-width: 0; }
 progress { width: 100%; accent-color: var(--accent); }
@@ -71,7 +72,6 @@ progress { width: 100%; accent-color: var(--accent); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
 }
 
-.skeleton { display: block; width: min(12rem, 70%); height: .5rem; margin: 0 auto .75rem; background: var(--surface-high); border-radius: var(--control-radius); }
 .finance-tooltip { background: var(--surface-high); color: var(--text); border: 1px solid var(--line-strong); padding: 4px 8px; border-radius: var(--control-radius); font-size: .875rem; }
 
 .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-field); }
@@ -81,7 +81,8 @@ progress { width: 100%; accent-color: var(--accent); }
 .row-identity { display: flex; align-items: flex-start; gap: var(--space-sm); }
 .row-identity app-finance-icon { margin-top: .3em; color: var(--subtle); }
 .row-identity strong { font-weight: 600; }
-.tile-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); border-top: 1px solid var(--line); padding-top: var(--space-sm); margin-top: var(--space-sm); }
+.tile-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-xs); }
+[brnCollapsibleContent].disclosure-content[data-state='closed'] { display: none; }
 .status-note { padding: var(--space-field); border: 1px solid var(--line-strong); border-radius: var(--control-radius); background: var(--surface-raised); color: var(--muted); }
 .status-note.warning { border-color: var(--warning); }
 .ledger td time { white-space: nowrap; }

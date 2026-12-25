@@ -1,7 +1,6 @@
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
 import { HlmSelect } from '../../shared/helm-select';
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
-import { FinanceIcon } from '../../shared/finance-icon';
 import { SourceLabel } from '../../shared/source-label';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -18,7 +17,7 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Searchable transaction ledger with mock manual entry and import review. */
 @Component({
-  imports: [FinanceIcon, SourceLabel, HlmButton, HlmInput, HlmSelect, StateMessage, RequestStatus, RouterLink],
+  imports: [SourceLabel, HlmButton, HlmInput, HlmSelect, StateMessage, RequestStatus, RouterLink],
   styleUrl: './transactions.css', templateUrl: './transactions.html',
 })
 export class Transactions {

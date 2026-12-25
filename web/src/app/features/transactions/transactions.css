@@ -1,5 +1,5 @@
 :host { display: block; }
 .filter-bar { padding-bottom: var(--space-md); border-bottom: 1px solid var(--line); }
-.ledger td:has(.row-identity) { min-width: min(12rem, 100%); }
+.ledger td:first-child { min-width: min(12rem, 100%); }
 .ledger td { vertical-align: top; }
-@media (max-width: 768px) { .ledger td:has(.row-identity) { min-width: 0; } }
+@media (max-width: 768px) { .ledger td:first-child { min-width: 0; } }

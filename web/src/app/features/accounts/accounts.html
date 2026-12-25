@@ -1,22 +1,24 @@
 <div class="page-head">
-      <div><h1>Accounts</h1><p>Keep track of where your money lives.</p></div>
-      <button hlmButton data-variant="primary" (click)="edit()"><app-finance-icon name="add" /> Add account</button>
+      <h1>Accounts</h1>
+      <button hlmButton data-variant="primary" (click)="edit()">Add account</button>
     </div>
     <app-request-status [loading]="request.loading()" [error]="request.error()" (retry)="request.retry()" />
     @if (store.demo || request.value()) { <div class="cards">
       @for (row of rows(); track row.id) {
         <article class="panel stat">
-          <div class="account-kind"><app-finance-icon [name]="row.kind === 'Card' ? 'card' : 'accounts'" /><span class="badge">{{ row.kind }}</span></div>
-          <h2>{{ row.name }}</h2><strong>{{ balance(row) }}</strong>
+          <div class="account-kind">
+            <h2>{{ row.name }}</h2>
+            <small>{{ row.kind }}@if (archived(row)) { · Archived }</small>
+          </div>
+          <strong>{{ balance(row) }}</strong>
           <small>{{ row.kind === 'Card' ? 'Current balance, including debt' : 'Current balance' }}</small>
           <div class="tile-actions">
             <button hlmButton (click)="details(row)">Details</button>
-            @if (archived(row)) { <span class="badge">Archived</span> }
-            @else {
+            @if (!archived(row)) {
               <button hlmButton (click)="edit(row)">Edit</button>
               @if (!store.demo) { <button hlmButton (click)="archive(row)">Archive</button> }
             }
           </div>
         </article>
-      } @empty { <app-state-message title="No accounts yet" message="Add an account to track a balance." /> }
+      } @empty { <app-state-message title="No accounts yet" /> }
     </div> }
