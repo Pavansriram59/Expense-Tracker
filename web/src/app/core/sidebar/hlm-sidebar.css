@@ -1,0 +1,30 @@
+:host {
+  display: block;
+  flex: 0 0 var(--sidebar-width, 220px);
+  min-width: 0;
+  transition: flex-basis 180ms ease;
+}
+:host([data-state='collapsed']) { flex-basis: var(--sidebar-width-icon, 60px); }
+:host([data-mobile='true']) { display: none; }
+
+.sidebar-panel {
+  display: flex;
+  flex-direction: column;
+  block-size: 100dvh;
+  min-width: 0;
+  background: var(--surface);
+  border-inline-end: 1px solid var(--line);
+}
+.sidebar-desktop { position: sticky; top: 0; }
+.sidebar-sheet {
+  position: relative;
+  inline-size: min(288px, calc(100dvw - 48px));
+  animation: sidebar-enter 180ms ease-out both;
+}
+.sidebar-close { position: absolute; top: 6px; inset-inline-end: 8px; min-width: 44px; min-height: 44px; }
+
+@keyframes sidebar-enter { from { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  :host { transition: none; }
+  .sidebar-sheet { animation: none; }
+}

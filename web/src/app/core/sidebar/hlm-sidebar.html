@@ -1,0 +1,17 @@
+<ng-template #content><ng-content /></ng-template>
+
+@if (sidebar.isMobile()) {
+  <brn-sheet side="left" aria-label="Navigation menu" aria-modal="true" autoFocus="nav a"
+    [state]="sidebar.openMobile() ? 'open' : 'closed'"
+    (stateChanged)="sidebar.setOpenMobile($event === 'open')" (closed)="mobileClosed.emit()">
+    <div *brnSheetContent class="sidebar-panel sidebar-sheet">
+      <button hlmButton brnSheetClose data-variant="icon" type="button" class="sidebar-close"
+        aria-label="Close navigation"><fa-icon [icon]="closeIcon" aria-hidden="true" /></button>
+      <ng-container [ngTemplateOutlet]="content" />
+    </div>
+  </brn-sheet>
+} @else {
+  <div class="sidebar-panel sidebar-desktop">
+    <ng-container [ngTemplateOutlet]="content" />
+  </div>
+}

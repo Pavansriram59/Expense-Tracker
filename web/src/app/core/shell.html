@@ -1,29 +1,50 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
-<div class="app-shell" (keydown.escape)="closeMenu(menuButton)">
-  <aside #nav class="sidebar" [class.open]="menuOpen()" id="app-navigation">
-    <a class="brand" routerLink="/dashboard"><span aria-hidden="true" class="brand-mark"><fa-icon [icon]="icons.brand" /></span>TrueSpend</a>
-    <nav aria-label="Main navigation">
+<div hlmSidebarWrapper class="app-shell">
+  <hlm-sidebar (mobileClosed)="onMobileSidebarClosed()">
+    @let compact = !sidebar.isMobile() && !sidebar.open();
+    <div hlmSidebarHeader class="sidebar-header" [class.compact]="compact">
+      <a class="brand" routerLink="/dashboard" aria-label="TrueSpend">
+        <span aria-hidden="true" class="brand-mark"><fa-icon [icon]="icons.brand" /></span>
+        @if (!compact) { <span>TrueSpend</span> }
+      </a>
+    </div>
+    <nav hlmSidebarContent class="sidebar-nav" [class.compact]="compact" id="app-navigation" aria-label="Main navigation">
       @for (group of navigation; track group.name) {
-        <div class="nav-group">
-          <p class="nav-label">{{ group.name }}</p>
-          @for (link of group.links; track link.path) {
-            @if (!link.liveOnly || !store.demo) {
-              <a [routerLink]="'/' + link.path" routerLinkActive="active"
-                [routerLinkActiveOptions]="link.path === 'transactions' ? ledgerMatch : { exact: false }" ariaCurrentWhenActive="page">
-                <span aria-hidden="true" class="nav-icon"><fa-icon [icon]="link.icon" /></span>{{ link.name }}
-              </a>
+        <div hlmSidebarGroup class="nav-group" role="group" [attr.aria-label]="group.name">
+          @if (!compact) { <p hlmSidebarGroupLabel class="nav-label" aria-hidden="true">{{ group.name }}</p> }
+          <ul hlmSidebarMenu>
+            @for (link of group.links; track link.path) {
+              @if (!link.liveOnly || !store.demo) {
+                <li hlmSidebarMenuItem>
+                  <a hlmSidebarMenuButton [routerLink]="'/' + link.path" routerLinkActive #active="routerLinkActive"
+                    [routerLinkActiveOptions]="link.path === 'transactions' ? ledgerMatch : { exact: false }"
+                    [isActive]="active.isActive" ariaCurrentWhenActive="page" [attr.aria-label]="link.name"
+                    [tooltip]="link.name" [tooltipDisabled]="!compact">
+                    <fa-icon [icon]="link.icon" class="nav-icon" aria-hidden="true" />
+                    @if (!compact) { <span class="nav-text">{{ link.name }}</span> }
+                  </a>
+                </li>
+              }
             }
-          }
+          </ul>
         </div>
       }
     </nav>
-    <div class="sidebar-footer">{{ store.demo ? 'Demo workspace' : 'Personal workspace' }}</div>
-  </aside>
+    @if (!compact) {
+      <div hlmSidebarFooter class="sidebar-footer">{{ store.demo ? 'Demo workspace' : 'Personal workspace' }}</div>
+    }
+  </hlm-sidebar>
   <div class="workspace">
     <header class="topbar">
       <div class="flex items-center gap-3">
-        <button type="button" hlmButton data-variant="icon" #menuButton class="mobile-menu" (click)="toggleMenu(nav)"
-          aria-controls="app-navigation" [attr.aria-expanded]="menuOpen()" aria-label="Menu"><fa-icon [icon]="menuOpen() ? icons.close : icons.menu" /></button>
+        @let toggleLabel = sidebar.isMobile() ? 'Menu' : (sidebar.open() ? 'Collapse sidebar' : 'Expand sidebar');
+        <button hlmSidebarTrigger type="button" data-variant="icon" class="sidebar-toggle"
+          [attr.aria-controls]="!sidebar.isMobile() || sidebar.openMobile() ? 'app-navigation' : null"
+          [attr.aria-haspopup]="sidebar.isMobile() ? 'dialog' : null"
+          [attr.aria-expanded]="sidebar.isMobile() ? sidebar.openMobile() : sidebar.open()"
+          [attr.aria-label]="toggleLabel" [brnTooltip]="toggleLabel">
+          <fa-icon [icon]="icons.menu" aria-hidden="true" />
+        </button>
         <span class="topbar-title">{{ title() }}</span>
       </div>
       <div class="flex items-center gap-2">
