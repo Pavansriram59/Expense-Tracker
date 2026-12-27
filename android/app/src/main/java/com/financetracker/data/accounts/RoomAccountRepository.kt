@@ -10,9 +10,9 @@ import com.financetracker.domain.accounts.AccountRepository
 import com.financetracker.domain.accounts.AccountSession
 import com.financetracker.domain.accounts.SessionExpired
 import dagger.Binds
-import dagger.Module
-import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.hilt.InstallIn
+import dagger.Module
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +31,10 @@ internal class RoomAccountRepository @Inject constructor(
 ) : AccountRepository {
     private val api = retrofit.create(AccountApi::class.java)
     private val dao = database.cachedAccounts()
+
+    override suspend fun register(name: String, email: String, password: String) {
+        api.register(Registration(name.trim(), email.trim(), password))
+    }
 
     override suspend fun signIn(email: String, password: String): AccountSession {
         val token = api.login(Credentials(email.trim(), password)).token

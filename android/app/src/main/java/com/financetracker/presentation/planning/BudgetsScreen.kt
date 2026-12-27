@@ -1,25 +1,21 @@
 package com.financetracker.presentation.planning
 
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.financetracker.R
 import com.financetracker.domain.planning.Budget
 import com.financetracker.domain.planning.BudgetInput
 import com.financetracker.domain.planning.PlanningChange
@@ -27,8 +23,11 @@ import com.financetracker.domain.planning.PlanningQuery
 import com.financetracker.domain.planning.PlanningSnapshot
 import com.financetracker.presentation.components.FinanceButton
 import com.financetracker.presentation.components.FinanceCard
+import com.financetracker.presentation.components.FinanceProgress
 import com.financetracker.presentation.components.FinanceTextField
 import com.financetracker.presentation.screens.FinanceScreen
+import com.financetracker.presentation.theme.financeColors
+import com.financetracker.R
 
 /** Manage monthly budgets without recomputing spending from local transactions. */
 @Composable
@@ -93,21 +92,32 @@ internal fun BudgetsRoute(viewModel: PlanningViewModel, onAccounts: () -> Unit, 
 @Composable
 private fun BudgetCard(row: Budget, onEdit: () -> Unit, onDelete: () -> Unit) {
     FinanceCard {
-        Text(row.category, style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.planning_budget_used, row.currency, row.spent, row.limit, row.utilization))
-        val fraction = (row.utilization.toFloat() / 100).coerceIn(0f, 1f)
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-        val remaining = if (row.overspent) R.string.planning_over_budget else R.string.planning_remaining
-        Text(stringResource(remaining, row.currency, if (row.overspent) row.overage else row.remaining))
-        val threshold = row.threshold
-        if (threshold != null) Text(
-            stringResource(if (row.thresholdReached) R.string.planning_alert_reached else R.string.planning_alert_at, threshold),
-            color = if (row.thresholdReached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        )
+        BudgetProgress(row)
         FlowRow {
             TextButton(onClick = onEdit) { Text(stringResource(R.string.planning_edit)) }
             TextButton(onClick = onDelete) { Text(stringResource(R.string.planning_delete)) }
         }
+    }
+}
+
+@Composable
+internal fun BudgetProgress(row: Budget) {
+    val accent = when {
+        row.overspent -> financeColors.expense
+        row.thresholdReached -> financeColors.warning
+        else -> financeColors.savings
+    }
+    Text(row.category, style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.planning_budget_used, row.currency, row.spent, row.limit, row.utilization))
+    FinanceProgress(chartFraction(row.utilization, 100.0), accent)
+    val remaining = if (row.overspent) R.string.planning_over_budget else R.string.planning_remaining
+    Text(stringResource(remaining, row.currency, if (row.overspent) row.overage else row.remaining), color = accent)
+    row.threshold?.let { threshold ->
+        Text(
+            stringResource(if (row.thresholdReached) R.string.planning_alert_reached else R.string.planning_alert_at, threshold),
+            color = if (row.thresholdReached) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 

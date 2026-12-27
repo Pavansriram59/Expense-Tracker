@@ -1,0 +1,8 @@
+# Codex activities — Android UI/UX
+
+| Stage | Attributable activity and outcome | Source |
+| --- | --- | --- |
+| Audit | Inspected the existing Compose routes, account/session flow, ledger review, splits, cached reads, and planning UI before editing. Matched the current Angular palette without treating Angular's ECharts renderer as an Android dependency. | [Session](MODEL_DECISIONS.md); [Angular tokens](../../../web/src/tokens.css); [architecture](../../../docs/ARCHITECTURE.md) |
+| Implementation | Reused the typed navigation, screen state and existing repository calls. Added shared pages and sheets, presentation of immutable candidate amounts and explicit split coaching, read-only charts, theme preference and a native registration form targeting the existing route. | [Shared layout](../../../android/app/src/main/java/com/financetracker/presentation/components/FinanceLayout.kt), [review form](../../../android/app/src/main/java/com/financetracker/presentation/transactions/LedgerForm.kt), [charts](../../../android/app/src/main/java/com/financetracker/presentation/planning/SpendingCharts.kt) |
+| Verification | Built locally against pinned dependencies, exercised the existing unit suite and regressions for immutable review amounts, registration, chart scaling and palette contrast; compiled the device test cases. | [Test record](TEST_RESULTS.md) |
+| Evidence and review | Used `codex-evidence-collector` to separate observed local results from unrun emulator/live checks and `git-commit-push` to review the scoped proposal without staging or publishing. | [Artifacts](ARTIFACTS.md), [Git review](GIT_HISTORY.md) |

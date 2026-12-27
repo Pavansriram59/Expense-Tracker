@@ -7,6 +7,8 @@
     <string name="accounts">Accounts</string>
     <string name="budgets">Budgets</string>
     <string name="profile">Profile</string>
+    <string name="settings">Settings</string>
+    <string name="sync_settings_hint">Check changes saved on this device.</string>
     <string name="connected_accounts">Connected Accounts</string>
     <string name="gmail_connection">Gmail connection</string>
     <string name="synchronization">Synchronization status</string>

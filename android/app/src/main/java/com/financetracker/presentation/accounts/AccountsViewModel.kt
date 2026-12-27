@@ -11,10 +11,10 @@ import com.financetracker.domain.accounts.SessionExpired
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal sealed interface AccountEditor {
@@ -24,6 +24,8 @@ internal sealed interface AccountEditor {
 
 internal data class AccountsUiState(
     val signedIn: Boolean = false,
+    val restoring: Boolean = true,
+    val registered: Boolean = false,
     val accounts: List<Account> = emptyList(),
     val editor: AccountEditor? = null,
     val busy: Boolean = false,
@@ -57,9 +59,12 @@ internal class AccountsViewModel @Inject constructor(
                     cacheObserver?.cancel()
                     cacheObserver = null
                     val message = if (wasSignedIn) "Sign in to resume any saved transaction changes." else null
-                    mutableState.update { AccountsUiState(busy = it.busy, error = message ?: it.error) }
+                    mutableState.update {
+                        AccountsUiState(restoring = false, busy = it.busy,
+                            error = message ?: it.error, notice = it.notice, registered = it.registered)
+                    }
                 } else {
-                    mutableState.update { it.copy(signedIn = true) }
+                    mutableState.update { it.copy(signedIn = true, restoring = false, registered = false) }
                     observe(active.owner)
                 }
                 wasSignedIn = active != null
@@ -71,6 +76,18 @@ internal class AccountsViewModel @Inject constructor(
         val authenticated = repository.signIn(email, password)
         sessions.establish(authenticated)
         refreshAccounts(authenticated)
+    }
+
+    /** Use the existing registration endpoint, then let the user sign in explicitly. */
+    fun register(name: String, email: String, password: String) = runOperation(
+        "Could not confirm registration. If the account exists, try signing in.",
+    ) {
+        repository.register(name, email, password)
+        mutableState.update { it.copy(registered = true, notice = "Account created. Sign in to continue.") }
+    }
+
+    fun clearAuthFeedback() {
+        mutableState.update { it.copy(error = null, notice = null, registered = false) }
     }
 
     fun signOut() = withSession("Could not revoke the remote session.") { active ->

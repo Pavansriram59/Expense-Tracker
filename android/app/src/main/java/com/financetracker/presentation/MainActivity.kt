@@ -6,14 +6,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.financetracker.presentation.navigation.FinanceNavigation
-import com.financetracker.presentation.ingestion.GmailSyncRoute
-import com.financetracker.presentation.ingestion.GmailSyncViewModel
+import androidx.lifecycle.ViewModelProvider
+import com.financetracker.data.planning.BillNotifications
 import com.financetracker.presentation.accounts.AccountsRoute
 import com.financetracker.presentation.accounts.AccountsViewModel
+import com.financetracker.presentation.ingestion.GmailSyncRoute
+import com.financetracker.presentation.ingestion.GmailSyncViewModel
+import com.financetracker.presentation.navigation.FinanceNavigation
 import com.financetracker.presentation.planning.AnalyticsRoute
 import com.financetracker.presentation.planning.BudgetsRoute
 import com.financetracker.presentation.planning.GoalsRoute
@@ -21,12 +29,14 @@ import com.financetracker.presentation.planning.HistoryRoute
 import com.financetracker.presentation.planning.PlanningDashboardRoute
 import com.financetracker.presentation.planning.PlanningViewModel
 import com.financetracker.presentation.planning.RecurringRoute
-import com.financetracker.data.planning.BillNotifications
+import com.financetracker.presentation.screens.Appearance
+import com.financetracker.presentation.screens.ProfilePreferences
 import com.financetracker.presentation.splits.SplitsRoute
 import com.financetracker.presentation.splits.SplitsViewModel
 import com.financetracker.presentation.theme.FinanceTheme
 import com.financetracker.presentation.transactions.LedgerRoute
 import com.financetracker.presentation.transactions.LedgerViewModel
+import com.financetracker.presentation.transactions.PendingReviewPreview
 import com.financetracker.presentation.transactions.TransactionSyncStatus
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -40,13 +50,27 @@ class MainActivity : ComponentActivity() {
     private val ledgerViewModel: LedgerViewModel by viewModels()
     private val splitsViewModel: SplitsViewModel by viewModels()
     private val planningViewModel: PlanningViewModel by viewModels()
+    private val dashboardBreakdown by lazy { ViewModelProvider(this)["dashboard-breakdown", PlanningViewModel::class.java] }
     private val gmailViewModel: GmailSyncViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         consumeGmailReturn(intent)
         enableEdgeToEdge()
+        val preferences = getSharedPreferences("appearance", MODE_PRIVATE)
         setContent {
+            var appearance by remember { mutableStateOf(Appearance.fromPreference(preferences.getString("theme", null))) }
+            val dark = when (appearance) {
+                Appearance.SYSTEM -> isSystemInDarkTheme()
+                Appearance.LIGHT -> false
+                Appearance.DARK -> true
+            }
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val session by accountsViewModel.activeSession.collectAsStateWithLifecycle()
             LaunchedEffect(session) {
@@ -54,9 +78,10 @@ class MainActivity : ComponentActivity() {
                 ledgerViewModel.bind(session, accountsViewModel::expireSession)
                 splitsViewModel.bind(session, accountsViewModel::expireSession)
                 planningViewModel.bind(session, accountsViewModel::expireSession)
+                dashboardBreakdown.bind(session, accountsViewModel::expireSession)
                 gmailViewModel.bind(session, accountsViewModel::expireSession)
             }
-            FinanceTheme {
+            FinanceTheme(darkTheme = dark) {
                 when (uiState) {
                     MainUiState.Ready -> FinanceNavigation(
                         ledgerContent = { pending, onPending, onAccounts, onBack, onSplit ->
@@ -64,7 +89,10 @@ class MainActivity : ComponentActivity() {
                         },
                         accountsContent = { AccountsRoute(accountsViewModel) },
                         dashboardContent = { pending, splits, accounts, analytics, recurring ->
-                            PlanningDashboardRoute(planningViewModel, pending, splits, accounts, analytics, recurring)
+                            PlanningDashboardRoute(
+                                planningViewModel, pending, splits, accounts, analytics, recurring, dashboardBreakdown,
+                                reviewPreview = { PendingReviewPreview(ledgerViewModel, session) },
+                            )
                         },
                         budgetsContent = { accounts, goals -> BudgetsRoute(planningViewModel, accounts, goals) },
                         goalsContent = { accounts, back, history ->
@@ -78,6 +106,12 @@ class MainActivity : ComponentActivity() {
                         syncContent = { transactions, back ->
                             val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
                             TransactionSyncStatus(ledgerState, transactions, back)
+                        },
+                        profileContent = { onAccounts ->
+                            ProfilePreferences(accountsViewModel, appearance, { theme ->
+                                preferences.edit().putString("theme", theme.name).apply()
+                                appearance = theme
+                            }, onAccounts)
                         },
                         gmailContent = { pending, accounts, sync, back ->
                             GmailSyncRoute(gmailViewModel, pending, accounts, sync, back)

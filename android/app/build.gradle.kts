@@ -62,7 +62,7 @@ android {
         release {
             buildConfigField(
                 "String", "API_BASE_URL",
-                backendUrl("FINANCE_RELEASE_API_BASE_URL", "https://api.example.invalid/api/v1/"),
+                backendUrl("FINANCE_RELEASE_API_BASE_URL", "https://truespend-zez7.onrender.com/api/v1/"),
             )
         }
     }

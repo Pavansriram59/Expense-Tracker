@@ -51,6 +51,8 @@ internal data class Candidate(
     val draft: PostingDraft,
     val sources: List<String> = listOf(source),
     val observationKind: String = "payment",
+    val originalAmount: String = draft.amount,
+    val originalCurrency: String = draft.currency,
 )
 
 /** One owner-scoped backend suggestion; a pending target is not yet a ledger entry. */

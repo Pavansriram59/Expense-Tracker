@@ -18,17 +18,17 @@ import com.financetracker.domain.transactions.LocalTransactionChange
 import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.PostingDraft
 import java.io.IOException
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -197,6 +197,7 @@ class LedgerViewModelTest {
     private val NoSms = SmsCandidateSync { SmsSyncResult(inboxAvailable = false, submitted = 0) }
 
     private object ReadAccounts : AccountRepository {
+        override suspend fun register(name: String, email: String, password: String) = error("Not used")
         override fun accounts(owner: String) = flowOf(emptyList<Account>())
         override suspend fun refresh(session: AccountSession) = Unit
         override suspend fun signIn(email: String, password: String): AccountSession = error("not used")

@@ -1,7 +1,7 @@
 package com.financetracker.data.transactions
 
-import com.financetracker.domain.accounts.toMinorUnits
 import com.financetracker.domain.accounts.formatMinorUnits
+import com.financetracker.domain.accounts.toMinorUnits
 import com.financetracker.domain.transactions.Candidate
 import com.financetracker.domain.transactions.CandidateMatch
 import com.financetracker.domain.transactions.LedgerFilter
@@ -10,15 +10,15 @@ import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.PostingDraft
 import java.time.Instant
 import java.util.Locale
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.PATCH
-import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.POST
 import retrofit2.http.Query
 import retrofit2.http.QueryMap
 
@@ -117,7 +117,7 @@ internal data class WireCandidate(
             "reversal" -> listOfNotNull("Reversal", facts.merchant).joinToString(": ")
             else -> facts.merchant.orEmpty()
         },
-    ), sources.map { it.source }.distinct().ifEmpty { listOf(source) }, facts.kind)
+    ), sources.map { it.source }.distinct().ifEmpty { listOf(source) }, facts.kind, facts.amount, facts.currency)
 }
 
 @Serializable

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="572" viewBox="0 0 980 572" role="img" aria-labelledby="title description">
+<title id="title">TrueSpend launcher icon concepts</title>
+<desc id="description">Three geometric icons on dark tiles: A, True Mark, a T with a check built into its stem; B, Own Share, an ivory and lavender disk divided diagonally; C, Verified Ledger, ledger lines alongside a lavender check. Each is shown on light and dark backgrounds and as a monochrome themed icon.</desc>
+<style>
+text { font-family: 'Inter', 'Segoe UI', sans-serif; fill: #F7F8F8; }
+.heading { font-size: 32px; font-weight: 650; }
+.copy { font-size: 15px; fill: #D0D6E0; }
+.name { font-size: 20px; font-weight: 650; }
+.code { font: 600 14px 'Segoe UI', sans-serif; fill: #DCE0FF; text-anchor: middle; }
+.caption { font-size: 12px; fill: #D0D6E0; text-anchor: middle; }
+</style>
+<rect width="980" height="572" rx="20" fill="#010102"/>
+<text x="24" y="55" class="heading">TrueSpend · Launcher icon concepts</text>
+<text x="24" y="88" class="copy">Three marks for accurate personal spending, shared expenses, and confirmed transactions.</text>
+<g transform="translate(24 132)">
+<rect width="300" height="412" rx="16" fill="#101115" stroke="#363944"/>
+<rect x="20" y="20" width="28" height="26" rx="6" fill="#292F59"/><text x="34" y="38" class="code">A</text>
+<text x="60" y="40" class="name">True Mark</text>
+<g transform="translate(76 62) scale(1.3703703703703705)" color="#F7F8F8"><g fill="#202443"><rect width="108" height="108" rx="24"/></g><path d="M32 35h44M53 35v25l10 10 16-18" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="20" y="242" class="copy">A T with a check built into its stem.</text><text x="20" y="264" class="copy">Accuracy first; strongest brand recall.</text>
+<path d="M20 288h260" stroke="#363944"/>
+<rect x="20" y="305" width="80" height="57" rx="8" fill="#F4F5F8"/>
+<rect x="110" y="305" width="80" height="57" rx="8" fill="#010102"/>
+<rect x="200" y="305" width="80" height="57" rx="8" fill="#EDF0F6"/>
+<g transform="translate(44 317) scale(0.2962962962962963)" color="#F7F8F8"><g fill="#202443"><circle cx="54" cy="54" r="54"/></g><path d="M32 35h44M53 35v25l10 10 16-18" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(138 321) scale(0.2222222222222222)" color="#F7F8F8"><g fill="#202443"><path d="M54 0C97 0 108 11 108 54S97 108 54 108 0 97 0 54 11 0 54 0Z"/></g><path d="M32 35h44M53 35v25l10 10 16-18" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(224 317) scale(0.2962962962962963)" color="#222959"><g fill="#DCE0FF"><rect width="108" height="108" rx="24"/></g><path d="M32 35h44M53 35v25l10 10 16-18" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="60" y="384" class="caption">32 px · light</text><text x="150" y="384" class="caption">24 px · dark</text><text x="240" y="384" class="caption">Themed</text>
+</g>
+<g transform="translate(340 132)">
+<rect width="300" height="412" rx="16" fill="#101115" stroke="#363944"/>
+<rect x="20" y="20" width="28" height="26" rx="6" fill="#292F59"/><text x="34" y="38" class="code">B</text>
+<text x="60" y="40" class="name">Own Share</text>
+<g transform="translate(76 62) scale(1.3703703703703705)" color="#F7F8F8"><g fill="#17191E"><rect width="108" height="108" rx="24"/></g><path d="M70 31A28 28 0 0 0 39 77Z" fill="currentColor"/><path d="M77 36A28 28 0 0 1 46 82Z" fill="#AEB7FF"/></g>
+<text x="20" y="242" class="copy">A divided disk highlights the share</text><text x="20" y="264" class="copy">that counts as personal spending.</text>
+<path d="M20 288h260" stroke="#363944"/>
+<rect x="20" y="305" width="80" height="57" rx="8" fill="#F4F5F8"/>
+<rect x="110" y="305" width="80" height="57" rx="8" fill="#010102"/>
+<rect x="200" y="305" width="80" height="57" rx="8" fill="#EDF0F6"/>
+<g transform="translate(44 317) scale(0.2962962962962963)" color="#F7F8F8"><g fill="#17191E"><circle cx="54" cy="54" r="54"/></g><path d="M70 31A28 28 0 0 0 39 77Z" fill="currentColor"/><path d="M77 36A28 28 0 0 1 46 82Z" fill="#AEB7FF"/></g><g transform="translate(138 321) scale(0.2222222222222222)" color="#F7F8F8"><g fill="#17191E"><path d="M54 0C97 0 108 11 108 54S97 108 54 108 0 97 0 54 11 0 54 0Z"/></g><path d="M70 31A28 28 0 0 0 39 77Z" fill="currentColor"/><path d="M77 36A28 28 0 0 1 46 82Z" fill="#AEB7FF"/></g><g transform="translate(224 317) scale(0.2962962962962963)" color="#222959"><g fill="#DCE0FF"><rect width="108" height="108" rx="24"/></g><path d="M70 31A28 28 0 0 0 39 77Z" fill="currentColor"/><path d="M77 36A28 28 0 0 1 46 82Z" fill="currentColor"/></g>
+<text x="60" y="384" class="caption">32 px · light</text><text x="150" y="384" class="caption">24 px · dark</text><text x="240" y="384" class="caption">Themed</text>
+</g>
+<g transform="translate(656 132)">
+<rect width="300" height="412" rx="16" fill="#101115" stroke="#363944"/>
+<rect x="20" y="20" width="28" height="26" rx="6" fill="#292F59"/><text x="34" y="38" class="code">C</text>
+<text x="60" y="40" class="name">Verified Ledger</text>
+<g transform="translate(76 62) scale(1.3703703703703705)" color="#F7F8F8"><g fill="#262D62"><rect width="108" height="108" rx="24"/></g><path d="M31 36h27M31 52h17" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><path d="m47 69 10 10 22-24" fill="none" stroke="#AEB7FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="20" y="242" class="copy">Two ledger strokes and a check</text><text x="20" y="264" class="copy">signal a reviewed transaction.</text>
+<path d="M20 288h260" stroke="#363944"/>
+<rect x="20" y="305" width="80" height="57" rx="8" fill="#F4F5F8"/>
+<rect x="110" y="305" width="80" height="57" rx="8" fill="#010102"/>
+<rect x="200" y="305" width="80" height="57" rx="8" fill="#EDF0F6"/>
+<g transform="translate(44 317) scale(0.2962962962962963)" color="#F7F8F8"><g fill="#262D62"><circle cx="54" cy="54" r="54"/></g><path d="M31 36h27M31 52h17" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><path d="m47 69 10 10 22-24" fill="none" stroke="#AEB7FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(138 321) scale(0.2222222222222222)" color="#F7F8F8"><g fill="#262D62"><path d="M54 0C97 0 108 11 108 54S97 108 54 108 0 97 0 54 11 0 54 0Z"/></g><path d="M31 36h27M31 52h17" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><path d="m47 69 10 10 22-24" fill="none" stroke="#AEB7FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(224 317) scale(0.2962962962962963)" color="#222959"><g fill="#DCE0FF"><rect width="108" height="108" rx="24"/></g><path d="M31 36h27M31 52h17" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><path d="m47 69 10 10 22-24" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="60" y="384" class="caption">32 px · light</text><text x="150" y="384" class="caption">24 px · dark</text><text x="240" y="384" class="caption">Themed</text>
+</g>
+</svg>

@@ -77,6 +77,8 @@ internal interface AccountSessions {
 }
 
 internal interface AccountRepository {
+    /** Create a profile without establishing a local session. */
+    suspend fun register(name: String, email: String, password: String)
     suspend fun signIn(email: String, password: String): AccountSession
     suspend fun signOut(session: AccountSession)
     fun accounts(owner: String): Flow<List<Account>>

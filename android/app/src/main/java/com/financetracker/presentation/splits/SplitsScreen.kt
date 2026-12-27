@@ -2,26 +2,32 @@ package com.financetracker.presentation.splits
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.financetracker.R
 import com.financetracker.domain.splits.CashEvent
 import com.financetracker.domain.splits.CashKind
 import com.financetracker.domain.splits.Expense
@@ -31,13 +37,20 @@ import com.financetracker.domain.splits.SplitBill
 import com.financetracker.domain.splits.SplitChange
 import com.financetracker.domain.splits.SplitStrategy
 import com.financetracker.domain.splits.SplitWorkspace
+import com.financetracker.presentation.components.FinanceAmount
+import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
+import com.financetracker.presentation.components.FinanceMessage
+import com.financetracker.presentation.components.FinanceSection
+import com.financetracker.presentation.components.FinanceSheet
+import com.financetracker.presentation.components.FinanceSkeleton
 import com.financetracker.presentation.components.FinanceTextField
 import com.financetracker.presentation.screens.FinanceScreen
-import com.financetracker.presentation.theme.FinanceSpacing
+import com.financetracker.presentation.theme.financeColors
+import com.financetracker.R
 
 private sealed interface Editor {
-    data class Contact(val friend: Friend? = null) : Editor
+    data class Contact(val friend: Friend? = null, val returnTo: Allocation? = null) : Editor
     data class Allocation(val expense: Expense? = null, val bill: SplitBill? = null) : Editor
     data class Receive(val bill: SplitBill, val share: Share) : Editor
     data class Refund(val bill: SplitBill) : Editor
@@ -62,7 +75,10 @@ internal fun SplitsRoute(model: SplitsViewModel, onAccounts: () -> Unit, transac
             handoffHandled = true
         }
     }
-    LaunchedEffect(state.status) { if (state.status is SplitStatus.Saved) editor = null }
+    LaunchedEffect(state.status) {
+        val saved = state.status as? SplitStatus.Saved ?: return@LaunchedEffect
+        editor = if (saved.refreshFailed) null else (editor as? Editor.Contact)?.returnTo
+    }
 
     FinanceScreen(R.string.split_expenses, onBack) {
         if (!state.signedIn) {
@@ -74,11 +90,11 @@ internal fun SplitsRoute(model: SplitsViewModel, onAccounts: () -> Unit, transac
                 Text(it, color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { model.prepareExpense(transactionId) }) { Text("Retry payment lookup") }
             }
-            if (busy) Text("Updating…")
+            if (busy && data == null) FinanceSkeleton("Loading split expenses…")
             (state.status as? SplitStatus.Saved)?.let {
                 Text(if (it.refreshFailed) "Saved, but refresh failed. Refresh before making another change." else "Saved.")
             }
-            if (editor == null && error != null) Text(error, color = MaterialTheme.colorScheme.error)
+            if (editor == null && error != null) FinanceMessage(error, error = true)
             if (data != null) {
                 val stale = (state.status as? SplitStatus.Saved)?.refreshFailed == true
                 SplitWorkspaceContent(data, !busy && !stale, { model.refresh(it) }, model::save) {
@@ -89,7 +105,12 @@ internal fun SplitsRoute(model: SplitsViewModel, onAccounts: () -> Unit, transac
         }
     }
     if (data != null) editor?.let { selection ->
-        EditSplitData(selection, data, busy, error, { if (!busy) editor = null }, model::save)
+        EditSplitData(selection, data, busy, error, cancel = {
+            if (!busy) editor = (selection as? Editor.Contact)?.returnTo
+        }, save = model::save, addFriend = { allocation ->
+            model.dismissStatus()
+            editor = Editor.Contact(returnTo = allocation)
+        })
     }
 }
 
@@ -98,21 +119,23 @@ private fun SplitWorkspaceContent(
     data: SplitWorkspace, enabled: Boolean, page: (Int) -> Unit,
     save: (SplitChange) -> Unit, edit: (Editor) -> Unit,
 ) {
+    FinanceSection("Friends and balances")
     FinanceCard {
-        Text("Friends and balances", style = MaterialTheme.typography.titleMedium)
         TextButton(onClick = { edit(Editor.Contact()) }, enabled = enabled) { Text("Add friend") }
         data.friends.forEach { friend ->
             Text(friend.name + if (friend.archived) " (archived)" else "")
-            friend.balances.forEach { (currency, amount) -> Text("$currency $amount due") }
-            Row {
+            friend.balances.forEach { (currency, amount) ->
+                Text("$currency $amount owed to you", color = financeColors.settlement)
+            }
+            FlowRow {
                 TextButton(onClick = { edit(Editor.Contact(friend)) }, enabled = enabled) { Text("Edit") }
                 TextButton(onClick = { save(SplitChange.Contact(friend.id, archived = !friend.archived)) },
                     enabled = enabled) { Text(if (friend.archived) "Restore" else "Archive") }
             }
         }
     }
+    FinanceSection("Split a posted expense")
     FinanceCard {
-        Text("Split a posted expense", style = MaterialTheme.typography.titleMedium)
         if (data.expenses.isEmpty()) Text("No unsplit expenses on this page.")
         data.expenses.forEach { expense ->
             TextButton(onClick = { edit(Editor.Allocation(expense = expense)) }, enabled = enabled) {
@@ -132,19 +155,28 @@ private fun SplitWorkspaceContent(
 private fun BillCard(bill: SplitBill, friends: List<Friend>, enabled: Boolean, edit: (Editor) -> Unit) {
     FinanceCard {
         Text(bill.name, style = MaterialTheme.typography.titleMedium)
-        Text("Original payment: ${bill.currency} ${bill.gross}")
+        FinanceAmount("Original payment", "${bill.currency} ${bill.gross}")
         if (bill.voided) Text("Voided")
         else {
-            Text("Personal share: ${bill.currency} ${bill.personal}")
+            FinanceAmount("Your share · counts as spending", "${bill.currency} ${bill.personal}", financeColors.expense)
             if (bill.refunded != "0.00") Text("Refunded: ${bill.currency} ${bill.refunded}")
-            if (bill.gross != bill.refunded) Row {
+            if (bill.gross != bill.refunded) FlowRow {
                 TextButton(onClick = { edit(Editor.Allocation(bill = bill)) }, enabled = enabled) { Text("Edit allocation") }
                 TextButton(onClick = { edit(Editor.Refund(bill)) }, enabled = enabled) { Text("Record refund") }
             }
         }
+        if (bill.shares.isNotEmpty()) {
+            HorizontalDivider()
+            Text("Friends’ shares", style = MaterialTheme.typography.titleMedium)
+        }
         bill.shares.forEach { share ->
             val name = friends.firstOrNull { it.id == share.friendId }?.name ?: "Friend"
-            Text("$name · ${bill.currency} ${share.outstanding} due")
+            Text(name, style = MaterialTheme.typography.labelLarge)
+            Text("${bill.currency} ${share.amount} allocated", style = MaterialTheme.typography.bodyMedium)
+            if (!bill.voided) {
+                if (share.outstanding == "0.00") FinanceBadge("Settled", financeColors.settlement)
+                else FinanceAmount("Still owed to you", "${bill.currency} ${share.outstanding}", financeColors.settlement)
+            }
             if (!bill.voided && share.outstanding != "0.00") {
                 TextButton(onClick = { edit(Editor.Receive(bill, share)) }, enabled = enabled) { Text("Record settlement") }
             }
@@ -154,8 +186,8 @@ private fun BillCard(bill: SplitBill, friends: List<Friend>, enabled: Boolean, e
 
 @Composable
 private fun CashHistory(data: SplitWorkspace, enabled: Boolean, edit: (Editor) -> Unit) {
+    FinanceSection("Settlement history")
     FinanceCard {
-        Text("Settlement history", style = MaterialTheme.typography.titleMedium)
         if (data.events.isEmpty()) Text("No settlements recorded.")
         val reversed = data.events.mapNotNull { it.reversesId }.toSet()
         data.events.asReversed().forEach { event ->
@@ -177,10 +209,10 @@ private fun CashHistory(data: SplitWorkspace, enabled: Boolean, edit: (Editor) -
 @Composable
 private fun EditSplitData(
     editor: Editor, data: SplitWorkspace, busy: Boolean, error: String?,
-    cancel: () -> Unit, save: (SplitChange) -> Unit,
+    cancel: () -> Unit, save: (SplitChange) -> Unit, addFriend: (Editor.Allocation) -> Unit,
 ) {
     if (editor is Editor.Allocation) {
-        AllocationDialog(editor, data.friends, busy, error, cancel, save)
+        AllocationDialog(editor, data.friends, busy, error, cancel, save) { addFriend(editor) }
         return
     }
     val accounts = if (editor is Editor.Receive) data.accounts.filter { it.currency == editor.bill.currency } else emptyList()
@@ -222,7 +254,7 @@ private fun EditSplitData(
 @Composable
 private fun AllocationDialog(
     editor: Editor.Allocation, friends: List<Friend>, busy: Boolean, error: String?,
-    cancel: () -> Unit, save: (SplitChange) -> Unit,
+    cancel: () -> Unit, save: (SplitChange) -> Unit, addFriend: () -> Unit,
 ) {
     var strategy by remember(editor) {
         mutableStateOf(if (editor.bill == null) SplitStrategy.EQUAL else SplitStrategy.EXACT)
@@ -237,21 +269,46 @@ private fun AllocationDialog(
         { save(SplitChange.Allocation(editor.expense, editor.bill, strategy, personal.trim().takeUnless { equal },
             values.mapValues { (_, value) -> value.trim().takeUnless { equal } })) }
     }
-    SplitDialog(if (editor.bill == null) "Allocate a payment" else "Edit allocation", busy, error, cancel, submitting) {
-        Choice(strategy.label, SplitStrategy.entries, { it.label }, { strategy = it }, !busy)
-        if (!equal) FinanceTextField(personal, { personal = it }, "Your share ($unit)", enabled = !busy)
-        val available = friends.filter { friend -> !friend.archived || editor.bill?.shares?.any { it.friendId == friend.id } == true }
-        if (available.isEmpty()) Text("Add a friend first.")
+    SplitDialog(if (editor.bill == null) "Set up split" else "Edit allocation", busy, error, cancel, submitting,
+        action = "Save split") {
+        val bill = editor.bill
+        val expense = editor.expense
+        val currency = bill?.currency ?: expense?.currency.orEmpty()
+        val amount = bill?.gross ?: expense?.amount.orEmpty()
+        FinanceAmount("Original payment", "$currency $amount")
+        Text("Your share counts as spending. Friends’ allocations are money owed to you.",
+            style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SplitStrategy.entries.forEach { option ->
+                FilterChip(selected = strategy == option, enabled = !busy, onClick = { strategy = option },
+                    label = { Text(option.label) })
+            }
+        }
+        Text(when (strategy) {
+            SplitStrategy.EQUAL -> "Split evenly between you and the friends you select."
+            SplitStrategy.EXACT -> "Enter each person’s amount, including yours."
+            SplitStrategy.PERCENTAGE -> "Enter each person’s percentage. Together they must total 100%."
+        }, style = MaterialTheme.typography.bodyMedium)
+        if (!equal) FinanceTextField(personal, { personal = it }, "Your share ($unit)",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), enabled = !busy)
+        val available = friends.filter { friend -> !friend.archived || bill?.shares?.any { it.friendId == friend.id } == true }
+        Text("Friends sharing this expense", style = MaterialTheme.typography.titleMedium)
+        if (available.isEmpty()) TextButton(onClick = addFriend, enabled = !busy) { Text("Add a friend") }
         available.forEach { friend ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = friend.id in values, onCheckedChange = { checked ->
+            val selected = friend.id in values
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(selected, enabled = !busy, role = Role.Checkbox) { checked ->
                     values = if (checked) values + (friend.id to "") else values - friend.id
-                }, enabled = !busy)
+                },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Checkbox(checked = selected, onCheckedChange = null, enabled = !busy)
                 Text(friend.name)
             }
-            if (!equal && friend.id in values) {
+            if (!equal && selected) {
                 FinanceTextField(values[friend.id].orEmpty(), { values = values + (friend.id to it) },
-                    "${friend.name} ($unit)", enabled = !busy)
+                    "${friend.name} owes ($unit)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    enabled = !busy)
             }
         }
     }
@@ -260,18 +317,11 @@ private fun AllocationDialog(
 @Composable
 private fun SplitDialog(
     title: String, busy: Boolean, failure: String?, cancel: () -> Unit, submit: (() -> Unit)?,
-    content: @Composable () -> Unit,
+    action: String = "Save", content: @Composable () -> Unit,
 ) {
-    AlertDialog(onDismissRequest = cancel, title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(FinanceSpacing.small)) {
-                content()
-                if (failure != null) Text(failure, color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = { TextButton(onClick = { submit?.invoke() }, enabled = !busy && submit != null) { Text("Save") } },
-        dismissButton = { TextButton(onClick = cancel, enabled = !busy) { Text("Cancel") } },
-    )
+    FinanceSheet(title, cancel, action, { submit?.invoke() }, enabled = submit != null, busy = busy, error = failure) {
+        content()
+    }
 }
 
 @Composable
