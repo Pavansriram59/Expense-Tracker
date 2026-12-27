@@ -3,8 +3,8 @@ package com.financetracker.presentation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -15,11 +15,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.financetracker.presentation.navigation.FinanceNavigation
-import com.financetracker.R
 import com.financetracker.presentation.screens.PlaceholderScreen
 import com.financetracker.presentation.theme.FinanceTheme
 import com.financetracker.presentation.transactions.LedgerState
 import com.financetracker.presentation.transactions.TransactionSyncStatus
+import com.financetracker.R
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
@@ -40,7 +40,7 @@ class FinanceNavigationTest {
         compose.onNodeWithText("No transactions yet").assertIsDisplayed()
         selectTab("Accounts", "Accounts test route")
         selectTab("Budgets", "No budgets yet")
-        selectTab("Profile", "View the status of optional connections used to import transactions.")
+        selectTab("Settings", "View the status of optional connections used to import transactions.")
         selectTab("Dashboard", "Total balance")
         click("Pending Transactions")
         compose.onNodeWithText("Nothing to review").assertIsDisplayed()
@@ -50,18 +50,18 @@ class FinanceNavigationTest {
     fun followsConnectedAccountsFlowAndRestoresProfile() {
         compose.setContent { FinanceTheme(darkTheme = true) { TestNavigation() } }
 
-        click("Profile")
+        click("Settings")
         click("Connected Accounts")
         click("Gmail connection")
         compose.onNodeWithText("Not connected").assertIsDisplayed()
         click("Synchronization status")
         compose.onNodeWithText("No transactions waiting to sync.").assertIsDisplayed()
-        click("Back")
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Not connected").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("View Gmail connection and import status.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNode(hasText("Profile") and hasClickAction()).assertIsSelected()
+        compose.onNode(hasText("Settings") and hasClickAction()).assertIsSelected()
     }
 
     @Test

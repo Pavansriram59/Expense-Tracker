@@ -1,0 +1,147 @@
+package com.financetracker.presentation.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.financetracker.presentation.theme.FinanceSpacing
+import com.financetracker.R
+
+@Composable
+internal fun FinancePage(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    backEnabled: Boolean = true,
+    scrollState: ScrollState = rememberScrollState(),
+    floatingAction: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(Modifier.imePadding(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(
+                            start = if (onBack == null) FinanceSpacing.medium else FinanceSpacing.small,
+                            end = FinanceSpacing.medium, top = FinanceSpacing.small, bottom = FinanceSpacing.small,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack, enabled = backEnabled) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                            }
+                        }
+                        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f).verticalScroll(scrollState).padding(
+                            start = FinanceSpacing.medium, end = FinanceSpacing.medium,
+                            top = FinanceSpacing.small, bottom = if (floatingAction == null) 24.dp else 88.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(FinanceSpacing.medium),
+                        content = content,
+                    )
+                }
+                if (floatingAction != null) {
+                    Box(Modifier.align(Alignment.BottomEnd).padding(FinanceSpacing.medium)) { floatingAction() }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FinanceSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    action: String? = null,
+    onSubmit: () -> Unit = {},
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    error: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val currentlyBusy = rememberUpdatedState(busy)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !currentlyBusy.value },
+    )
+    ModalBottomSheet(
+        onDismissRequest = { if (!busy) onDismiss() },
+        sheetState = sheetState,
+        sheetMaxWidth = 600.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Text(title, Modifier.padding(horizontal = 24.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge)
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(FinanceSpacing.small),
+        ) {
+            content()
+            error?.let { FinanceMessage(it, error = true) }
+        }
+        if (action != null) {
+            HorizontalDivider()
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.planning_cancel)) }
+                Button(onClick = onSubmit, enabled = enabled && !busy, shape = MaterialTheme.shapes.small) {
+                    Text(if (busy) stringResource(R.string.planning_saving) else action)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FinanceMessage(message: String, error: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (error) colors.errorContainer else colors.secondaryContainer,
+    ) {
+        Text(message, Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            color = if (error) colors.onErrorContainer else colors.onSecondaryContainer,
+            style = MaterialTheme.typography.bodyMedium)
+    }
+}

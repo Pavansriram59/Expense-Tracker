@@ -3,17 +3,20 @@ package com.financetracker.data.accounts
 import com.financetracker.domain.accounts.Account
 import com.financetracker.domain.accounts.AccountType
 import com.financetracker.domain.accounts.toMinorUnits
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.PATCH
-import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.POST
 
 @Serializable
 internal class Credentials(val email: String, val password: String)
+
+@Serializable
+internal class Registration(@SerialName("full_name") val name: String, val email: String, val password: String)
 
 @Serializable
 internal class LoginToken(@SerialName("access_token") val token: String)
@@ -57,6 +60,9 @@ internal class AccountDto(
 }
 
 internal interface AccountApi {
+    @POST("auth/register")
+    suspend fun register(@Body input: Registration): ProfileId
+
     @POST("auth/login")
     suspend fun login(@Body input: Credentials): LoginToken
 

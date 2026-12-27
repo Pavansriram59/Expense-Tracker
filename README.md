@@ -188,9 +188,9 @@ The backend defaults to AES-256-GCM through a reusable encryption provider. When
 | Variant | Setting | Default |
 | --- | --- | --- |
 | Debug | `FINANCE_DEBUG_API_BASE_URL` | `http://10.0.2.2:8000/api/v1/` (emulator to host) |
-| Release | `FINANCE_RELEASE_API_BASE_URL` | `https://api.example.invalid/api/v1/` (non-routable placeholder) |
+| Release | `FINANCE_RELEASE_API_BASE_URL` | `https://truespend-zez7.onrender.com/api/v1/` (production TrueSpend API) |
 
-Set the URL as an environment variable or a Gradle property (for example, in the Gradle user home's `gradle.properties`; Gradle properties take precedence). For a USB-connected device, run `adb reverse tcp:8000 tcp:8000` and use `http://127.0.0.1:8000/api/v1/` in debug. Use HTTPS for a remote endpoint and always for release. URLs must end in `/` and must not contain credentials, queries, or fragments. These values are embedded in the APK; never put secrets in them. Release builds are unsigned by default, and a deployed HTTPS URL must be supplied before distribution.
+Set the URL as an environment variable or a Gradle property (for example, in the Gradle user home's `gradle.properties`; Gradle properties take precedence). For a USB-connected device, run `adb reverse tcp:8000 tcp:8000` and use `http://127.0.0.1:8000/api/v1/` in debug. Use HTTPS for a remote endpoint and always for release. URLs must end in `/` and must not contain credentials, queries, or fragments. These values are embedded in the APK; never put secrets in them. Release builds are unsigned by default and use the deployed TrueSpend API unless explicitly overridden.
 
 #### Build and install the debug APK
 

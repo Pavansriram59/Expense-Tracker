@@ -534,3 +534,15 @@ Phase 1 made no changes to the application, the design input, package manifests,
 - Audited all 17 explicit Angular routes and both redirects. Removed duplicate shell page titles, generic introductions, redundant status decoration and navigation shortcuts without changing the existing routes, finance services or chart definitions.
 - Used the pinned Spartan disclosures for advanced Gmail dates, secondary pending-review actions and exact chart values. Reduced form/section spacing and kept useful loading, error, empty and warning states. Only reversible synthetic Gmail disconnect skips confirmation; live revocation and finance confirmations remain.
 - The [route-by-route audit](evidence/phase-06/ui-ux/AUDIT.md), [15 matched screenshot pairs](evidence/phase-06/ui-ux/ARTIFACTS.md) and [validation record](evidence/phase-06/ui-ux/TEST_RESULTS.md) document the results. The design attachment is unchanged; the earlier sidebar phase remains separate and nothing was committed or pushed.
+
+## 2026-12-27 — UI/UX Phase 11: TrueSpend Android
+
+- Redesigned the Android workspaces with shared Material 3 day/night colors aligned with Angular, an adaptive bottom bar and rail, keyboard-aware forms, labeled states, and a saved appearance preference. Native registration uses the existing authentication contract; Gmail and synchronization remain in Settings.
+- Dashboard and analytics show exact server values with native Compose charts and planning progress. Transactions and pending reviews surface sources, cached or unsynchronized status, search, and contextual actions. No chart dependency was added.
+- Imported reviews preserve the original amount separately from the draft, and shared payments hand off to the existing allocation editor. Split and settlement views show personal spending separately from what friends owe without recalculating allocations or changing the canonical ledger. Manual expenses remain offline-capable.
+- The release variant uses the specified TrueSpend HTTPS endpoint. See the [phase evidence](evidence/phase-11/ui-ux/SUMMARY.md) for builds, tests and device limitations. No web or backend changes, deployment, or publication.
+
+## 2026-12-27 — UI/UX Phase 12: TrueSpend Smart Wallet launcher identity
+
+- Added the selected original emerald-and-mint wallet and checkmark, with regular and round adaptive icons, Android 13+ themed icons and scalable legacy resources. The app name, identifiers, signing and behavior are unchanged.
+- Recorded the [branding assets](docs/branding/README.md), launcher-mask simulations and [phase evidence](evidence/phase-12/ui-ux/SUMMARY.md). No APK was published.

@@ -145,13 +145,13 @@ android/app/src/main/java/com/financetracker/
     └── analytics/          # SpendingChartsScreen, CategoryDrillDownScreen
 ```
 
-### 2.2 Phase 3B UI Foundation
+### 2.2 Compose UI Foundation (Phase 3B and UI/UX Phase 11)
 
-The Compose shell applies a shared Material 3 light/dark theme. The palette, typography, spacing, and shapes live in `presentation/theme`; cards, buttons, text fields and feedback states live in `presentation/components`. Screens use a scrollable, width-constrained container with semantic headings. The scaffold and bottom bar handle system insets separately so content stays clear of both system bars and app navigation.
+The Compose shell uses shared Material 3 light and dark palettes derived from the TrueSpend Angular tokens. Users can choose System, Light, or Dark in Settings; the app stores the appearance preference locally. The shared page and sheet layouts handle semantic headings, width limits, system bars and the keyboard. The five top-level routes use a bottom bar on phones and a rail on wide windows; detail screens use a back arrow.
 
-Navigation Compose uses Kotlin-serializable destination objects. The five top-level destinations (Dashboard, Transactions, Accounts, Budgets, and Profile) share a bottom bar and restore tab state. Detail screens hide the bottom bar and return to their caller: Profile → Connected Accounts → Gmail connection → Synchronization status; Dashboard and Transactions both open Pending Transactions.
+Navigation Compose keeps the existing typed destinations and restores tab state. Settings groups profile and appearance and links to Gmail and synchronization status. Dashboard and Transactions both open Pending Transactions. Confirmation preserves the immutable source amount beside the editable amount to post, and shared expenses hand the posted ID to the existing allocation route. Only a saved split changes personal spending; a canceled split does not undo the payment.
 
-Route and tab state belong to the navigation controller. The Hilt activity ViewModel retains the lifecycle-collected StateFlow startup state; stateless screens receive actions rather than accessing repositories. Gmail and synchronization describe unavailable features rather than starting authorization, reading mail or SMS, posting transactions, or scheduling jobs. Synthetic financial examples exist only in Compose previews.
+Route and tab state belong to the navigation controller. Compose collects Hilt ViewModel state with lifecycle awareness. Dashboard reads the existing planning projections and the first cached pending page without resetting the ledger's active filter or page. Native Compose charts scale bars for presentation only and read exact labels from the server projections. Native registration uses the existing auth endpoint and requires explicit sign-in afterward. Gmail authorization, SMS ingestion, and WorkManager delivery retain their existing boundaries.
 
 Navigation Compose provides typed routes and back-stack handling; Compose tooling enables light, dark, and large-text previews. Material icons supply familiar navigation affordances. AndroidX Test and Compose UI Test provide instrumentation coverage of routes, back navigation, and theme changes.
 

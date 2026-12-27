@@ -7,18 +7,20 @@ import com.financetracker.domain.accounts.AccountRepository
 import com.financetracker.domain.accounts.AccountSession
 import com.financetracker.domain.accounts.AccountSessions
 import com.financetracker.domain.accounts.AccountType
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,6 +58,30 @@ class AccountsViewModelTest {
         }
     }
 
+    @Test
+    fun registrationCreatesAProfileWithoutEstablishingASession() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = RecordingRepository()
+        val sessions = TestSessions()
+        val model = AccountsViewModel(repository, sessions)
+        try {
+            advanceUntilIdle()
+            model.register("Sample User", "demo@example.com", "synthetic-password")
+            advanceUntilIdle()
+            assertEquals(listOf("register"), repository.mutations)
+            assertTrue(model.state.value.registered)
+            assertNull(sessions.active.value)
+            assertFalse(model.state.value.signedIn)
+            model.signIn("demo@example.com", "synthetic-password")
+            advanceUntilIdle()
+            assertTrue(model.state.value.signedIn)
+            assertFalse(model.state.value.registered)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     private class TestSessions : AccountSessions {
         override val active = MutableStateFlow<AccountSession?>(null)
         override suspend fun restore() = Unit
@@ -64,6 +90,9 @@ class AccountsViewModelTest {
     }
 
     private class RecordingRepository : AccountRepository {
+        override suspend fun register(name: String, email: String, password: String) {
+            mutations += "register"
+        }
         private val cache = MutableStateFlow<List<Account>>(emptyList())
         val mutations = mutableListOf<String>()
 

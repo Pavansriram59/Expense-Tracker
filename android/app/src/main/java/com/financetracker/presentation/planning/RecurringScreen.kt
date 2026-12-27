@@ -2,27 +2,23 @@ package com.financetracker.presentation.planning
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.financetracker.R
 import com.financetracker.domain.planning.PlanningChange
 import com.financetracker.domain.planning.PlanningQuery
 import com.financetracker.domain.planning.PlanningSnapshot
@@ -31,10 +27,15 @@ import com.financetracker.domain.planning.RecurringPayment
 import com.financetracker.domain.planning.RecurringRule
 import com.financetracker.domain.planning.RecurringRuleInput
 import com.financetracker.domain.planning.ReminderPreferences
+import com.financetracker.presentation.components.FinanceAmount
+import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
+import com.financetracker.presentation.components.FinanceSection
 import com.financetracker.presentation.components.FinanceTextField
 import com.financetracker.presentation.screens.FinanceScreen
+import com.financetracker.presentation.theme.financeColors
 import com.financetracker.presentation.transactions.LedgerSelect
+import com.financetracker.R
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
@@ -55,9 +56,11 @@ internal fun RecurringRoute(model: PlanningViewModel, onAccounts: () -> Unit, on
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) model.load(overview)
     }
-    FinanceScreen(R.string.recurring_title, onBack = {
+    val back = {
         if (query == overview) onBack() else { payment = null; historyRule = null }
-    }) {
+    }
+    BackHandler(query != overview, onBack = back)
+    FinanceScreen(R.string.recurring_title, onBack = back) {
         PlanningStatus(state, { model.load(query) }, onAccounts)
         when (snapshot) {
             is PlanningSnapshot.Recurring -> RecurringOverview(snapshot, state, model,
@@ -109,7 +112,7 @@ private fun RecurringOverview(
                 enabled = !state.saving) { Text("Dismiss reminder") }
         }
     }
-    Text("Expected payments", style = MaterialTheme.typography.titleLarge)
+    FinanceSection("Expected payments")
     if (workspace.moreDue) Text("Refresh to process more of the schedule backlog.")
     if (workspace.upcoming.isEmpty()) PlanningEmpty("No expected payments")
     workspace.upcoming.forEach { item ->
@@ -118,7 +121,7 @@ private fun RecurringOverview(
             TextButton(onClick = { model.clearWriteFeedback(); onPay(item) }) { Text("Confirm payment") }
         }
     }
-    Text("Schedules", style = MaterialTheme.typography.titleLarge)
+    FinanceSection("Schedules")
     if (workspace.schedules.isEmpty()) PlanningEmpty("No recurring schedules")
     workspace.schedules.forEach { item ->
         ScheduleCard(item, state.saving, onHistory = { onHistory(item) },
@@ -146,7 +149,10 @@ private fun ScheduleCard(
 ) {
     FinanceCard {
         Text(rule.name, style = MaterialTheme.typography.titleMedium)
-        Text("${rule.currency} ${rule.amount} · ${rule.frequency.lowercase()} · ${rule.status.lowercase()}")
+        FinanceAmount(rule.frequency.lowercase().replaceFirstChar(Char::uppercaseChar),
+            "${rule.currency} ${rule.amount}")
+        FinanceBadge(rule.status.lowercase().replaceFirstChar(Char::uppercaseChar),
+            if (rule.status == "ACTIVE") financeColors.income else financeColors.warning)
         rule.nextDue?.let { Text("Next due: $it (UTC)") }
         FlowRow {
             TextButton(onClick = onHistory) { Text("History") }
@@ -186,7 +192,7 @@ private fun ScheduleEditor(
                 end.trim().ifBlank { null }, category.trim().ifBlank { null }, days, row?.version))
         }
     }, validation = validation) {
-        Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
             FinanceTextField(name, { name = it }, "Name or merchant")
             LedgerSelect("Account", account, !state.saving, accounts.map { it.id to it.label }) { account = it }
             LedgerSelect("Type", type, !state.saving, listOf("INCOME" to "Income", "EXPENSE" to "Expense")) { type = it }
@@ -254,7 +260,9 @@ private fun RecurringHistory(rows: List<RecurringPayment>, offset: Int, page: (I
 @Composable
 private fun PaymentSummary(item: RecurringPayment) {
     Text(item.name, style = MaterialTheme.typography.titleMedium)
-    Text("${item.due} · ${item.status.lowercase()} · ${item.currency} ${item.amount}")
+    FinanceAmount("Due ${item.due} (UTC)", "${item.currency} ${item.amount}")
+    FinanceBadge(item.status.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercaseChar),
+        if (item.status == "CONFIRMED") financeColors.income else financeColors.warning)
     if (item.attempts > 0) Text("Confirmation attempts: ${item.attempts}")
     item.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

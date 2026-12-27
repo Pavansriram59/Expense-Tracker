@@ -1,31 +1,31 @@
 package com.financetracker.presentation.planning
 
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.financetracker.R
 import com.financetracker.domain.planning.Goal
 import com.financetracker.domain.planning.GoalInput
 import com.financetracker.domain.planning.PlanningChange
 import com.financetracker.domain.planning.PlanningQuery
 import com.financetracker.domain.planning.PlanningSnapshot
+import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceButton
 import com.financetracker.presentation.components.FinanceCard
+import com.financetracker.presentation.components.FinanceProgress
 import com.financetracker.presentation.components.FinanceTextField
 import com.financetracker.presentation.screens.FinanceScreen
+import com.financetracker.presentation.theme.financeColors
+import com.financetracker.R
 import java.util.UUID
 
 /** Display and manage the user's virtual savings allocations. */
@@ -90,10 +90,9 @@ private fun GoalCard(goal: Goal, onHistory: () -> Unit, onEdit: () -> Unit, onCo
         Text(goal.name, style = MaterialTheme.typography.titleMedium)
         goal.targetDate?.let { Text(stringResource(R.string.planning_due_date, it)) }
         Text(stringResource(R.string.planning_goal_progress, goal.currency, goal.contributed, goal.target, goal.progress))
-        val fraction = (goal.progress.toFloat() / 100).coerceIn(0f, 1f)
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-        Text(if (goal.completed) stringResource(R.string.planning_goal_complete)
-             else stringResource(R.string.planning_remaining, goal.currency, goal.remaining))
+        FinanceProgress(chartFraction(goal.progress, 100.0), financeColors.savings)
+        if (goal.completed) FinanceBadge(stringResource(R.string.planning_goal_complete), financeColors.income)
+        else Text(stringResource(R.string.planning_remaining, goal.currency, goal.remaining), color = financeColors.savings)
         FlowRow {
             TextButton(onClick = onContribute) { Text(stringResource(R.string.planning_contribute)) }
             TextButton(onClick = onHistory) { Text(stringResource(R.string.planning_history)) }

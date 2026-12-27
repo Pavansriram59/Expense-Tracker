@@ -2,39 +2,81 @@ package com.financetracker.presentation.transactions
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.financetracker.domain.accounts.AccountSession
 import com.financetracker.domain.accounts.formatMinorUnits
 import com.financetracker.domain.transactions.LedgerKind
-import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.LocalTransactionChange
+import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.TransactionSyncState
+import com.financetracker.presentation.components.FinanceAmount
+import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.components.FinanceEmptyState
+import com.financetracker.presentation.components.FinanceGlyph
 import com.financetracker.presentation.components.FinanceLoadingState
+import com.financetracker.presentation.components.FinanceMessage
+import com.financetracker.presentation.components.FinancePage
+import com.financetracker.presentation.components.FinanceSheet
+import com.financetracker.presentation.components.FinanceSkeleton
+import com.financetracker.presentation.screens.FinanceScreen
+import com.financetracker.presentation.screens.SettingsLink
+import com.financetracker.presentation.theme.financeColors
 import com.financetracker.presentation.theme.FinanceSpacing
+import com.financetracker.R
+import java.util.Locale
+
+@Composable
+internal fun PendingReviewPreview(model: LedgerViewModel, session: AccountSession?) {
+    if (session == null) return
+    key(session.owner) {
+        val feed = remember(session.owner) { model.observePendingPreview(session.owner) }
+        val page by feed.collectAsStateWithLifecycle(initialValue = null)
+        var fresh by remember(session) { mutableStateOf<Boolean?>(null) }
+        LaunchedEffect(session) { fresh = model.refreshPendingPreview(session) }
+        val snapshot = page
+        when {
+            snapshot == null && fresh == false -> Text("Could not refresh the review queue.")
+            snapshot == null -> Unit
+            snapshot.items.isEmpty() && fresh == true -> FinanceBadge("Nothing waiting for review")
+            snapshot.items.isNotEmpty() -> {
+                val suffix = if (snapshot.hasMore) "+" else ""
+                val label = if (fresh == true) "to review" else "in saved review queue"
+                FinanceBadge("${snapshot.items.size}$suffix $label", financeColors.warning)
+            }
+        }
+    }
+}
 
 @Composable
 internal fun LedgerRoute(
@@ -51,83 +93,92 @@ internal fun LedgerRoute(
     }
     val panel = if (state.pending == pending) state.panel else LedgerPanel.List
     BackHandler(panel != LedgerPanel.List, onBack = model::closePanel)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 680.dp).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(FinanceSpacing.large),
-            verticalArrangement = Arrangement.spacedBy(FinanceSpacing.medium),
-        ) {
-            LedgerHeading(pending, panel, state.busy, model::closePanel, onBack)
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            state.notice?.let { Text(it) }
-            if (state.busy) FinanceLoadingState("Working…")
-            when {
-                !state.signedIn -> {
-                    Text("Sign in to view your financial records and resume saved changes.")
-                    TextButton(onClick = onAccounts) { Text("Go to Accounts") }
-                }
-                state.pending != pending -> Unit
-                panel is LedgerPanel.Editor -> LedgerEditor(state, panel, model)
-                panel is LedgerPanel.Details -> PostingDetails(state, panel.posting, model)
-                else -> LedgerList(state, model, onPending)
+    var adding by remember { mutableStateOf(false) }
+    val back = when {
+        panel != LedgerPanel.List -> model::closePanel
+        pending -> onBack
+        else -> null
+    }
+    val canAdd = state.signedIn && !pending && state.pending == pending && panel == LedgerPanel.List
+    val listScroll = rememberScrollState()
+    val scroll = if (panel == LedgerPanel.List) listScroll else key(panel) { rememberScrollState() }
+    FinancePage(
+        title = ledgerTitle(pending, panel), onBack = back, backEnabled = !state.busy, scrollState = scroll,
+        floatingAction = if (canAdd && !state.busy) ({
+            ExtendedFloatingActionButton(onClick = { model.create(LedgerKind.EXPENSE) },
+                icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add expense") })
+        }) else null,
+    ) {
+        state.error?.let { FinanceMessage(it, error = true) }
+        state.notice?.let { FinanceMessage(it) }
+        if (state.busy) FinanceLoadingState("Working…")
+        when {
+            !state.signedIn -> {
+                Text("Sign in to view your financial records and resume saved changes.")
+                TextButton(onClick = onAccounts) { Text("Go to Accounts") }
             }
+            state.pending != pending || (state.refreshing && !state.loaded) -> FinanceSkeleton("Loading transactions…")
+            panel is LedgerPanel.Editor -> LedgerEditor(state, panel, model)
+            panel is LedgerPanel.Details -> PostingDetails(state, panel.posting, model, onSplit)
+            else -> LedgerList(state, model, onPending) { adding = true }
+        }
+    }
+    if (adding && canAdd) AddTransactionSheet({ adding = false }) {
+        adding = false
+        model.create(it)
+    }
+}
+
+private fun ledgerTitle(pending: Boolean, panel: LedgerPanel): String = when (panel) {
+    LedgerPanel.List -> if (pending) "Pending Transactions" else "Transactions"
+    is LedgerPanel.Details -> "Transaction details"
+    is LedgerPanel.Editor -> when {
+        panel.candidate != null -> "Review imported payment"
+        panel.posting != null -> "Edit transaction"
+        else -> when (panel.draft.kind) {
+            LedgerKind.INCOME -> "Add income"
+            LedgerKind.EXPENSE -> "Add expense"
+            LedgerKind.TRANSFER -> "Transfer money"
         }
     }
 }
 
 @Composable
-private fun LedgerHeading(
-    pending: Boolean, panel: LedgerPanel, busy: Boolean, onClose: () -> Unit, onBack: () -> Unit,
-) {
-    if (panel != LedgerPanel.List || pending) {
-        TextButton(onClick = if (panel != LedgerPanel.List) onClose else onBack, enabled = !busy) { Text("Back") }
-    }
-    val title = when (panel) {
-        LedgerPanel.List -> if (pending) "Pending Transactions" else "Transactions"
-        is LedgerPanel.Details -> "Transaction details"
-        is LedgerPanel.Editor -> when {
-            panel.candidate != null -> "Review candidate"
-            panel.posting != null -> "Edit transaction"
-            else -> when (panel.draft.kind) {
-                LedgerKind.INCOME -> "Add income"
-                LedgerKind.EXPENSE -> "Add expense"
-                LedgerKind.TRANSFER -> "Transfer money"
-            }
+private fun LedgerList(state: LedgerState, model: LedgerViewModel, onPending: () -> Unit, onOtherAdd: () -> Unit) {
+    FlowRow {
+        TextButton(onClick = model::reload, enabled = !state.busy && !state.refreshing) {
+            Text(if (state.refreshing) "Refreshing…" else "Refresh")
         }
-    }
-    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-}
-
-@Composable
-private fun LedgerList(state: LedgerState, model: LedgerViewModel, onPending: () -> Unit) {
-    TextButton(onClick = model::reload, enabled = !state.busy && !state.refreshing) {
-        Text(if (state.refreshing) "Refreshing…" else "Refresh")
+        if (state.pending) TextButton(onClick = model::importSms, enabled = !state.busy) { Text("Import SMS") }
+        else {
+            TextButton(onClick = onPending, enabled = !state.busy) { Text("Pending Transactions") }
+            TextButton(onClick = onOtherAdd, enabled = !state.busy) { Text("Add income or transfer") }
+        }
     }
     if (!state.pending) {
-        LedgerActions(state.busy, model::create, onPending)
-        state.localChanges.forEach { LocalChangeCard(state, it, model) }
         LedgerFilters(state, model::applyFilter)
+        state.localChanges.forEach { LocalChangeCard(state, it, model) }
         val pendingIds = state.localChanges.mapNotNull { it.serverId }.toSet()
         state.postings.filterNot { it.id in pendingIds }.forEach { posting ->
-            FinanceCard {
+            FinanceCard(onClick = { model.details(posting) }, enabled = !state.busy) {
                 PostingSummary(state, posting)
-                Text(TransactionSyncState.SYNCHRONIZED.label)
-                TextButton(onClick = { model.details(posting) }, enabled = !state.busy) { Text("View transaction") }
             }
         }
     } else {
-        TextButton(onClick = model::importSms, enabled = !state.busy) { Text("Import SMS") }
         LedgerSelect(
             label = "Review state", selected = state.status, enabled = !state.busy,
             options = listOf("PENDING", "CONFIRMED", "REJECTED", "DUPLICATE").map { it to it.lowercase() },
             onSelect = model::selectStatus,
         )
         state.candidates.forEach { candidate ->
-            FinanceCard {
+            FinanceCard(onClick = { model.openCandidate(candidate) }, enabled = !state.busy) {
                 Text(candidate.draft.description.ifBlank { "Imported transaction" }, style = MaterialTheme.typography.titleMedium)
-                SourceBadges(candidate.sources)
-                Text("${candidate.draft.currency} ${candidate.draft.amount} · ${candidate.status.lowercase()}")
-                TextButton(onClick = { model.openCandidate(candidate) }, enabled = !state.busy) { Text("Review details") }
+                FinanceAmount("Original amount", "${candidate.originalCurrency} ${candidate.originalAmount}")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SourceBadges(candidate.sources)
+                    FinanceBadge(candidate.status.lowercase().replaceFirstChar(Char::uppercaseChar),
+                        if (candidate.status == "PENDING") financeColors.warning else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -151,7 +202,7 @@ private fun LocalChangeCard(state: LedgerState, change: LocalTransactionChange, 
     var confirmDiscard by remember(change.headKey) { mutableStateOf(false) }
     FinanceCard {
         PostingSummary(state, change.posting)
-        Text(change.state.label)
+        FinanceBadge(change.state.label, financeColors.warning)
         change.errorCode?.let { Text(syncError(it), color = MaterialTheme.colorScheme.error) }
         if (change.queuedCount > 1) Text("${change.queuedCount} saved changes")
         when (change.state) {
@@ -191,12 +242,7 @@ private fun syncError(code: String): String = when (code) {
 /** Uses the existing synchronization destination to summarize the durable transaction queue. */
 @Composable
 internal fun TransactionSyncStatus(state: LedgerState, openTransactions: () -> Unit, onBack: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(FinanceSpacing.large),
-        verticalArrangement = Arrangement.spacedBy(FinanceSpacing.medium),
-    ) {
-        TextButton(onClick = onBack) { Text("Back") }
-        Text("Synchronization", style = MaterialTheme.typography.headlineMedium)
+    FinanceScreen(R.string.synchronization, onBack) {
         FinanceCard {
             when {
                 !state.signedIn -> Text("Paused. Sign in to synchronize your saved changes.")
@@ -211,14 +257,10 @@ internal fun TransactionSyncStatus(state: LedgerState, openTransactions: () -> U
 }
 
 @Composable
-private fun LedgerActions(busy: Boolean, onCreate: (LedgerKind) -> Unit, onPending: () -> Unit) {
-    Row {
-        TextButton(onClick = { onCreate(LedgerKind.INCOME) }, enabled = !busy) { Text("Add income") }
-        TextButton(onClick = { onCreate(LedgerKind.EXPENSE) }, enabled = !busy) { Text("Add expense") }
-    }
-    Row {
-        TextButton(onClick = { onCreate(LedgerKind.TRANSFER) }, enabled = !busy) { Text("Transfer") }
-        TextButton(onClick = onPending, enabled = !busy) { Text("Pending Transactions") }
+private fun AddTransactionSheet(onDismiss: () -> Unit, onCreate: (LedgerKind) -> Unit) {
+    FinanceSheet("Add transaction", onDismiss) {
+        SettingsLink("Add income", "Record money received.") { onCreate(LedgerKind.INCOME) }
+        SettingsLink("Transfer money", "Move money between accounts.") { onCreate(LedgerKind.TRANSFER) }
     }
 }
 
@@ -226,16 +268,40 @@ private fun LedgerActions(busy: Boolean, onCreate: (LedgerKind) -> Unit, onPendi
 internal fun PostingSummary(state: LedgerState, posting: Posting) {
     val from = state.accounts.firstOrNull { it.id == posting.accountId }?.name ?: "Account"
     val to = state.accounts.firstOrNull { it.id == posting.destinationId }?.name ?: "Destination account"
-    Text(posting.description ?: posting.kind.label, style = MaterialTheme.typography.titleMedium)
-    Text("${posting.kind.label} · ${posting.currency} ${formatMinorUnits(posting.amountMinor)}")
-    Text(if (posting.kind == LedgerKind.TRANSFER) "$from → $to" else from)
-    posting.category?.let { Text(it) }
-    SourceBadges(posting.sources)
-    if (posting.voided) Text("Voided")
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        FinanceGlyph { Icon(categoryIcon(posting), contentDescription = null) }
+        Column(Modifier.weight(1f)) {
+            Text(posting.description ?: posting.kind.label, style = MaterialTheme.typography.titleMedium)
+            val account = if (posting.kind == LedgerKind.TRANSFER) "$from → $to" else from
+            Text(listOfNotNull(posting.category, account, posting.date.take(10)).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    val accent = when (posting.kind) {
+        LedgerKind.INCOME -> financeColors.income
+        LedgerKind.EXPENSE -> financeColors.expense
+        LedgerKind.TRANSFER -> financeColors.settlement
+    }
+    FinanceAmount(posting.kind.label, "${posting.currency} ${formatMinorUnits(posting.amountMinor)}", accent)
+    SourceBadges(posting.sources.ifEmpty { listOf("MANUAL") })
+    if (posting.voided) FinanceBadge("Voided", financeColors.warning)
+}
+
+private fun categoryIcon(posting: Posting): ImageVector = when (posting.category?.trim()?.lowercase(Locale.ROOT)) {
+    "groceries", "shopping" -> Icons.Default.ShoppingCart
+    "housing", "rent", "utilities" -> Icons.Default.Home
+    "travel", "transport", "fuel" -> Icons.Default.Place
+    "health", "healthcare" -> Icons.Default.Favorite
+    "bills", "subscriptions" -> Icons.Default.DateRange
+    else -> when (posting.kind) {
+        LedgerKind.INCOME -> Icons.Default.Add
+        LedgerKind.EXPENSE -> Icons.Default.Star
+        LedgerKind.TRANSFER -> Icons.Default.ArrowDropDown
+    }
 }
 
 @Composable
-private fun PostingDetails(state: LedgerState, posting: Posting, model: LedgerViewModel) {
+private fun PostingDetails(state: LedgerState, posting: Posting, model: LedgerViewModel, onSplit: (String) -> Unit) {
     var confirmVoid by remember(posting.id) { mutableStateOf(false) }
     FinanceCard {
         PostingSummary(state, posting)
@@ -247,8 +313,17 @@ private fun PostingDetails(state: LedgerState, posting: Posting, model: LedgerVi
         }
     }
     if (!posting.voided) {
-        TextButton(onClick = { model.edit(posting) }, enabled = !state.busy) { Text("Edit transaction") }
-        TextButton(onClick = { confirmVoid = true }, enabled = !state.busy) { Text("Void transaction") }
+        if (posting.kind == LedgerKind.EXPENSE) {
+            FinanceCard {
+                Text("Was this expense shared with friends?", style = MaterialTheme.typography.titleMedium)
+                Text("Your share counts as spending. Friends’ shares are tracked separately until they pay you back.")
+                OutlinedButton(onClick = { onSplit(posting.id) }, enabled = !state.busy) { Text("Open split") }
+            }
+        }
+        FlowRow {
+            TextButton(onClick = { model.edit(posting) }, enabled = !state.busy) { Text("Edit transaction") }
+            TextButton(onClick = { confirmVoid = true }, enabled = !state.busy) { Text("Void transaction") }
+        }
     }
     if (confirmVoid) LedgerConfirmation(
         "Void transaction?", "The balance impact will be reversed. History will remain visible.",

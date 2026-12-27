@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.financetracker.domain.accounts.Account
 import com.financetracker.domain.accounts.AccountRepository
 import com.financetracker.domain.accounts.AccountSession
-import com.financetracker.domain.accounts.SessionExpired
 import com.financetracker.domain.accounts.formatMinorUnits
+import com.financetracker.domain.accounts.SessionExpired
 import com.financetracker.domain.ingestion.SmsCandidateSync
 import com.financetracker.domain.transactions.Candidate
 import com.financetracker.domain.transactions.CandidateDecision
@@ -23,11 +23,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal sealed interface LedgerPanel {
@@ -103,6 +103,24 @@ internal class LedgerViewModel @Inject constructor(
                 }
             }
             reload()
+        }
+    }
+
+    /** Observe the first pending page without changing the ledger route's filters or page. */
+    fun observePendingPreview(owner: String) = ledger.observeCandidates(owner, "PENDING", 1).catch { emit(null) }
+
+    /** Refresh the pending preview independently from the active ledger screen. */
+    suspend fun refreshPendingPreview(active: AccountSession): Boolean {
+        return try {
+            ledger.refreshCandidates(active, "PENDING", 1)
+            true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: SessionExpired) {
+            if (session === active) expireSession(active)
+            false
+        } catch (_: Exception) {
+            false
         }
     }
 

@@ -43,3 +43,5 @@ Use the [model-decision template](MODEL_DECISIONS_TEMPLATE.md) for each phase's 
 | UI/UX Phase 08 — Pending review queue | Build, unit and desktop/mobile browser checks passed locally; Git approval pending | [Summary](phase-08/ui-ux/SUMMARY.md) |
 | UI/UX Phase 09 — Transactions ledger and back navigation | Implemented and verified locally; Git approval pending | [Summary](phase-09/ui-ux/SUMMARY.md) |
 | UI/UX Phase 10 — Accounts workspace | Implemented and verified locally; Git approval pending | [Summary](phase-10/ui-ux/SUMMARY.md) |
+| UI/UX Phase 11 — TrueSpend Android | Implemented locally; device acceptance and Git approval pending | [Summary](phase-11/ui-ux/SUMMARY.md) |
+| UI/UX Phase 12 — Smart Wallet launcher identity | Implemented locally; device acceptance and Git approval pending | [Summary](phase-12/ui-ux/SUMMARY.md) |
