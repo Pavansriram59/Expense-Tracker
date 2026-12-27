@@ -136,34 +136,59 @@ Expense Tracker/                          ← Monorepo root
 
 ### Prerequisites
 - **Git**
-- **Docker Desktop** (for PostgreSQL)
-- **Python 3.12+**
-- **Android Studio** (Narwhal 2025.1.1 or newer with AGP 8.11 support), JDK 17, Android SDK Platform 36 and Build-Tools 35.0.0
-- **Node.js 20+** (for Angular Web)
+- **Docker Desktop** running with Linux containers, or **Docker Engine with Docker Compose v2** (for PostgreSQL). Check with `docker compose version` and `docker info`.
+- **Python 3.12** (the recommended backend version). On Linux, install your distribution's Python 3.12 virtual environment support if `venv` is unavailable.
+- **Android only:** Android Studio Narwhal 2025.1.1 or newer with AGP 8.11 support, JDK 17, Android SDK Platform 36, Build-Tools 35.0.0, and Platform-Tools.
+- **Web only:** Node.js **22.12+ on the 22.x line**, or **24.x**, with npm. Check with `node --version`.
 
 ### 1. Database & Backend Setup
-```bash
-cp backend/.env.example backend/.env
-# Set SECRET_KEY and POSTGRES_PASSWORD in backend/.env before continuing.
-# Start PostgreSQL via Docker Compose
-docker compose --env-file backend/.env up -d db
+Run these steps from the repository root. If you already have `backend/.env`, keep it and check its settings rather than copying over it.
 
-# Initialize Python virtual environment
-cd backend
-python -m venv .venv
+| Shell | Copy the example | Generate a random value (run twice) |
+| --- | --- | --- |
+| Windows PowerShell | `Copy-Item backend/.env.example backend/.env` | `py -3.12 -c "import secrets; print(secrets.token_hex(32))"` |
+| macOS/Linux | `cp backend/.env.example backend/.env` | `python3.12 -c "import secrets; print(secrets.token_hex(32))"` |
 
-# Activate virtual environment (Windows PowerShell)
-.venv\Scripts\Activate.ps1
-# Or macOS/Linux: source .venv/bin/activate
+Paste one generated value into `SECRET_KEY` and the other into `POSTGRES_PASSWORD` in `backend/.env`. Keep the file local. Leave `DATABASE_URL` and `MIGRATION_DATABASE_URL` empty to use the local PostgreSQL settings, and leave the Gmail flags disabled for basic setup. If host port 5432 is already in use, set `POSTGRES_PORT=5433` in that file **before** starting Compose.
 
-# Install dependencies and run migrations
-pip install -r requirements.lock
-alembic upgrade head
+If `py` or `python3.12` is unavailable, use `python` or `python3` only after checking that its `--version` reports Python 3.12.
 
-# Start FastAPI development server
-uvicorn app.main:app --reload --port 8000
+```sh
+docker compose --env-file backend/.env up -d --wait db
+docker compose --env-file backend/.env ps db
 ```
-API Documentation will be available at: `http://localhost:8000/docs` (Swagger UI).
+
+Once PostgreSQL is healthy, run the commands for your shell. Run Alembic from `backend/` so it finds both its configuration and the local environment file. These commands use the virtual environment directly; no shell activation is needed.
+
+**Windows PowerShell**
+
+```powershell
+cd backend
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+**macOS/Linux**
+
+```sh
+cd backend
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.lock
+.venv/bin/python -m alembic upgrade head
+.venv/bin/python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+If a command fails, fix it before continuing. Check [API health](http://127.0.0.1:8000/health) and open [Swagger UI](http://127.0.0.1:8000/docs). Keep the server running in this terminal while using either client.
+
+- **Connection refused:** From the repository root, check `docker compose --env-file backend/.env ps db` and confirm the configured host port matches the published port.
+- **Password authentication failed after changing the environment file:** PostgreSQL initializes credentials only when the data volume is new. Use the credentials that initialized your local volume or update the PostgreSQL role password; do not delete the volume to troubleshoot if it contains data you need.
+- **Port 8000 already in use:** Stop the conflicting process before starting FastAPI. The web proxy and default Android debug URL both expect port 8000.
+
+### Web quick start
+
+In a second terminal, from the repository root, run `cd web`, `npm ci`, then `npm start`. Open [http://localhost:4200](http://localhost:4200) and register a local account. Use `localhost` for the browser URL so it matches the configured development origin. The Angular proxy reaches FastAPI at `127.0.0.1:8000`. To preview without PostgreSQL or FastAPI, run `npm start -- --configuration demo` instead and choose **Explore demo**. See [Web application](#web-application) for validation commands.
 
 ### Production deployment
 
@@ -178,7 +203,7 @@ The backend defaults to AES-256-GCM through a reusable encryption provider. When
 ### 2. Android Setup
 
 1. Open [`android/`](android/) as the project in Android Studio. Set Gradle JDK to JDK 17 and sync. For CLI use, set `JAVA_HOME` and `ANDROID_HOME`; Android Studio can also supply the SDK path through its untracked `local.properties`.
-2. Select the `debug` variant and run the `app` configuration on an emulator or device with Android 9.0 (API 28) or newer. The current UI shows placeholders; it does not call the backend or store financial data.
+2. Start the local backend, select the `debug` variant, and run the `app` configuration on an emulator or device with Android 9.0 (API 28) or newer. The emulator uses the debug URL below; a USB device needs the ADB forwarding setup below. Register or sign in against your local backend.
 3. From `android/`, run the following checks. Use `./gradlew` instead of `./gradlew.bat` on macOS or Linux.
 
 ```powershell

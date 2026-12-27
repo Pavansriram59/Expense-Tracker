@@ -5,6 +5,12 @@
 
 ---
 
+## 2026-12-27 — Local development quick start
+
+**Scope:** docs
+
+- Updated the setup guide for Windows PowerShell and macOS/Linux, including local credentials, PostgreSQL readiness, migrations, and starting the web and Android clients. No application code changed.
+
 ## Format
 
 ```
