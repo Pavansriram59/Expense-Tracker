@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
             }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val session by accountsViewModel.activeSession.collectAsStateWithLifecycle()
+            val gmailState by gmailViewModel.state.collectAsStateWithLifecycle()
             LaunchedEffect(session) {
                 if (session == null) billNotifications.clearVisible()
                 ledgerViewModel.bind(session, accountsViewModel::expireSession)
@@ -116,6 +117,8 @@ class MainActivity : ComponentActivity() {
                         gmailContent = { pending, accounts, sync, back ->
                             GmailSyncRoute(gmailViewModel, pending, accounts, sync, back)
                         },
+                        returnToDashboard = gmailState.navigateToDashboard,
+                        onReturnedToDashboard = gmailViewModel::consumedDashboardNavigation,
                         splitsContent = { transactionId, onAccounts, onBack ->
                             SplitsRoute(splitsViewModel, onAccounts, transactionId) {
                                 accountsViewModel.refresh()
@@ -135,9 +138,16 @@ class MainActivity : ComponentActivity() {
 
     private fun consumeGmailReturn(incoming: Intent) {
         if (incoming.action != Intent.ACTION_VIEW) return
-        val callback = incoming.dataString ?: return
+        val base = incoming.dataString ?: return
+        val extraFragment = incoming.getStringExtra(GMAIL_FRAGMENT_EXTRA)
         // Do not save the one-time opaque result in activity state or logs.
         incoming.data = null
+        incoming.removeExtra(GMAIL_FRAGMENT_EXTRA)
+        val callback = if (!base.contains('#') && !extraFragment.isNullOrEmpty()) "$base#$extraFragment" else base
         gmailViewModel.acceptReturn(callback)
+    }
+
+    private companion object {
+        const val GMAIL_FRAGMENT_EXTRA = "truespend_gmail_fragment"
     }
 }

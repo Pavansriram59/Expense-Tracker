@@ -29,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -80,6 +81,8 @@ internal fun FinanceNavigation(
             PlaceholderScreen(R.string.gmail_connection, R.string.gmail_disconnected, R.string.gmail_description,
                 action = R.string.synchronization, onAction = sync, onBack = back)
         },
+    returnToDashboard: Boolean = false,
+    onReturnedToDashboard: () -> Unit = {},
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -89,6 +92,12 @@ internal fun FinanceNavigation(
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+    LaunchedEffect(returnToDashboard) {
+        if (returnToDashboard) {
+            selectTab(Dashboard)
+            onReturnedToDashboard()
         }
     }
     val onAccounts: () -> Unit = { selectTab(Accounts) }

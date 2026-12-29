@@ -1,0 +1,21 @@
+<main class="auth-shell">
+  <section class="panel auth-card" aria-labelledby="gmail-return-title">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><fa-icon [icon]="brandIcon" /></span>TrueSpend</div>
+    <h1 id="gmail-return-title">
+      @if (status === 'authorized') { Gmail authorized }
+      @else if (status === 'denied') { Authorization cancelled }
+      @else { Return to TrueSpend }
+    </h1>
+    <p class="panel-sub">
+      @if (status === 'authorized') { Tap below to finish connecting Gmail in the TrueSpend app and return to your dashboard. }
+      @else if (status === 'denied') { No access was granted. Tap below to return to the TrueSpend app. }
+      @else { Open the TrueSpend app to continue managing your Gmail connection. }
+    </p>
+    <div class="return-actions">
+      @if (appUrl) {
+        <a hlmButton data-variant="primary" [href]="appUrl">Return to TrueSpend</a>
+      }
+      <a hlmButton data-variant="outline" routerLink="/dashboard">Continue on web</a>
+    </div>
+  </section>
+</main>

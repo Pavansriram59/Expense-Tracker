@@ -37,6 +37,7 @@ internal data class GmailSyncState(
     val retry: GmailSyncRequest? = null,
     val browser: String? = null,
     val message: String? = null,
+    val navigateToDashboard: Boolean = false,
 )
 
 /** Presents backend-owned Gmail jobs without reading the mailbox or mutating the posting outbox. */
@@ -79,6 +80,8 @@ internal class GmailSyncViewModel @Inject constructor(
     }
 
     fun consumedBrowser() { mutable.update { it.copy(browser = null) } }
+
+    fun consumedDashboardNavigation() { mutable.update { it.copy(navigateToDashboard = false) } }
 
     fun disconnect() = run { active ->
         repository.disconnect(active)
@@ -149,11 +152,14 @@ internal class GmailSyncViewModel @Inject constructor(
         run {
             callback.result?.let { proof -> repository.complete(it, GmailCompletion(callback.flowId, proof)) }
             reload(it)
-            mutable.update { state -> state.copy(message = when (callback.status) {
-                "authorized" -> "Gmail connected."
-                "denied" -> "Google authorization was cancelled."
-                else -> "Google could not complete authorization. Try connecting again."
-            }) }
+            mutable.update { state -> state.copy(
+                navigateToDashboard = callback.status == "authorized",
+                message = when (callback.status) {
+                    "authorized" -> "Gmail connected."
+                    "denied" -> "Google authorization was cancelled."
+                    else -> "Google could not complete authorization. Try connecting again."
+                },
+            ) }
         }
     }
 

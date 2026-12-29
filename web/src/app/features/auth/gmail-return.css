@@ -1,0 +1,4 @@
+:host { display: block; }
+.auth-card { border-top-color: var(--line-strong); }
+.return-actions { display: grid; gap: .75rem; margin-top: 1.25rem; }
+.return-actions a { min-height: 44px; justify-content: center; text-decoration: none; }

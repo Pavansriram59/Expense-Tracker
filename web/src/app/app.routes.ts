@@ -9,6 +9,7 @@ export const routes: Routes = [
   { path: 'login', title: 'Log in | TrueSpend', data: { mode: 'login' }, loadComponent: () => import('./features/auth/auth').then(m => m.Auth) },
   { path: 'register', title: 'Create account | TrueSpend', data: { mode: 'register' }, loadComponent: () => import('./features/auth/auth').then(m => m.Auth) },
   { path: 'forgot-password', title: 'Reset password | TrueSpend', data: { mode: 'reset' }, loadComponent: () => import('./features/auth/auth').then(m => m.Auth) },
+  { path: 'gmail', title: 'Return to TrueSpend', loadComponent: () => import('./features/auth/gmail-return').then(m => m.GmailReturn) },
   {
     path: '', component: Shell,
     canActivate: [() => {
