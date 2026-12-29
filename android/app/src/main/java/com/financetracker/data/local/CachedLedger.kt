@@ -14,6 +14,9 @@ internal interface CachedLedgerDao {
     @Query("SELECT * FROM cached_ledger_pages WHERE owner = :owner AND id = :id")
     fun observe(owner: String, id: String): Flow<CachedLedgerPage?>
 
+    @Query("SELECT * FROM cached_ledger_pages WHERE owner = :owner")
+    suspend fun listForOwner(owner: String): List<CachedLedgerPage>
+
     @Upsert
     suspend fun upsert(page: CachedLedgerPage)
 }

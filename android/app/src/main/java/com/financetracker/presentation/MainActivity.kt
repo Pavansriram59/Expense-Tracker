@@ -35,6 +35,8 @@ import com.financetracker.presentation.screens.ProfilePreferences
 import com.financetracker.presentation.splits.SplitsRoute
 import com.financetracker.presentation.splits.SplitsViewModel
 import com.financetracker.presentation.theme.FinanceTheme
+import com.financetracker.presentation.transactions.ImportSearchRoute
+import com.financetracker.presentation.transactions.ImportSearchViewModel
 import com.financetracker.presentation.transactions.LedgerRoute
 import com.financetracker.presentation.transactions.LedgerViewModel
 import com.financetracker.presentation.transactions.PendingReviewPreview
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val accountsViewModel: AccountsViewModel by viewModels()
     private val ledgerViewModel: LedgerViewModel by viewModels()
+    private val importSearchViewModel: ImportSearchViewModel by viewModels()
     private val splitsViewModel: SplitsViewModel by viewModels()
     private val planningViewModel: PlanningViewModel by viewModels()
     private val dashboardBreakdown by lazy { ViewModelProvider(this)["dashboard-breakdown", PlanningViewModel::class.java] }
@@ -78,6 +81,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(session) {
                 if (session == null) billNotifications.clearVisible()
                 ledgerViewModel.bind(session, accountsViewModel::expireSession)
+                importSearchViewModel.bind(session)
                 splitsViewModel.bind(session, accountsViewModel::expireSession)
                 planningViewModel.bind(session, accountsViewModel::expireSession)
                 dashboardBreakdown.bind(session, accountsViewModel::expireSession)
@@ -90,10 +94,28 @@ class MainActivity : ComponentActivity() {
                             LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit)
                         },
                         accountsContent = { AccountsRoute(accountsViewModel) },
-                        dashboardContent = { pending, splits, accounts, analytics, recurring ->
+                        dashboardContent = { pending, splits, accounts, analytics, recurring, profile, search ->
                             PlanningDashboardRoute(
                                 planningViewModel, pending, splits, accounts, analytics, recurring, dashboardBreakdown,
+                                onProfile = profile,
+                                onSearch = search,
                                 reviewPreview = { PendingReviewPreview(ledgerViewModel, session) },
+                            )
+                        },
+                        searchContent = { accounts, pending, openTransactions, openPending, back ->
+                            ImportSearchRoute(
+                                viewModel = importSearchViewModel,
+                                onAccounts = accounts,
+                                onPending = pending,
+                                onOpenPosting = { posting ->
+                                    ledgerViewModel.openPostingFromSearch(posting)
+                                    openTransactions()
+                                },
+                                onOpenCandidate = { candidate ->
+                                    ledgerViewModel.openCandidateFromSearch(candidate)
+                                    openPending()
+                                },
+                                onBack = back,
                             )
                         },
                         budgetsContent = { accounts, goals -> BudgetsRoute(planningViewModel, accounts, goals) },

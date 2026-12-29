@@ -238,6 +238,26 @@ internal class LedgerViewModel @Inject constructor(
         }
     }
 
+    /** Open a cached posting directly in the details panel when navigating from search. */
+    fun openPostingFromSearch(posting: Posting) {
+        mutable.update {
+            it.copy(pending = false, panel = LedgerPanel.Details(posting), error = null, notice = null)
+        }
+    }
+
+    /** Open a cached candidate directly in the review editor when navigating from search. */
+    fun openCandidateFromSearch(candidate: Candidate) {
+        mutable.update {
+            it.copy(
+                pending = true,
+                panel = LedgerPanel.Editor(candidate.draft, candidate = candidate),
+                candidateMatches = null,
+                error = null,
+                notice = null,
+            )
+        }
+    }
+
     /** Submit only normalized SMS observations, retaining unacknowledged ones for retry. */
     fun importSms() {
         runOperation("SMS import could not finish. Retry to send any remaining observations.") { active ->
