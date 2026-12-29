@@ -195,12 +195,24 @@ private fun FinanceShell(
     }
 }
 
+/** Resolves strictly at most one active tab index so two tabs can never highlight simultaneously. */
+internal fun resolveSelectedTabIndex(matchedIndex: Int, hasDestination: Boolean): Int =
+    when {
+        matchedIndex >= 0 -> matchedIndex
+        !hasDestination -> 0
+        else -> -1
+    }
+
 @Composable
 private fun FinanceRail(destination: NavDestination?, onSelect: (Tab) -> Unit) {
+    val selectedIndex = resolveSelectedTabIndex(
+        matchedIndex = Tabs.indexOfFirst { destination?.hasRoute(it.route::class) == true },
+        hasDestination = destination != null,
+    )
     NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-        Tabs.forEach { tab ->
+        Tabs.forEachIndexed { index, tab ->
             NavigationRailItem(
-                selected = destination?.hasRoute(tab.route::class) ?: (tab.route == Dashboard),
+                selected = index == selectedIndex,
                 onClick = { onSelect(tab) },
                 icon = { Icon(tab.icon, contentDescription = null) },
                 label = { Text(stringResource(tab.label), style = MaterialTheme.typography.labelSmall) },
@@ -211,14 +223,18 @@ private fun FinanceRail(destination: NavDestination?, onSelect: (Tab) -> Unit) {
 
 @Composable
 private fun FinanceBottomBar(destination: NavDestination?, onSelect: (Tab) -> Unit) {
+    val selectedIndex = resolveSelectedTabIndex(
+        matchedIndex = Tabs.indexOfFirst { destination?.hasRoute(it.route::class) == true },
+        hasDestination = destination != null,
+    )
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
     ) {
-        Tabs.forEach { tab ->
+        Tabs.forEachIndexed { index, tab ->
             NavigationBarItem(
-                selected = destination?.hasRoute(tab.route::class) ?: (tab.route == Dashboard),
+                selected = index == selectedIndex,
                 onClick = { onSelect(tab) },
                 icon = { Icon(tab.icon, contentDescription = null) },
                 label = { Text(stringResource(tab.label), textAlign = TextAlign.Center,

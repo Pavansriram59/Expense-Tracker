@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,8 @@ import com.financetracker.BuildConfig
 import com.financetracker.data.planning.BillNotifications
 import com.financetracker.presentation.accounts.AccountsRoute
 import com.financetracker.presentation.accounts.AccountsViewModel
+import com.financetracker.presentation.accounts.AuthScreen
+import com.financetracker.presentation.accounts.RestoringSessionScreen
 import com.financetracker.presentation.ingestion.GmailSyncRoute
 import com.financetracker.presentation.ingestion.GmailSyncViewModel
 import com.financetracker.presentation.navigation.FinanceNavigation
@@ -76,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val accountsState by accountsViewModel.state.collectAsStateWithLifecycle()
             val session by accountsViewModel.activeSession.collectAsStateWithLifecycle()
             val gmailState by gmailViewModel.state.collectAsStateWithLifecycle()
             LaunchedEffect(session) {
@@ -88,67 +92,76 @@ class MainActivity : ComponentActivity() {
                 gmailViewModel.bind(session, accountsViewModel::expireSession)
             }
             FinanceTheme(darkTheme = dark) {
-                when (uiState) {
-                    MainUiState.Ready -> FinanceNavigation(
-                        ledgerContent = { pending, onPending, onAccounts, onBack, onSplit ->
-                            LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit)
-                        },
-                        accountsContent = { AccountsRoute(accountsViewModel) },
-                        dashboardContent = { pending, splits, accounts, analytics, recurring, profile, search ->
-                            PlanningDashboardRoute(
-                                planningViewModel, pending, splits, accounts, analytics, recurring, dashboardBreakdown,
-                                onProfile = profile,
-                                onSearch = search,
-                                reviewPreview = { PendingReviewPreview(ledgerViewModel, session) },
-                            )
-                        },
-                        searchContent = { accounts, pending, openTransactions, openPending, back ->
-                            ImportSearchRoute(
-                                viewModel = importSearchViewModel,
-                                onAccounts = accounts,
-                                onPending = pending,
-                                onOpenPosting = { posting ->
-                                    ledgerViewModel.openPostingFromSearch(posting)
-                                    openTransactions()
-                                },
-                                onOpenCandidate = { candidate ->
-                                    ledgerViewModel.openCandidateFromSearch(candidate)
-                                    openPending()
-                                },
-                                onBack = back,
-                            )
-                        },
-                        budgetsContent = { accounts, goals -> BudgetsRoute(planningViewModel, accounts, goals) },
-                        goalsContent = { accounts, back, history ->
-                            GoalsRoute(planningViewModel, accounts, back) { history(it.id, it.currency) }
-                        },
-                        historyContent = { id, currency, accounts, back ->
-                            HistoryRoute(planningViewModel, id, currency, accounts, back)
-                        },
-                        analyticsContent = { accounts, back -> AnalyticsRoute(planningViewModel, accounts, back) },
-                        recurringContent = { accounts, back -> RecurringRoute(planningViewModel, accounts, back) },
-                        syncContent = { transactions, back ->
-                            val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
-                            TransactionSyncStatus(ledgerState, transactions, back)
-                        },
-                        profileContent = { onAccounts ->
-                            ProfilePreferences(accountsViewModel, appearance, { theme ->
-                                preferences.edit().putString("theme", theme.name).apply()
-                                appearance = theme
-                            }, onAccounts)
-                        },
-                        gmailContent = { pending, accounts, sync, back ->
-                            GmailSyncRoute(gmailViewModel, pending, accounts, sync, back)
-                        },
-                        returnToDashboard = gmailState.navigateToDashboard,
-                        onReturnedToDashboard = gmailViewModel::consumedDashboardNavigation,
-                        splitsContent = { transactionId, onAccounts, onBack ->
-                            SplitsRoute(splitsViewModel, onAccounts, transactionId) {
-                                accountsViewModel.refresh()
-                                onBack()
-                            }
-                        },
+                when {
+                    uiState != MainUiState.Ready || accountsState.restoring -> RestoringSessionScreen()
+                    !accountsState.signedIn -> AuthScreen(
+                        state = accountsState,
+                        onModeChange = accountsViewModel::clearAuthFeedback,
+                        onSignIn = accountsViewModel::signIn,
+                        onRegister = accountsViewModel::register,
                     )
+                    else -> key(session?.owner) {
+                        FinanceNavigation(
+                            ledgerContent = { pending, onPending, onAccounts, onBack, onSplit ->
+                                LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit)
+                            },
+                            accountsContent = { AccountsRoute(accountsViewModel) },
+                            dashboardContent = { pending, splits, accounts, analytics, recurring, profile, search ->
+                                PlanningDashboardRoute(
+                                    planningViewModel, pending, splits, accounts, analytics, recurring, dashboardBreakdown,
+                                    onProfile = profile,
+                                    onSearch = search,
+                                    reviewPreview = { PendingReviewPreview(ledgerViewModel, session) },
+                                )
+                            },
+                            searchContent = { accounts, pending, openTransactions, openPending, back ->
+                                ImportSearchRoute(
+                                    viewModel = importSearchViewModel,
+                                    onAccounts = accounts,
+                                    onPending = pending,
+                                    onOpenPosting = { posting ->
+                                        ledgerViewModel.openPostingFromSearch(posting)
+                                        openTransactions()
+                                    },
+                                    onOpenCandidate = { candidate ->
+                                        ledgerViewModel.openCandidateFromSearch(candidate)
+                                        openPending()
+                                    },
+                                    onBack = back,
+                                )
+                            },
+                            budgetsContent = { accounts, goals -> BudgetsRoute(planningViewModel, accounts, goals) },
+                            goalsContent = { accounts, back, history ->
+                                GoalsRoute(planningViewModel, accounts, back) { history(it.id, it.currency) }
+                            },
+                            historyContent = { id, currency, accounts, back ->
+                                HistoryRoute(planningViewModel, id, currency, accounts, back)
+                            },
+                            analyticsContent = { accounts, back -> AnalyticsRoute(planningViewModel, accounts, back) },
+                            recurringContent = { accounts, back -> RecurringRoute(planningViewModel, accounts, back) },
+                            syncContent = { transactions, back ->
+                                val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
+                                TransactionSyncStatus(ledgerState, transactions, back)
+                            },
+                            profileContent = { onAccounts ->
+                                ProfilePreferences(accountsViewModel, appearance, { theme ->
+                                    preferences.edit().putString("theme", theme.name).apply()
+                                    appearance = theme
+                                }, onAccounts)
+                            },
+                            gmailContent = { pending, accounts, sync, back ->
+                                GmailSyncRoute(gmailViewModel, pending, accounts, sync, back)
+                            },
+                            returnToDashboard = gmailState.navigateToDashboard,
+                            onReturnedToDashboard = gmailViewModel::consumedDashboardNavigation,
+                            splitsContent = { transactionId, onAccounts, onBack ->
+                                SplitsRoute(splitsViewModel, onAccounts, transactionId) {
+                                    accountsViewModel.refresh()
+                                    onBack()
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

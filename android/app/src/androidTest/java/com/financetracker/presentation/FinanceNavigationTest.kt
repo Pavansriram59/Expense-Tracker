@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -33,6 +34,8 @@ class FinanceNavigationTest {
         compose.setContent { FinanceTheme(darkTheme = false) { TestNavigation() } }
 
         compose.onNodeWithText("Total balance").assertIsDisplayed()
+        compose.onNode(hasText("Dashboard") and hasClickAction()).assertIsSelected()
+        compose.onNode(hasText("Accounts") and hasClickAction()).assertIsNotSelected()
         compose.onNodeWithContentDescription("Open profile and settings").assertIsDisplayed()
         compose.onNodeWithContentDescription("Search imported transactions and SMS").assertIsDisplayed()
         selectTab("Transactions", "No transactions yet")
@@ -41,6 +44,7 @@ class FinanceNavigationTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("No transactions yet").assertIsDisplayed()
         selectTab("Accounts", "Accounts test route")
+        compose.onNode(hasText("Dashboard") and hasClickAction()).assertIsNotSelected()
         selectTab("Budgets", "No budgets yet")
         selectTab("Dashboard", "Total balance")
         compose.onNodeWithContentDescription("Open profile and settings").performClick()

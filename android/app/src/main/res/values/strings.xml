@@ -127,4 +127,22 @@
     <string name="expenses_label">Expenses</string>
     <string name="net_savings_label">Net savings</string>
     <string name="no_activity_month">No income or expenses recorded for this month.</string>
+    <string name="auth_headline">Get Started now</string>
+    <string name="auth_subtitle">Create an account or log in to explore your finances</string>
+    <string name="auth_log_in">Log In</string>
+    <string name="auth_sign_up">Sign Up</string>
+    <string name="auth_full_name">Full name</string>
+    <string name="auth_full_name_placeholder">Enter your name</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_email_placeholder">you@example.com</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_password_placeholder">Enter your password</string>
+    <string name="auth_password_hint">8–128 characters</string>
+    <string name="auth_show_password">Show password</string>
+    <string name="auth_hide_password">Hide password</string>
+    <string name="auth_signing_in">Signing in…</string>
+    <string name="auth_creating_account">Creating account…</string>
+    <string name="auth_restoring">Restoring your session…</string>
+    <string name="auth_already_have_account">Already have an account? Log In</string>
+    <string name="auth_new_to_app">New to TrueSpend? Sign Up</string>
 </resources>
