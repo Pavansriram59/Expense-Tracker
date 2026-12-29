@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +38,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.financetracker.presentation.theme.FinanceSpacing
 import com.financetracker.R
@@ -47,26 +51,45 @@ internal fun FinancePage(
     backEnabled: Boolean = true,
     scrollState: ScrollState = rememberScrollState(),
     floatingAction: (@Composable () -> Unit)? = null,
+    leadingAction: (@Composable () -> Unit)? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val hasLeftAction = onBack != null || leadingAction != null
+    val centeredTitle = onBack == null && (leadingAction != null || trailingAction != null)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.imePadding(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
                     Row(
                         Modifier.fillMaxWidth().padding(
-                            start = if (onBack == null) FinanceSpacing.medium else FinanceSpacing.small,
-                            end = FinanceSpacing.medium, top = FinanceSpacing.small, bottom = FinanceSpacing.small,
+                            start = if (hasLeftAction) FinanceSpacing.small else FinanceSpacing.medium,
+                            end = if (trailingAction != null) FinanceSpacing.small else FinanceSpacing.medium,
+                            top = FinanceSpacing.small,
+                            bottom = FinanceSpacing.small,
                         ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (onBack != null) {
-                            IconButton(onClick = onBack, enabled = backEnabled) {
+                        when {
+                            onBack != null -> IconButton(onClick = onBack, enabled = backEnabled) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                             }
+                            leadingAction != null -> leadingAction()
+                            centeredTitle -> Spacer(Modifier.size(48.dp))
                         }
-                        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            title,
+                            Modifier.weight(1f).semantics { heading() },
+                            style = if (centeredTitle) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                            textAlign = if (centeredTitle) TextAlign.Center else TextAlign.Start,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        when {
+                            trailingAction != null -> trailingAction()
+                            centeredTitle -> Spacer(Modifier.size(48.dp))
+                        }
                     }
                     Column(
                         Modifier.fillMaxWidth().weight(1f).verticalScroll(scrollState).padding(

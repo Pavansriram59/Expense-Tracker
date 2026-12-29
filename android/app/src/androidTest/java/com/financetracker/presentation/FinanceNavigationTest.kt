@@ -33,6 +33,8 @@ class FinanceNavigationTest {
         compose.setContent { FinanceTheme(darkTheme = false) { TestNavigation() } }
 
         compose.onNodeWithText("Total balance").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Open profile and settings").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Search imported transactions and SMS").assertIsDisplayed()
         selectTab("Transactions", "No transactions yet")
         click("Pending Transactions")
         compose.onNodeWithText("Nothing to review").assertIsDisplayed()
@@ -40,8 +42,11 @@ class FinanceNavigationTest {
         compose.onNodeWithText("No transactions yet").assertIsDisplayed()
         selectTab("Accounts", "Accounts test route")
         selectTab("Budgets", "No budgets yet")
-        selectTab("Settings", "View the status of optional connections used to import transactions.")
         selectTab("Dashboard", "Total balance")
+        compose.onNodeWithContentDescription("Open profile and settings").performClick()
+        compose.onNodeWithText("View the status of optional connections used to import transactions.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Total balance").assertIsDisplayed()
         click("Pending Transactions")
         compose.onNodeWithText("Nothing to review").assertIsDisplayed()
     }
@@ -50,7 +55,7 @@ class FinanceNavigationTest {
     fun followsConnectedAccountsFlowAndRestoresProfile() {
         compose.setContent { FinanceTheme(darkTheme = true) { TestNavigation() } }
 
-        click("Settings")
+        compose.onNodeWithContentDescription("Open profile and settings").performClick()
         click("Connected Accounts")
         click("Gmail connection")
         compose.onNodeWithText("Not connected").assertIsDisplayed()
@@ -61,7 +66,9 @@ class FinanceNavigationTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("View Gmail connection and import status.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNode(hasText("Settings") and hasClickAction()).assertIsSelected()
+        compose.onNodeWithText("View the status of optional connections used to import transactions.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Total balance").assertIsDisplayed()
     }
 
     @Test

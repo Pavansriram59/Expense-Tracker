@@ -117,7 +117,8 @@ internal fun LedgerRoute(
                 Text("Sign in to view your financial records and resume saved changes.")
                 TextButton(onClick = onAccounts) { Text("Go to Accounts") }
             }
-            state.pending != pending || (state.refreshing && !state.loaded) -> FinanceSkeleton("Loading transactions…")
+            state.pending != pending || (state.refreshing && !state.loaded && panel == LedgerPanel.List) ->
+                FinanceSkeleton("Loading transactions…")
             panel is LedgerPanel.Editor -> LedgerEditor(state, panel, model)
             panel is LedgerPanel.Details -> PostingDetails(state, panel.posting, model, onSplit)
             else -> LedgerList(state, model, onPending) { adding = true }

@@ -26,6 +26,9 @@ internal interface CachedSmsCandidateDao {
     @Query("SELECT id FROM cached_sms_candidates WHERE owner = :owner AND candidateId IS NULL ORDER BY id LIMIT :limit")
     suspend fun pending(owner: String, limit: Int): List<String>
 
+    @Query("SELECT * FROM cached_sms_candidates WHERE owner = :owner ORDER BY id DESC LIMIT :limit")
+    suspend fun listForOwner(owner: String, limit: Int): List<CachedSmsCandidate>
+
     @Query("UPDATE cached_sms_candidates SET candidateId = :candidateId WHERE owner = :owner AND id = :id")
     suspend fun markSubmitted(owner: String, id: String, candidateId: String)
 }

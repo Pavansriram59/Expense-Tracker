@@ -17,7 +17,6 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +57,6 @@ private val Tabs = listOf(
     Tab(Transactions, R.string.transactions, Icons.AutoMirrored.Filled.List),
     Tab(Accounts, R.string.accounts, Icons.Default.AccountBox),
     Tab(Budgets, R.string.budgets, Icons.Default.DateRange),
-    Tab(Profile, R.string.settings, Icons.Default.Settings),
 )
 
 @Composable
@@ -66,8 +64,11 @@ internal fun FinanceNavigation(
     ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, () -> Unit, (String) -> Unit) -> Unit,
     accountsContent: @Composable () -> Unit,
     splitsContent: @Composable (String?, () -> Unit, () -> Unit) -> Unit = { _, _, _ -> },
-    dashboardContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit =
-        { pending, splits, _, _, _ -> DashboardScreen(onPending = pending, onSplits = splits) },
+    dashboardContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit =
+        { pending, splits, _, _, _, profile, search ->
+            DashboardScreen(onPending = pending, onSplits = splits, onProfile = profile, onSearch = search)
+        },
+    searchContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit = { _, _, _, _, _ -> },
     budgetsContent: @Composable (() -> Unit, () -> Unit) -> Unit =
         { _, _ -> PlaceholderScreen(R.string.budgets, R.string.budgets_empty, R.string.budgets_description) },
     goalsContent: @Composable (() -> Unit, () -> Unit, (String, String) -> Unit) -> Unit = { _, _, _ -> },
@@ -101,7 +102,10 @@ internal fun FinanceNavigation(
         }
     }
     val onAccounts: () -> Unit = { selectTab(Accounts) }
+    val onTransactions: () -> Unit = { selectTab(Transactions) }
     val onPending: () -> Unit = { nav.navigate(PendingTransactions) { launchSingleTop = true } }
+    val onProfile: () -> Unit = { nav.navigate(Profile) { launchSingleTop = true } }
+    val onSearch: () -> Unit = { nav.navigate(ImportSearch) { launchSingleTop = true } }
     val onSplit: (String) -> Unit = { nav.navigate(SplitExpenses(it)) }
     val back: () -> Unit = { nav.popBackStack() }
     FinanceShell(destination, { selectTab(it.route) }) { contentModifier ->
@@ -113,8 +117,18 @@ internal fun FinanceNavigation(
             exitTransition = { ExitTransition.None },
         ) {
             composable<Dashboard> {
-                dashboardContent(onPending, { nav.navigate(SplitExpenses()) }, onAccounts, { nav.navigate(Analytics) },
-                    { nav.navigate(RecurringPayments) })
+                dashboardContent(
+                    onPending,
+                    { nav.navigate(SplitExpenses()) },
+                    onAccounts,
+                    { nav.navigate(Analytics) },
+                    { nav.navigate(RecurringPayments) },
+                    onProfile,
+                    onSearch,
+                )
+            }
+            composable<ImportSearch> {
+                searchContent(onAccounts, onPending, onTransactions, onPending, back)
             }
             composable<SplitExpenses> { splitsContent(it.toRoute<SplitExpenses>().transactionId, onAccounts, back) }
             composable<Transactions> { ledgerContent(false, onPending, onAccounts, back, onSplit) }
@@ -132,7 +146,7 @@ internal fun FinanceNavigation(
             composable<Analytics> { analyticsContent(onAccounts, back) }
             composable<RecurringPayments> { recurringContent(onAccounts, back) }
             composable<Profile> {
-                FinanceScreen(R.string.settings) {
+                FinanceScreen(R.string.settings, onBack = back) {
                     profileContent(onAccounts)
                     SettingsLink(stringResource(R.string.connected_accounts), stringResource(R.string.connected_accounts_hint)) {
                         nav.navigate(ConnectedAccounts)
