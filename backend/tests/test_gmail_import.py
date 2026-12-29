@@ -345,3 +345,51 @@ async def test_large_gmail_outage_body_does_not_discard_retry_checkpoint(
     final = await client.post(f"{BASE}/sync", headers=headers, json=key)
     assert (final.json()["status"], final.json()["staged"]) == ("completed", 2)
     assert reads == ["messages", "saved", "retry", "retry"]
+
+
+async def test_gmail_sync_creates_unique_accounts_and_uses_upi_payee_name(
+    gmail: tuple[AsyncClient, GoogleMock],
+) -> None:
+    """Create one zero-balance account per suffix/currency and avoid bank sender names."""
+    client, google = gmail
+    headers = await identity(client)
+    assert (await link(client, google, headers)).status_code == 200
+
+    def respond(request: Request) -> Response:
+        operation = request.url.path.rsplit("/", 1)[1]
+        if operation == "messages":
+            return Response(200, json={"messages": [{"id": "upi-1"}, {"id": "upi-2"}, {"id": "card-1"}]})
+        if operation == "upi-1":
+            return message(operation, body=(
+                "Rs. 272.00 debited from HDFC Bank account **4321 to VPA demo.shop@okaxis DEMO SHOP on 29-12-26."
+            ))
+        if operation == "upi-2":
+            return message(operation, body=(
+                "Rs. 1593.00 debited from HDFC Bank account **4321 to VPA billing@icici on 29-12-26."
+            ))
+        return message(operation, body=(
+            "INR 1,200.45 charged to your HDFC Bank credit card ending 0912 at SAMPLE BOOKS."
+        ))
+
+    google.mailbox = respond
+    batch = await client.post(f"{BASE}/sync", headers=headers, json=RANGE | {"batch_id": str(uuid4())})
+    assert batch.status_code == 200, batch.text
+    assert batch.json()["status"] == "completed" and batch.json()["staged"] == 3
+
+    accounts = (await client.get(f"{ROOT}/accounts", headers=headers)).json()
+    assert len(accounts) == 2
+    by_suffix = {row["account_number_suffix"]: row for row in accounts}
+    assert by_suffix["4321"]["account_type"] == "BANK"
+    assert by_suffix["4321"]["name"] == "HDFC Bank ••4321"
+    assert by_suffix["4321"]["opening_balance"] == "0.00"
+    assert by_suffix["0912"]["account_type"] == "CREDIT_CARD"
+    assert by_suffix["0912"]["name"] == "HDFC Credit Card ••0912"
+
+    # Re-running sync with the same suffixes must not duplicate accounts.
+    repeat = await client.post(f"{BASE}/sync", headers=headers, json=RANGE | {"batch_id": str(uuid4())})
+    assert repeat.status_code == 200 and repeat.json()["duplicates"] == 3
+    assert len((await client.get(f"{ROOT}/accounts", headers=headers)).json()) == 2
+
+    candidates = (await client.get(CANDIDATES, headers=headers)).json()["items"]
+    merchants = {row["message_id"]: row["facts"]["merchant"] for row in candidates}
+    assert merchants == {"upi-1": "DEMO SHOP", "upi-2": "billing@icici", "card-1": "SAMPLE BOOKS"}

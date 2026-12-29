@@ -16,7 +16,10 @@
 						"index": "src/index.html",
 						"tsConfig": "tsconfig.app.json",
 						"polyfills": ["zone.js"],
-						"assets": [{ "glob": "manifest.webmanifest", "input": "src", "output": "/" }],
+						"assets": [
+							{ "glob": "manifest.webmanifest", "input": "src", "output": "/" },
+							{ "glob": "assetlinks.json", "input": "src/.well-known", "output": "/.well-known" }
+						],
 						"styles": ["src/tokens.css", "src/styles.scss"]
 					},
 					"configurations": {

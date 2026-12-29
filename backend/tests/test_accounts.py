@@ -64,3 +64,58 @@ async def test_invalid_opening_position(client: AsyncClient, kind: str, amount: 
         "name": "Account", "account_type": kind, "opening_balance": amount,
     })
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_edit_opening_balance_recomputes_current_from_confirmed_transactions(
+    client: AsyncClient,
+) -> None:
+    """Editing opening balance recomputes current balance from non-voided ledger effects."""
+    owner = await login(client, "edit-opening")
+    bank = (await client.post(URL, headers=owner, json={
+        "name": "HDFC Bank", "account_type": "BANK", "opening_balance": "0.00",
+    })).json()
+    wallet = (await client.post(URL, headers=owner, json={
+        "name": "Wallet", "account_type": "CASH", "opening_balance": "0.00",
+    })).json()
+    tx_url = "/api/v1/transactions"
+    date = "2026-12-25T10:00:00Z"
+
+    # Expense exceeding 0.00 bank balance succeeds (no insufficient-funds block).
+    expense = await client.post(tx_url, headers=owner | {"Idempotency-Key": "exp-1"}, json={
+        "account_id": bank["id"], "transaction_type": "EXPENSE",
+        "amount": "272.00", "currency": "INR", "transaction_date": date,
+    })
+    assert expense.status_code == 201
+    assert (await client.get(f"{URL}/{bank['id']}", headers=owner)).json()["current_balance"] == "-272.00"
+
+    assert (await client.post(tx_url, headers=owner | {"Idempotency-Key": "inc-1"}, json={
+        "account_id": bank["id"], "transaction_type": "INCOME",
+        "amount": "100.00", "currency": "INR", "transaction_date": date,
+    })).status_code == 201
+    assert (await client.post(f"{URL}/transfer", headers=owner | {"Idempotency-Key": "tr-1"}, json={
+        "account_id": bank["id"], "to_account_id": wallet["id"], "transaction_type": "TRANSFER",
+        "amount": "50.00", "currency": "INR", "transaction_date": date,
+    })).status_code == 201
+    voided = (await client.post(tx_url, headers=owner | {"Idempotency-Key": "void-1"}, json={
+        "account_id": bank["id"], "transaction_type": "EXPENSE",
+        "amount": "999.00", "currency": "INR", "transaction_date": date,
+    })).json()
+    assert (await client.delete(f"{tx_url}/{voided['id']}", headers=owner)).status_code == 200
+
+    # Net confirmed effects on bank: -272 + 100 - 50 = -222.00.
+    updated = await client.patch(f"{URL}/{bank['id']}", headers=owner, json={"opening_balance": "1000.00"})
+    assert updated.status_code == 200
+    assert updated.json()["opening_balance"] == "1000.00"
+    assert updated.json()["current_balance"] == "778.00"
+
+    # Re-editing opening balance downward recomputes cleanly (even if current goes negative).
+    lowered = await client.patch(f"{URL}/{bank['id']}", headers=owner, json={"opening_balance": "100.00"})
+    assert lowered.status_code == 200
+    assert lowered.json()["opening_balance"] == "100.00"
+    assert lowered.json()["current_balance"] == "-122.00"
+
+    assert (await client.patch(f"{URL}/{bank['id']}", headers=owner, json={"opening_balance": "-5.00"})).status_code == 422
+    assert (await client.patch(f"{URL}/{bank['id']}", headers=owner, json={"opening_balance": None})).status_code == 422
+    assert (await client.post(f"{URL}/{bank['id']}/archive", headers=owner)).status_code == 200
+    assert (await client.patch(f"{URL}/{bank['id']}", headers=owner, json={"opening_balance": "200.00"})).status_code == 409

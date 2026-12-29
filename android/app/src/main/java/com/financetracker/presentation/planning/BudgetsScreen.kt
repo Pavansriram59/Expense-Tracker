@@ -25,6 +25,7 @@ import com.financetracker.presentation.components.FinanceButton
 import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.components.FinanceProgress
 import com.financetracker.presentation.components.FinanceTextField
+import com.financetracker.presentation.components.formatCurrencyAmount
 import com.financetracker.presentation.screens.FinanceScreen
 import com.financetracker.presentation.theme.financeColors
 import com.financetracker.R
@@ -108,10 +109,15 @@ internal fun BudgetProgress(row: Budget) {
         else -> financeColors.savings
     }
     Text(row.category, style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.planning_budget_used, row.currency, row.spent, row.limit, row.utilization))
+    Text(stringResource(
+        R.string.planning_budget_used,
+        formatCurrencyAmount(row.currency, row.spent),
+        formatCurrencyAmount(row.currency, row.limit),
+        row.utilization,
+    ))
     FinanceProgress(chartFraction(row.utilization, 100.0), accent)
     val remaining = if (row.overspent) R.string.planning_over_budget else R.string.planning_remaining
-    Text(stringResource(remaining, row.currency, if (row.overspent) row.overage else row.remaining), color = accent)
+    Text(stringResource(remaining, formatCurrencyAmount(row.currency, if (row.overspent) row.overage else row.remaining)), color = accent)
     row.threshold?.let { threshold ->
         Text(
             stringResource(if (row.thresholdReached) R.string.planning_alert_reached else R.string.planning_alert_at, threshold),

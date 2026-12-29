@@ -44,8 +44,7 @@ internal data class AccountDraft(
         if (suffix.isNotEmpty() && !suffix.matches(Regex("[0-9]{4}"))) {
             return "Enter only the last four digits, or leave the reference blank."
         }
-        if (!creating) return null
-        if (!currency.matches(Regex("[a-zA-Z]{3}"))) return "Enter a three-letter currency code."
+        if (creating && !currency.matches(Regex("[a-zA-Z]{3}"))) return "Enter a three-letter currency code."
         return validateOpening(type, opening)
     }
 }

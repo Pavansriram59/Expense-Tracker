@@ -23,6 +23,8 @@ import com.financetracker.presentation.components.FinanceButton
 import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.components.FinanceProgress
 import com.financetracker.presentation.components.FinanceTextField
+import com.financetracker.presentation.components.currencySymbol
+import com.financetracker.presentation.components.formatCurrencyAmount
 import com.financetracker.presentation.screens.FinanceScreen
 import com.financetracker.presentation.theme.financeColors
 import com.financetracker.R
@@ -89,10 +91,15 @@ private fun GoalCard(goal: Goal, onHistory: () -> Unit, onEdit: () -> Unit, onCo
     FinanceCard {
         Text(goal.name, style = MaterialTheme.typography.titleMedium)
         goal.targetDate?.let { Text(stringResource(R.string.planning_due_date, it)) }
-        Text(stringResource(R.string.planning_goal_progress, goal.currency, goal.contributed, goal.target, goal.progress))
+        Text(stringResource(
+            R.string.planning_goal_progress,
+            formatCurrencyAmount(goal.currency, goal.contributed),
+            formatCurrencyAmount(goal.currency, goal.target),
+            goal.progress,
+        ))
         FinanceProgress(chartFraction(goal.progress, 100.0), financeColors.savings)
         if (goal.completed) FinanceBadge(stringResource(R.string.planning_goal_complete), financeColors.income)
-        else Text(stringResource(R.string.planning_remaining, goal.currency, goal.remaining), color = financeColors.savings)
+        else Text(stringResource(R.string.planning_remaining, formatCurrencyAmount(goal.currency, goal.remaining)), color = financeColors.savings)
         FlowRow {
             TextButton(onClick = onContribute) { Text(stringResource(R.string.planning_contribute)) }
             TextButton(onClick = onHistory) { Text(stringResource(R.string.planning_history)) }
@@ -124,7 +131,7 @@ private fun ContributionEditor(
     PlanningEditor(stringResource(R.string.planning_contribute), state, onDismiss, onSave = {
         onSave(PlanningChange.Contribute(goal.id, amount.trim(), key))
     }) {
-        FinanceTextField(amount, { amount = it }, stringResource(R.string.planning_amount, goal.currency))
+        FinanceTextField(amount, { amount = it }, stringResource(R.string.planning_amount, currencySymbol(goal.currency)))
     }
 }
 
@@ -142,7 +149,7 @@ internal fun HistoryRoute(
         if (snapshot?.items?.isEmpty() == true) PlanningEmpty(stringResource(R.string.planning_history_empty))
         snapshot?.items?.forEach { contribution ->
             FinanceCard { Text(stringResource(R.string.planning_history_entry,
-                contribution.createdAt.take(10), currency, contribution.amount)) }
+                contribution.createdAt.take(10), formatCurrencyAmount(currency, contribution.amount))) }
         }
     }
 }

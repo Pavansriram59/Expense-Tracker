@@ -42,8 +42,9 @@ class AccountsViewModelTest {
             assertEquals(-1000L, model.state.value.accounts.single().currentMinor)
             model.openEdit("account")
             advanceUntilIdle()
-            model.save(AccountDraft(name = "Renamed"))
+            model.save(AccountDraft(name = "Renamed", type = AccountType.CREDIT_CARD, opening = "-25.00"))
             advanceUntilIdle()
+            assertEquals(-2500L, model.state.value.accounts.single().openingMinor)
             model.archive("account")
             advanceUntilIdle()
             assertNotNull(model.state.value.accounts.single().archivedAt)
@@ -111,7 +112,8 @@ class AccountsViewModelTest {
 
         override suspend fun update(session: AccountSession, id: String, draft: AccountDraft) {
             mutations += "update"
-            cache.value = listOf(cache.value.single().copy(name = draft.name))
+            val opening = com.financetracker.domain.accounts.toMinorUnits(draft.opening)
+            cache.value = listOf(cache.value.single().copy(name = draft.name, openingMinor = opening, currentMinor = opening))
         }
 
         override suspend fun archive(session: AccountSession, id: String) {

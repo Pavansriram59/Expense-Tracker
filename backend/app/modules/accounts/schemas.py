@@ -45,17 +45,20 @@ class AccountCreate(BaseModel):
 
 
 class AccountUpdate(BaseModel):
-    """Edit metadata without changing the account's financial interpretation."""
+    """Edit metadata or opening balance without losing confirmed transaction effects."""
 
     model_config = ConfigDict(extra="forbid")
     name: Name | None = None
     account_number_suffix: Suffix | None = None
+    opening_balance: Opening | None = None
 
     @model_validator(mode="after")
-    def check_explicit_name(self) -> Self:
-        """Reject a null name but allow null to clear the reference suffix."""
+    def check_explicit_fields(self) -> Self:
+        """Reject explicit nulls for required fields while allowing suffix clearing."""
         if "name" in self.model_fields_set and self.name is None:
             raise ValueError("Account name cannot be null.")
+        if "opening_balance" in self.model_fields_set and self.opening_balance is None:
+            raise ValueError("Opening balance cannot be null.")
         return self
 
 

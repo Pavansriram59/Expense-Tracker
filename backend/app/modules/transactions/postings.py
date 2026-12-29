@@ -91,13 +91,6 @@ async def apply_effects(
             raise ConflictException(
                 "Account balance would exceed storage limits.", code="BALANCE_LIMIT"
             )
-        if (
-            replacement is not None
-            and account.account_type != "CREDIT_CARD"
-            and delta < 0
-            and result < 0
-        ):
-            raise ConflictException("Insufficient funds.", code="INSUFFICIENT_FUNDS")
         positions[account_id] = result
     for account_id, result in positions.items():
         accounts[account_id].current_balance = result

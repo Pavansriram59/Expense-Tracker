@@ -75,7 +75,7 @@ internal class RoomAccountRepository @Inject constructor(
 
     override suspend fun update(session: AccountSession, id: String, draft: AccountDraft) {
         require(draft.validate(creating = false) == null)
-        val input = EditAccountBody(draft.name.trim(), draft.suffix.ifEmpty { null })
+        val input = EditAccountBody(draft.name.trim(), draft.suffix.ifEmpty { null }, draft.opening)
         store(session, authenticated { api.update(session.bearer, id, input) })
     }
 

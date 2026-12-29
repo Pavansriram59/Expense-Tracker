@@ -21,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,14 +36,21 @@ import com.financetracker.domain.transactions.CandidateMatch
 import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.domain.transactions.PostingDraft
+import com.financetracker.domain.transactions.formatTransactionDate
+import com.financetracker.domain.transactions.formatTransactionDateTime
+import com.financetracker.domain.transactions.replaceDateKeepingTime
 import com.financetracker.presentation.components.FinanceAmount
 import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.components.FinanceSheet
+import com.financetracker.presentation.components.currencySymbol
+import com.financetracker.presentation.components.formatCurrencyAmount
 
 @Composable
 internal fun LedgerEditor(state: LedgerState, panel: LedgerPanel.Editor, model: LedgerViewModel) {
     var draft by remember(panel) { mutableStateOf(panel.draft) }
+    val preservedTimestamp = remember(panel) { panel.draft.date }
+    var dateInput by remember(panel) { mutableStateOf(formatTransactionDate(panel.draft.date)) }
     var reject by remember(panel) { mutableStateOf(false) }
     val candidate = panel.candidate
     val enabled = !state.busy && (candidate == null ||
@@ -51,11 +59,20 @@ internal fun LedgerEditor(state: LedgerState, panel: LedgerPanel.Editor, model: 
         it.archivedAt == null && (panel.posting == null || it.currency == draft.currency) &&
             (draft.kind != LedgerKind.TRANSFER || it.type != com.financetracker.domain.accounts.AccountType.CREDIT_CARD)
     }
+    LaunchedEffect(panel, candidate?.accountReference, selection) {
+        val reference = candidate?.accountReference?.takeIf(String::isNotBlank) ?: return@LaunchedEffect
+        if (draft.accountId.isBlank()) {
+            val matched = selection.singleOrNull { it.currency == draft.currency && it.suffix == reference }
+            if (matched != null) {
+                draft = draft.copy(accountId = matched.id, currency = matched.currency)
+            }
+        }
+    }
     panel.reviewedServer?.let { server ->
         FinanceCard {
             Text("Current server transaction", style = MaterialTheme.typography.titleMedium)
             PostingSummary(state, server)
-            Text(server.date)
+            Text(formatTransactionDateTime(server.date))
             server.method?.let { Text("Payment method: $it") }
             server.notes?.let { Text("Notes: $it") }
             Text("Review these details before applying your edited draft below.")
@@ -64,7 +81,7 @@ internal fun LedgerEditor(state: LedgerState, panel: LedgerPanel.Editor, model: 
     if (candidate != null) {
         FinanceCard(highlighted = true) {
             SourceBadges(candidate.sources)
-            FinanceAmount("Original amount", "${candidate.originalCurrency} ${candidate.originalAmount}",
+            FinanceAmount("Original amount", formatCurrencyAmount(candidate.originalCurrency, candidate.originalAmount),
                 color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.headlineMedium)
             Text(candidate.draft.description.ifBlank { "Imported transaction" })
             FinanceBadge(candidate.status.lowercase().replaceFirstChar(Char::uppercaseChar))
@@ -87,10 +104,30 @@ internal fun LedgerEditor(state: LedgerState, panel: LedgerPanel.Editor, model: 
             draft = draft.copy(destinationId = it)
         }
     }
-    Text("Currency: ${draft.currency}")
+    Text("Currency: ${currencySymbol(draft.currency)}")
     LedgerField(if (candidate == null) "Amount" else "Amount to post", draft.amount, enabled,
         keyboardType = KeyboardType.Decimal) { draft = draft.copy(amount = it) }
-    LedgerField("Date and time (UTC)", draft.date, enabled) { draft = draft.copy(date = it) }
+    OutlinedTextField(
+        value = dateInput,
+        onValueChange = { updated ->
+            dateInput = updated
+            draft = draft.copy(date = replaceDateKeepingTime(updated, preservedTimestamp))
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        label = { Text("Date") },
+        placeholder = { Text("YYYY-MM-DD") },
+        singleLine = true,
+        shape = MaterialTheme.shapes.small,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+    )
+    if (candidate != null && !candidate.hasObservedTimestamp && candidate.status == "PENDING") {
+        Text(
+            "Alert did not include a full timestamp; prefilled with import time. Adjust the date if needed.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     if (draft.kind != LedgerKind.TRANSFER) {
         LedgerField("Category (optional)", draft.category, enabled) { draft = draft.copy(category = it) }
     }
@@ -208,45 +245,33 @@ private fun CandidateMatchDialog(
         dismissButton = { TextButton(onClick = model::closeMatches) { Text("Close") } },
     )
 }
+/** Bottom sheet displaying ledger filters, opened from the top-right Filter icon button. */
 @Composable
-internal fun LedgerFilters(state: LedgerState, onApply: (LedgerFilter) -> Unit) {
-    var filter by remember(state.filter) { mutableStateOf(state.filter) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    var expanded by remember { mutableStateOf(false) }
-    FinanceCard {
-        OutlinedTextField(
-            value = filter.query, onValueChange = { filter = filter.copy(query = it) },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Search merchant or notes") },
-            leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, enabled = !state.busy,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); onApply(filter) }),
-            shape = MaterialTheme.shapes.small,
-        )
-        FlowRow {
-            TextButton(onClick = { keyboard?.hide(); onApply(filter) }, enabled = !state.busy) { Text("Search") }
-            OutlinedButton(onClick = { expanded = true }, enabled = !state.busy) { Text("Filters") }
-            if (filter != LedgerFilter()) TextButton(onClick = { filter = LedgerFilter(); onApply(filter) },
-                enabled = !state.busy) { Text("Clear") }
-        }
-    }
-    if (expanded) {
-        var draft by remember { mutableStateOf(filter) }
-        FinanceSheet("Transaction filters", { expanded = false }, "Apply filters", onSubmit = {
-            filter = draft
-            expanded = false
-            onApply(draft)
-        }) {
-            LedgerSelect("Account", draft.accountId, !state.busy, listOf("" to "All") + state.accounts.map { it.id to it.name }) {
-                draft = draft.copy(accountId = it)
+internal fun LedgerFilterSheet(
+    state: LedgerState,
+    onDismiss: () -> Unit,
+    onApply: (LedgerFilter) -> Unit,
+) {
+    var draft by remember(state.filter) { mutableStateOf(state.filter) }
+    FinanceSheet("Transaction filters", onDismiss, "Apply filters", onSubmit = {
+        onDismiss()
+        onApply(draft)
+    }) {
+        if (draft != LedgerFilter()) {
+            TextButton(onClick = { draft = LedgerFilter(); onDismiss(); onApply(LedgerFilter()) }, enabled = !state.busy) {
+                Text(androidx.compose.ui.res.stringResource(com.financetracker.R.string.clear_filters))
             }
-            val kinds: List<Pair<LedgerKind?, String>> = listOf(null to "All") + LedgerKind.entries.map { it to it.label }
-            LedgerSelect("Type", draft.kind, !state.busy, kinds) { draft = draft.copy(kind = it) }
-            LedgerField("Category", draft.category, !state.busy) { draft = draft.copy(category = it) }
-            LedgerField("From (UTC)", draft.from, !state.busy) { draft = draft.copy(from = it) }
-            LedgerField("To (UTC)", draft.to, !state.busy) { draft = draft.copy(to = it) }
-            LedgerField("Minimum amount", draft.minimum, !state.busy, KeyboardType.Decimal) { draft = draft.copy(minimum = it) }
-            LedgerField("Maximum amount", draft.maximum, !state.busy, KeyboardType.Decimal) { draft = draft.copy(maximum = it) }
         }
+        LedgerSelect("Account", draft.accountId, !state.busy, listOf("" to "All") + state.accounts.map { it.id to it.name }) {
+            draft = draft.copy(accountId = it)
+        }
+        val kinds: List<Pair<LedgerKind?, String>> = listOf(null to "All") + LedgerKind.entries.map { it to it.label }
+        LedgerSelect("Type", draft.kind, !state.busy, kinds) { draft = draft.copy(kind = it) }
+        LedgerField("Category", draft.category, !state.busy) { draft = draft.copy(category = it) }
+        LedgerField("From (UTC)", draft.from, !state.busy) { draft = draft.copy(from = it) }
+        LedgerField("To (UTC)", draft.to, !state.busy) { draft = draft.copy(to = it) }
+        LedgerField("Minimum amount", draft.minimum, !state.busy, KeyboardType.Decimal) { draft = draft.copy(minimum = it) }
+        LedgerField("Maximum amount", draft.maximum, !state.busy, KeyboardType.Decimal) { draft = draft.copy(maximum = it) }
     }
 }
 

@@ -40,11 +40,15 @@ import com.financetracker.domain.splits.SplitWorkspace
 import com.financetracker.presentation.components.FinanceAmount
 import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
+import com.financetracker.presentation.components.FinanceMenuAction
 import com.financetracker.presentation.components.FinanceMessage
+import com.financetracker.presentation.components.FinanceOverflowMenu
 import com.financetracker.presentation.components.FinanceSection
 import com.financetracker.presentation.components.FinanceSheet
 import com.financetracker.presentation.components.FinanceSkeleton
 import com.financetracker.presentation.components.FinanceTextField
+import com.financetracker.presentation.components.currencySymbol
+import com.financetracker.presentation.components.formatCurrencyAmount
 import com.financetracker.presentation.screens.FinanceScreen
 import com.financetracker.presentation.theme.financeColors
 import com.financetracker.R
@@ -58,7 +62,7 @@ private sealed interface Editor {
 }
 
 @Composable
-internal fun SplitsRoute(model: SplitsViewModel, onAccounts: () -> Unit, transactionId: String?, onBack: () -> Unit) {
+internal fun SplitsRoute(model: SplitsViewModel, onAccounts: () -> Unit, transactionId: String?, onBack: (() -> Unit)?) {
     val state by model.state.collectAsStateWithLifecycle()
     var editor by remember(state.signedIn) { mutableStateOf<Editor?>(null) }
     val busy = state.status == SplitStatus.Working
@@ -80,12 +84,19 @@ internal fun SplitsRoute(model: SplitsViewModel, onAccounts: () -> Unit, transac
         editor = if (saved.refreshFailed) null else (editor as? Editor.Contact)?.returnTo
     }
 
-    FinanceScreen(R.string.split_expenses, onBack) {
+    FinanceScreen(
+        title = R.string.split_expenses,
+        onBack = onBack,
+        trailingAction = if (state.signedIn) ({
+            FinanceOverflowMenu(
+                listOf(FinanceMenuAction("Refresh", enabled = !busy, onClick = { model.refresh() })),
+            )
+        }) else null,
+    ) {
         if (!state.signedIn) {
             Text("Sign in to view your split expenses.")
             TextButton(onClick = onAccounts) { Text("Open accounts") }
         } else {
-            TextButton(onClick = { model.refresh() }, enabled = !busy) { Text("Refresh") }
             state.requestError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { model.prepareExpense(transactionId) }) { Text("Retry payment lookup") }
@@ -125,7 +136,7 @@ private fun SplitWorkspaceContent(
         data.friends.forEach { friend ->
             Text(friend.name + if (friend.archived) " (archived)" else "")
             friend.balances.forEach { (currency, amount) ->
-                Text("$currency $amount owed to you", color = financeColors.settlement)
+                Text("${formatCurrencyAmount(currency, amount)} owed to you", color = financeColors.settlement)
             }
             FlowRow {
                 TextButton(onClick = { edit(Editor.Contact(friend)) }, enabled = enabled) { Text("Edit") }
@@ -139,7 +150,7 @@ private fun SplitWorkspaceContent(
         if (data.expenses.isEmpty()) Text("No unsplit expenses on this page.")
         data.expenses.forEach { expense ->
             TextButton(onClick = { edit(Editor.Allocation(expense = expense)) }, enabled = enabled) {
-                Text("${expense.name} · ${expense.currency} ${expense.amount}")
+                Text("${expense.name} · ${formatCurrencyAmount(expense.currency, expense.amount)}")
             }
         }
         Row {
@@ -155,11 +166,11 @@ private fun SplitWorkspaceContent(
 private fun BillCard(bill: SplitBill, friends: List<Friend>, enabled: Boolean, edit: (Editor) -> Unit) {
     FinanceCard {
         Text(bill.name, style = MaterialTheme.typography.titleMedium)
-        FinanceAmount("Original payment", "${bill.currency} ${bill.gross}")
+        FinanceAmount("Original payment", formatCurrencyAmount(bill.currency, bill.gross))
         if (bill.voided) Text("Voided")
         else {
-            FinanceAmount("Your share · counts as spending", "${bill.currency} ${bill.personal}", financeColors.expense)
-            if (bill.refunded != "0.00") Text("Refunded: ${bill.currency} ${bill.refunded}")
+            FinanceAmount("Your share · counts as spending", formatCurrencyAmount(bill.currency, bill.personal), financeColors.expense)
+            if (bill.refunded != "0.00") Text("Refunded: ${formatCurrencyAmount(bill.currency, bill.refunded)}")
             if (bill.gross != bill.refunded) FlowRow {
                 TextButton(onClick = { edit(Editor.Allocation(bill = bill)) }, enabled = enabled) { Text("Edit allocation") }
                 TextButton(onClick = { edit(Editor.Refund(bill)) }, enabled = enabled) { Text("Record refund") }
@@ -172,10 +183,10 @@ private fun BillCard(bill: SplitBill, friends: List<Friend>, enabled: Boolean, e
         bill.shares.forEach { share ->
             val name = friends.firstOrNull { it.id == share.friendId }?.name ?: "Friend"
             Text(name, style = MaterialTheme.typography.labelLarge)
-            Text("${bill.currency} ${share.amount} allocated", style = MaterialTheme.typography.bodyMedium)
+            Text("${formatCurrencyAmount(bill.currency, share.amount)} allocated", style = MaterialTheme.typography.bodyMedium)
             if (!bill.voided) {
                 if (share.outstanding == "0.00") FinanceBadge("Settled", financeColors.settlement)
-                else FinanceAmount("Still owed to you", "${bill.currency} ${share.outstanding}", financeColors.settlement)
+                else FinanceAmount("Still owed to you", formatCurrencyAmount(bill.currency, share.outstanding), financeColors.settlement)
             }
             if (!bill.voided && share.outstanding != "0.00") {
                 TextButton(onClick = { edit(Editor.Receive(bill, share)) }, enabled = enabled) { Text("Record settlement") }
@@ -198,7 +209,7 @@ private fun CashHistory(data: SplitWorkspace, enabled: Boolean, edit: (Editor) -
             }
             val friend = data.friends.firstOrNull { it.id == event.friendId }?.name
             val name = if (friend == null) label else "$friend · $label"
-            Text("$name · ${event.currency} ${event.amount} · ${event.date.take(10)}")
+            Text("$name · ${formatCurrencyAmount(event.currency, event.amount)} · ${event.date.take(10)}")
             if (event.kind == CashKind.RECEIPT && event.id !in reversed) {
                 TextButton(onClick = { edit(Editor.Reverse(event)) }, enabled = enabled) { Text("Reverse receipt") }
             }
@@ -264,7 +275,7 @@ private fun AllocationDialog(
         mutableStateOf(editor.bill?.shares.orEmpty().associate { it.friendId to it.amount })
     }
     val equal = strategy == SplitStrategy.EQUAL
-    val unit = if (strategy == SplitStrategy.PERCENTAGE) "%" else editor.bill?.currency ?: editor.expense?.currency
+    val unit = if (strategy == SplitStrategy.PERCENTAGE) "%" else currencySymbol(editor.bill?.currency ?: editor.expense?.currency.orEmpty())
     val submitting: (() -> Unit)? = if (values.isEmpty()) null else {
         { save(SplitChange.Allocation(editor.expense, editor.bill, strategy, personal.trim().takeUnless { equal },
             values.mapValues { (_, value) -> value.trim().takeUnless { equal } })) }
@@ -275,7 +286,7 @@ private fun AllocationDialog(
         val expense = editor.expense
         val currency = bill?.currency ?: expense?.currency.orEmpty()
         val amount = bill?.gross ?: expense?.amount.orEmpty()
-        FinanceAmount("Original payment", "$currency $amount")
+        FinanceAmount("Original payment", formatCurrencyAmount(currency, amount))
         Text("Your share counts as spending. Friends’ allocations are money owed to you.",
             style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

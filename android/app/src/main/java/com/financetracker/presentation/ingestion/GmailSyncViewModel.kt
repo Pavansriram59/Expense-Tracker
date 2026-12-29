@@ -10,6 +10,7 @@ import com.financetracker.data.ingestion.GmailStatus
 import com.financetracker.data.ingestion.GmailSyncRepository
 import com.financetracker.data.ingestion.GmailSyncRequest
 import com.financetracker.data.transactions.ledgerCode
+import com.financetracker.domain.accounts.AccountRepository
 import com.financetracker.domain.accounts.AccountSession
 import com.financetracker.domain.accounts.SessionExpired
 import com.financetracker.domain.transactions.LedgerFilter
@@ -37,6 +38,7 @@ internal data class GmailSyncState(
     val retry: GmailSyncRequest? = null,
     val browser: String? = null,
     val message: String? = null,
+    val navigateToDashboard: Boolean = false,
 )
 
 /** Presents backend-owned Gmail jobs without reading the mailbox or mutating the posting outbox. */
@@ -44,6 +46,7 @@ internal data class GmailSyncState(
 internal class GmailSyncViewModel @Inject constructor(
     private val repository: GmailSyncRepository,
     private val ledger: LedgerRepository,
+    private val accounts: AccountRepository,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     private val mutable = MutableStateFlow(GmailSyncState())
@@ -80,6 +83,8 @@ internal class GmailSyncViewModel @Inject constructor(
 
     fun consumedBrowser() { mutable.update { it.copy(browser = null) } }
 
+    fun consumedDashboardNavigation() { mutable.update { it.copy(navigateToDashboard = false) } }
+
     fun disconnect() = run { active ->
         repository.disconnect(active)
         reload(active)
@@ -113,6 +118,7 @@ internal class GmailSyncViewModel @Inject constructor(
 
     private suspend fun refreshLedger(active: AccountSession) {
         try {
+            accounts.refresh(active)
             ledger.refreshCandidates(active, "PENDING", 1)
             ledger.refreshPostings(active, LedgerFilter(), 1)
         } catch (expired: SessionExpired) {
@@ -149,11 +155,14 @@ internal class GmailSyncViewModel @Inject constructor(
         run {
             callback.result?.let { proof -> repository.complete(it, GmailCompletion(callback.flowId, proof)) }
             reload(it)
-            mutable.update { state -> state.copy(message = when (callback.status) {
-                "authorized" -> "Gmail connected."
-                "denied" -> "Google authorization was cancelled."
-                else -> "Google could not complete authorization. Try connecting again."
-            }) }
+            mutable.update { state -> state.copy(
+                navigateToDashboard = callback.status == "authorized",
+                message = when (callback.status) {
+                    "authorized" -> "Gmail connected."
+                    "denied" -> "Google authorization was cancelled."
+                    else -> "Google could not complete authorization. Try connecting again."
+                },
+            ) }
         }
     }
 

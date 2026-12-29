@@ -29,12 +29,13 @@ class AccountRulesTest {
     }
 
     @Test
-    fun validatesCreateAndEditDraftsWithoutReinterpretingOpeningPosition() {
+    fun validatesCreateAndEditDraftsIncludingOpeningPosition() {
         val draft = AccountDraft(name = "Wallet", opening = "0.001")
         assertNotNull(draft.validate(creating = true))
-        assertNull(draft.validate(creating = false))
-        assertNotNull(draft.copy(suffix = "12345678").validate(creating = false))
-        assertNotNull(draft.copy(name = " ").validate(creating = false))
+        assertNotNull(draft.validate(creating = false))
+        assertNull(draft.copy(opening = "250.50").validate(creating = false))
+        assertNotNull(draft.copy(opening = "250.50", suffix = "12345678").validate(creating = false))
+        assertNotNull(draft.copy(opening = "250.50", name = " ").validate(creating = false))
     }
 
     @Test(expected = IllegalArgumentException::class)

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -33,15 +34,23 @@ class FinanceNavigationTest {
         compose.setContent { FinanceTheme(darkTheme = false) { TestNavigation() } }
 
         compose.onNodeWithText("Total balance").assertIsDisplayed()
+        compose.onNode(hasText("Dashboard") and hasClickAction()).assertIsSelected()
+        compose.onNode(hasText("Splits") and hasClickAction()).assertIsNotSelected()
+        compose.onNodeWithContentDescription("Open profile and settings").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Search imported transactions and SMS").assertIsDisplayed()
         selectTab("Transactions", "No transactions yet")
         click("Pending Transactions")
         compose.onNodeWithText("Nothing to review").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("No transactions yet").assertIsDisplayed()
-        selectTab("Accounts", "Accounts test route")
+        selectTab("Splits", "Splits test route")
+        compose.onNode(hasText("Dashboard") and hasClickAction()).assertIsNotSelected()
         selectTab("Budgets", "No budgets yet")
-        selectTab("Settings", "View the status of optional connections used to import transactions.")
         selectTab("Dashboard", "Total balance")
+        compose.onNodeWithContentDescription("Open profile and settings").performClick()
+        compose.onNodeWithText("View the status of optional connections used to import transactions.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Total balance").assertIsDisplayed()
         click("Pending Transactions")
         compose.onNodeWithText("Nothing to review").assertIsDisplayed()
     }
@@ -50,7 +59,7 @@ class FinanceNavigationTest {
     fun followsConnectedAccountsFlowAndRestoresProfile() {
         compose.setContent { FinanceTheme(darkTheme = true) { TestNavigation() } }
 
-        click("Settings")
+        compose.onNodeWithContentDescription("Open profile and settings").performClick()
         click("Connected Accounts")
         click("Gmail connection")
         compose.onNodeWithText("Not connected").assertIsDisplayed()
@@ -61,7 +70,9 @@ class FinanceNavigationTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("View Gmail connection and import status.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNode(hasText("Settings") and hasClickAction()).assertIsSelected()
+        compose.onNodeWithText("View the status of optional connections used to import transactions.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Total balance").assertIsDisplayed()
     }
 
     @Test
@@ -76,11 +87,11 @@ class FinanceNavigationTest {
             }
         }
 
-        click("Accounts")
+        click("Splits")
         val lightSurface = compose.runOnIdle { surface }
         compose.runOnIdle { dark.value = true }
         assertNotEquals(lightSurface, compose.runOnIdle { surface })
-        compose.onNodeWithText("Accounts test route").assertIsDisplayed()
+        compose.onNodeWithText("Splits test route").assertIsDisplayed()
     }
 
     private fun selectTab(tab: String, content: String) {
@@ -103,10 +114,11 @@ private fun TestNavigation() {
                     onBack = onBack)
             } else {
                 PlaceholderScreen(R.string.transactions, R.string.transactions_empty, R.string.transactions_description,
-                    action = R.string.pending_transactions, onAction = onPending)
+                    action = R.string.pending_transactions, onAction = onPending, onBack = onBack)
             }
         },
-        accountsContent = { Text("Accounts test route") },
+        accountsContent = { _ -> Text("Accounts test route") },
+        splitsContent = { _, _, _ -> Text("Splits test route") },
         syncContent = { transactions, back ->
             TransactionSyncStatus(LedgerState(signedIn = true), transactions, back)
         },

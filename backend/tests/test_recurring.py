@@ -165,11 +165,20 @@ async def test_overdue_failure_retry_and_recurring_income(client: AsyncClient) -
     workspace = (await client.post(ROOT + "/sync", headers=auth)).json()
     debit = workspace["upcoming"][0]
     assert debit["status"] == "OVERDUE" and not debit["reminder_visible"]
+    # Trigger a recoverable business failure via a matching pending observation.
+    blocker = (await client.post(CANDIDATES, headers=auth, json={
+        "source": "SMS", "namespace": "synthetic-device", "message_id": "dup-blocker",
+        "confidence": "0.90", "facts": {
+            "amount": "30.00", "currency": "INR", "direction": "debit", "kind": "payment",
+            "merchant": "Synthetic debit", "timestamp": f"{today.isoformat()}T00:00:00Z",
+        },
+    })).json()
     path = f"{ROOT}/occurrences/{debit['id']}"
     payload = {"payment_date": today.isoformat()}
     headers = {**auth, "Idempotency-Key": "failed-then-paid"}
     failure = await client.post(path + "/confirm", headers=headers, json=payload)
-    assert failure.json()["status"] == "OVERDUE" and failure.json()["last_error"]
+    assert failure.json()["status"] == "OVERDUE" and failure.json()["last_error"] == "POTENTIAL_DUPLICATE"
+    assert (await decide(client, auth, blocker, action="REJECT")).status_code == 200
     income = terms | {"name": "Synthetic income", "transaction_type": "INCOME", "amount": "100"}
     assert (await client.post(ROOT, headers=auth, json=income)).status_code == 201
     paycheck = next(row for row in (await client.post(ROOT + "/sync", headers=auth)).json()["upcoming"]

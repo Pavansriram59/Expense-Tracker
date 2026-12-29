@@ -4,6 +4,10 @@ import com.financetracker.data.transactions.WirePosting
 import com.financetracker.data.transactions.WireSource
 import com.financetracker.data.transactions.toQuery
 import com.financetracker.data.transactions.toWire
+import com.financetracker.presentation.transactions.LedgerPanel
+import com.financetracker.presentation.transactions.ledgerTitle
+import java.time.ZoneId
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -51,6 +55,34 @@ class LedgerRulesTest {
         assertEquals("EXPENSE", filter.toQuery(2)["type"])
         assertEquals("2.00", filter.toQuery(2)["max_amount"])
         assertNotNull(filter.copy(minimum = "3.00").validate())
+    }
+
+    @Test
+    fun formatsDateOnlyAndTwelveHourTimeWithoutSecondsAndPreservesTimeOnDateChange() {
+        val ist = ZoneId.of("Asia/Kolkata")
+        val raw = "2026-12-25T06:25:53.687116Z"
+        assertEquals("2026-12-25", formatTransactionDate(raw, ist))
+        assertEquals("11:55 AM", formatTransactionTime(raw, ist))
+        assertEquals("2026-12-25 · 11:55 AM", formatTransactionDateTime(raw, ist))
+        assertEquals("Dec 25 · 11:55 AM", formatCompactTransactionDateTime(raw, ist))
+        assertEquals("2026-12-25", formatCompactTransactionDateTime("2026-12-25", ist))
+        assertEquals("12:00 AM", formatTransactionTime("2026-12-25T00:00:00Z", ZoneOffset.UTC))
+        assertEquals("12:05 PM", formatTransactionTime("2026-12-25T12:05:59Z", ZoneOffset.UTC))
+        assertEquals("6:30 PM", formatTransactionTime("2026-12-25T18:30:45Z", ZoneOffset.UTC))
+
+        val updated = replaceDateKeepingTime("2026-12-26", raw, ist)
+        assertEquals("2026-12-26T06:25:53.687116Z", updated)
+        assertEquals("2026-12-26 · 11:55 AM", formatTransactionDateTime(updated, ist))
+        assertEquals("2026-12-", replaceDateKeepingTime("2026-12-", raw, ist))
+        assertNull(formatTransactionTime("", ist))
+    }
+
+    @Test
+    fun formatsDetailTitleForDebitCreditAndTransfer() {
+        val base = wire().forOwner("owner")
+        assertEquals("Debit transaction", ledgerTitle(false, LedgerPanel.Details(base.copy(kind = LedgerKind.EXPENSE))))
+        assertEquals("Credit transaction", ledgerTitle(false, LedgerPanel.Details(base.copy(kind = LedgerKind.INCOME))))
+        assertEquals("Transfer transaction", ledgerTitle(false, LedgerPanel.Details(base.copy(kind = LedgerKind.TRANSFER))))
     }
 
     private fun wire() = WirePosting(

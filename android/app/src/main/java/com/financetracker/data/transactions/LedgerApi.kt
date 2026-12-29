@@ -8,6 +8,7 @@ import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.PostingDraft
+import com.financetracker.domain.transactions.normalizeUtcTimestamp
 import java.time.Instant
 import java.util.Locale
 import kotlinx.serialization.Serializable
@@ -108,16 +109,31 @@ internal data class WireCandidate(
     val facts: WireFacts,
     val sources: List<WireSource> = emptyList(),
     @SerialName("transaction_id") val transactionId: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
 ) {
-    fun toDomain() = Candidate(id, version, source, status, draft?.toDomain() ?: PostingDraft(
-        kind = if (facts.kind == "payment" && facts.direction == "credit") LedgerKind.INCOME else LedgerKind.EXPENSE,
-        amount = facts.amount, currency = facts.currency, date = facts.timestamp.orEmpty(),
-        description = when (facts.kind) {
-            "refund" -> listOfNotNull("Refund", facts.merchant).joinToString(": ")
-            "reversal" -> listOfNotNull("Reversal", facts.merchant).joinToString(": ")
-            else -> facts.merchant.orEmpty()
-        },
-    ), sources.map { it.source }.distinct().ifEmpty { listOf(source) }, facts.kind, facts.amount, facts.currency)
+    fun toDomain(): Candidate {
+        val observedTimestamp = facts.timestamp?.let(::normalizeUtcTimestamp)
+        val initialDate = draft?.date?.let { normalizeUtcTimestamp(it) ?: it }
+            ?: observedTimestamp
+            ?: createdAt?.let(::normalizeUtcTimestamp)
+            ?: ""
+        val reviewDraft = draft?.copy(date = initialDate)?.toDomain() ?: PostingDraft(
+            kind = if (facts.kind == "payment" && facts.direction == "credit") LedgerKind.INCOME else LedgerKind.EXPENSE,
+            amount = facts.amount, currency = facts.currency, date = initialDate,
+            description = when (facts.kind) {
+                "refund" -> listOfNotNull("Refund", facts.merchant).joinToString(": ")
+                "reversal" -> listOfNotNull("Reversal", facts.merchant).joinToString(": ")
+                else -> facts.merchant.orEmpty()
+            },
+        )
+        return Candidate(
+            id, version, source, status, reviewDraft,
+            sources.map { it.source }.distinct().ifEmpty { listOf(source) },
+            facts.kind, facts.amount, facts.currency,
+            hasObservedTimestamp = draft != null || observedTimestamp != null,
+            accountReference = facts.accountReference,
+        )
+    }
 }
 
 @Serializable

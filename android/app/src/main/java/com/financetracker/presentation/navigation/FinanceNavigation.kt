@@ -13,12 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.AccountBox
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -29,6 +23,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -43,6 +41,10 @@ import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.toRoute
+import com.financetracker.presentation.components.BudgetsPieIcon
+import com.financetracker.presentation.components.DashboardGridIcon
+import com.financetracker.presentation.components.SplitBranchIcon
+import com.financetracker.presentation.components.TransactionsReceiptIcon
 import com.financetracker.presentation.screens.DashboardScreen
 import com.financetracker.presentation.screens.FinanceScreen
 import com.financetracker.presentation.screens.PlaceholderScreen
@@ -53,25 +55,28 @@ import com.financetracker.R
 private data class Tab(val route: Any, @StringRes val label: Int, val icon: ImageVector)
 
 private val Tabs = listOf(
-    Tab(Dashboard, R.string.dashboard, Icons.Default.Home),
-    Tab(Transactions, R.string.transactions, Icons.AutoMirrored.Filled.List),
-    Tab(Accounts, R.string.accounts, Icons.Default.AccountBox),
-    Tab(Budgets, R.string.budgets, Icons.Default.DateRange),
-    Tab(Profile, R.string.settings, Icons.Default.Settings),
+    Tab(Dashboard, R.string.dashboard, DashboardGridIcon),
+    Tab(Transactions, R.string.transactions, TransactionsReceiptIcon),
+    Tab(SplitExpenses(), R.string.splits_tab, SplitBranchIcon),
+    Tab(Budgets, R.string.budgets, BudgetsPieIcon),
 )
 
 @Composable
 internal fun FinanceNavigation(
-    ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, () -> Unit, (String) -> Unit) -> Unit,
-    accountsContent: @Composable () -> Unit,
-    splitsContent: @Composable (String?, () -> Unit, () -> Unit) -> Unit = { _, _, _ -> },
-    dashboardContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit =
-        { pending, splits, _, _, _ -> DashboardScreen(onPending = pending, onSplits = splits) },
+    ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, (() -> Unit)?, (String) -> Unit) -> Unit,
+    accountsContent: @Composable (() -> Unit) -> Unit,
+    splitsContent: @Composable (String?, () -> Unit, (() -> Unit)?) -> Unit = { _, _, _ -> },
+    dashboardContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit, (String?) -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit =
+        { pending, splits, _, _, _, _, profile, search, _ ->
+            DashboardScreen(onPending = pending, onSplits = splits, onProfile = profile, onSearch = search)
+        },
+    insightsContent: @Composable (String?, () -> Unit, () -> Unit, () -> Unit) -> Unit = { _, _, _, _ -> },
+    manualTransactionContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
+    searchContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit = { _, _, _, _, _ -> },
     budgetsContent: @Composable (() -> Unit, () -> Unit) -> Unit =
         { _, _ -> PlaceholderScreen(R.string.budgets, R.string.budgets_empty, R.string.budgets_description) },
     goalsContent: @Composable (() -> Unit, () -> Unit, (String, String) -> Unit) -> Unit = { _, _, _ -> },
     historyContent: @Composable (String, String, () -> Unit, () -> Unit) -> Unit = { _, _, _, _ -> },
-    analyticsContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
     recurringContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
     syncContent: @Composable (() -> Unit, () -> Unit) -> Unit,
     profileContent: @Composable (() -> Unit) -> Unit = {},
@@ -80,19 +85,42 @@ internal fun FinanceNavigation(
             PlaceholderScreen(R.string.gmail_connection, R.string.gmail_disconnected, R.string.gmail_description,
                 action = R.string.synchronization, onAction = sync, onBack = back)
         },
+    returnToDashboard: Boolean = false,
+    onReturnedToDashboard: () -> Unit = {},
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
+    var transactionsFromDashboard by rememberSaveable { mutableStateOf(false) }
     val selectTab: (Any) -> Unit = { route ->
+        if (route == Transactions || route == Dashboard) {
+            transactionsFromDashboard = false
+        }
         nav.navigate(route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
     }
-    val onAccounts: () -> Unit = { selectTab(Accounts) }
+    LaunchedEffect(returnToDashboard) {
+        if (returnToDashboard) {
+            selectTab(Dashboard)
+            onReturnedToDashboard()
+        }
+    }
+    val onAccounts: () -> Unit = { nav.navigate(Accounts) { launchSingleTop = true } }
+    val onTransactionsFromDashboard: () -> Unit = {
+        transactionsFromDashboard = true
+        nav.navigate(Transactions) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    val onSplits: () -> Unit = { selectTab(SplitExpenses()) }
     val onPending: () -> Unit = { nav.navigate(PendingTransactions) { launchSingleTop = true } }
+    val onProfile: () -> Unit = { nav.navigate(Profile) { launchSingleTop = true } }
+    val onSearch: () -> Unit = { nav.navigate(ImportSearch) { launchSingleTop = true } }
     val onSplit: (String) -> Unit = { nav.navigate(SplitExpenses(it)) }
     val back: () -> Unit = { nav.popBackStack() }
     FinanceShell(destination, { selectTab(it.route) }) { contentModifier ->
@@ -104,12 +132,46 @@ internal fun FinanceNavigation(
             exitTransition = { ExitTransition.None },
         ) {
             composable<Dashboard> {
-                dashboardContent(onPending, { nav.navigate(SplitExpenses()) }, onAccounts, { nav.navigate(Analytics) },
-                    { nav.navigate(RecurringPayments) })
+                dashboardContent(
+                    onPending,
+                    onSplits,
+                    onAccounts,
+                    onTransactionsFromDashboard,
+                    { month -> nav.navigate(Insights(month)) { launchSingleTop = true } },
+                    { nav.navigate(RecurringPayments) },
+                    onProfile,
+                    onSearch,
+                    { nav.navigate(ManualTransaction) { launchSingleTop = true } },
+                )
             }
-            composable<SplitExpenses> { splitsContent(it.toRoute<SplitExpenses>().transactionId, onAccounts, back) }
-            composable<Transactions> { ledgerContent(false, onPending, onAccounts, back, onSplit) }
-            composable<Accounts> { accountsContent() }
+            composable<Insights> {
+                insightsContent(
+                    it.toRoute<Insights>().month,
+                    onAccounts,
+                    { selectTab(Budgets) },
+                    back,
+                )
+            }
+            composable<ManualTransaction> {
+                manualTransactionContent(onAccounts, back)
+            }
+            composable<ImportSearch> {
+                searchContent(onAccounts, onPending, { selectTab(Transactions) }, onPending, back)
+            }
+            composable<SplitExpenses> {
+                val txId = it.toRoute<SplitExpenses>().transactionId
+                splitsContent(txId, onAccounts, back.takeIf { txId != null })
+            }
+            composable<Transactions> {
+                val txBack: (() -> Unit)? = if (transactionsFromDashboard) {
+                    {
+                        transactionsFromDashboard = false
+                        selectTab(Dashboard)
+                    }
+                } else null
+                ledgerContent(false, onPending, onAccounts, txBack, onSplit)
+            }
+            composable<Accounts> { accountsContent(back) }
             composable<Budgets> {
                 budgetsContent(onAccounts) { nav.navigate(SavingsGoals) }
             }
@@ -120,10 +182,9 @@ internal fun FinanceNavigation(
                 val history = it.toRoute<ContributionHistory>()
                 historyContent(history.goalId, history.currency, onAccounts, back)
             }
-            composable<Analytics> { analyticsContent(onAccounts, back) }
             composable<RecurringPayments> { recurringContent(onAccounts, back) }
             composable<Profile> {
-                FinanceScreen(R.string.settings) {
+                FinanceScreen(R.string.settings, onBack = back) {
                     profileContent(onAccounts)
                     SettingsLink(stringResource(R.string.connected_accounts), stringResource(R.string.connected_accounts_hint)) {
                         nav.navigate(ConnectedAccounts)
@@ -148,13 +209,20 @@ internal fun FinanceNavigation(
     }
 }
 
+private fun matchedTabIndex(destination: NavDestination?): Int =
+    when {
+        destination == null -> -1
+        destination.hasRoute(Insights::class) -> 0
+        else -> Tabs.indexOfFirst { destination.hasRoute(it.route::class) }
+    }
+
 @Composable
 private fun FinanceShell(
     destination: NavDestination?,
     onSelect: (Tab) -> Unit,
     content: @Composable (Modifier) -> Unit,
 ) {
-    val showNavigation = destination == null || Tabs.any { destination.hasRoute(it.route::class) }
+    val showNavigation = destination == null || matchedTabIndex(destination) >= 0
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 840.dp
@@ -172,12 +240,24 @@ private fun FinanceShell(
     }
 }
 
+/** Resolves strictly at most one active tab index so two tabs can never highlight simultaneously. */
+internal fun resolveSelectedTabIndex(matchedIndex: Int, hasDestination: Boolean): Int =
+    when {
+        matchedIndex >= 0 -> matchedIndex
+        !hasDestination -> 0
+        else -> -1
+    }
+
 @Composable
 private fun FinanceRail(destination: NavDestination?, onSelect: (Tab) -> Unit) {
+    val selectedIndex = resolveSelectedTabIndex(
+        matchedIndex = matchedTabIndex(destination),
+        hasDestination = destination != null,
+    )
     NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-        Tabs.forEach { tab ->
+        Tabs.forEachIndexed { index, tab ->
             NavigationRailItem(
-                selected = destination?.hasRoute(tab.route::class) ?: (tab.route == Dashboard),
+                selected = index == selectedIndex,
                 onClick = { onSelect(tab) },
                 icon = { Icon(tab.icon, contentDescription = null) },
                 label = { Text(stringResource(tab.label), style = MaterialTheme.typography.labelSmall) },
@@ -188,14 +268,18 @@ private fun FinanceRail(destination: NavDestination?, onSelect: (Tab) -> Unit) {
 
 @Composable
 private fun FinanceBottomBar(destination: NavDestination?, onSelect: (Tab) -> Unit) {
+    val selectedIndex = resolveSelectedTabIndex(
+        matchedIndex = matchedTabIndex(destination),
+        hasDestination = destination != null,
+    )
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
     ) {
-        Tabs.forEach { tab ->
+        Tabs.forEachIndexed { index, tab ->
             NavigationBarItem(
-                selected = destination?.hasRoute(tab.route::class) ?: (tab.route == Dashboard),
+                selected = index == selectedIndex,
                 onClick = { onSelect(tab) },
                 icon = { Icon(tab.icon, contentDescription = null) },
                 label = { Text(stringResource(tab.label), textAlign = TextAlign.Center,

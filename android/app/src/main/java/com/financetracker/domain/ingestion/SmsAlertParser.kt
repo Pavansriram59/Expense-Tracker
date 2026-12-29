@@ -46,8 +46,16 @@ internal class SmsAlertParser @Inject constructor() {
         val currency = currencyToken.trimEnd('.').uppercase(Locale.ROOT)
         val account = Account.find(alert)?.groupValues?.get(1)?.takeLast(4)
         val reference = Reference.find(alert)?.groupValues?.get(1)?.uppercase(Locale.ROOT)
-        val merchant = Party.findAll(alert).map { it.groupValues[1].trim() }
-            .firstOrNull { !NotParty.containsMatchIn(it) }
+        val merchant = UpiNamedVpa.find(alert)?.groupValues?.get(1)?.trim(' ', '-', '/', ':', '*')
+            ?.takeIf { it.isNotEmpty() && !NotParty.containsMatchIn(it) }
+            ?: UpiParty.find(alert)?.let { match ->
+                val display = (match.groupValues[2].ifEmpty { match.groupValues[3] }).trim(' ', '-', '/', ':', '*')
+                if (display.isNotEmpty() && !NotParty.containsMatchIn(display)) display else match.groupValues[1].trim()
+            }
+            ?: UpiInfo.find(alert)?.groupValues?.get(1)?.trim(' ', '-', '/', ':', '*')
+                ?.takeIf { it.isNotEmpty() && !NotParty.containsMatchIn(it) }
+            ?: Party.findAll(alert).map { it.groupValues[1].trim() }
+                .firstOrNull { !NotParty.containsMatchIn(it) }
         val timestamp = transactionTime(alert)
         val confidence = if (timestamp != null && merchant != null && direction != null) "0.90" else "0.55"
         return SmsParseResult.Parsed(
@@ -75,18 +83,42 @@ internal class SmsAlertParser @Inject constructor() {
     }
 
     private fun transactionTime(alert: String): Instant? = try {
-        val iso = Iso.find(alert)?.value
-        if (iso != null) {
-            OffsetDateTime.parse(iso.uppercase(Locale.ROOT).replace(' ', 'T')).toInstant()
-        } else {
-            Ist.find(alert)?.let {
-                val (day, month, year, hour, minute, second) = it.destructured
-                LocalDateTime.of(year.toInt(), month.toInt(), day.toInt(), hour.toInt(), minute.toInt(),
-                    second.toIntOrNull() ?: 0).toInstant(ZoneOffset.ofHoursMinutes(5, 30))
-            }
+        Iso.find(alert)?.let {
+            return OffsetDateTime.parse(it.value.uppercase(Locale.ROOT).replace(' ', 'T')).toInstant()
+        }
+        IsoIst.find(alert)?.let {
+            val (year, month, day, hour, minute, second, meridiem) = it.destructured
+            return istInstant(year.toInt(), month.toInt(), day.toInt(), hour.toInt(), minute.toInt(),
+                second.toIntOrNull() ?: 0, meridiem.ifEmpty { null })
+        }
+        Ist.find(alert)?.let {
+            val (day, month, year, hour, minute, second, meridiem) = it.destructured
+            return istInstant(year.toInt(), month.toInt(), day.toInt(), hour.toInt(), minute.toInt(),
+                second.toIntOrNull() ?: 0, meridiem.ifEmpty { null })
+        }
+        MonthIst.find(alert)?.let {
+            val (day, monthName, year, hour, minute, second, meridiem) = it.destructured
+            val month = MonthIndex[monthName.take(3).lowercase(Locale.ROOT)] ?: return null
+            return istInstant(year.toInt(), month, day.toInt(), hour.toInt(), minute.toInt(),
+                second.toIntOrNull() ?: 0, meridiem.ifEmpty { null })
         }
     } catch (_: DateTimeException) {
         null
+    }
+
+    private fun istInstant(
+        year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, meridiem: String?,
+    ): Instant {
+        val fullYear = if (year < 100) year + 2000 else year
+        val resolvedHour = if (meridiem != null) {
+            if (hour !in 1..12) throw DateTimeException("Invalid 12-hour value.")
+            when (meridiem.uppercase(Locale.ROOT)) {
+                "AM" -> if (hour == 12) 0 else hour
+                else -> if (hour == 12) 12 else hour + 12
+            }
+        } else hour
+        return LocalDateTime.of(fullYear, month, day, resolvedHour, minute, second)
+            .toInstant(ZoneOffset.ofHoursMinutes(5, 30))
     }
 
     private companion object {
@@ -115,13 +147,37 @@ internal class SmsAlertParser @Inject constructor() {
             """\b(?:ref(?:erence)?|rrn|utr|txn(?:\s+id)?|transaction\s+id)""" +
                 """\s*(?:no\.?|number|id)?\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{4,39})\b""",
         )
-        val Party = pattern(
-            """\b(?:at|to|from)\s+([A-Z][A-Z0-9 &'+_-]{1,79}?)""" +
-                """(?=\s+(?:at|to|from|on|via|using|with|upi\s+ref|ref(?:erence)?|rrn|utr)\b|[.,;!]|$)""",
+        val UpiStop = """(?:at|to|from|on|via|using|with|if\s+(?:you|this|not)|not\s+(?:you|done|authorized)|please\s+(?:note|contact|call|do)|your\s+(?:upi|transaction|account|a/c)|upi\s+ref|ref(?:erence)?|rrn|utr|avl\.?|available|call|report|to\s+report)"""
+        val UpiNamedVpa = pattern(
+            """\b(?:to|from)\s*:?\s+([A-Za-z][A-Za-z0-9 &'+_-]{1,79}?)""" +
+                """\s*\(\s*(?:vpa\s*[:#]?\s+)?[A-Za-z0-9._-]+@[A-Za-z0-9-]+(?![A-Za-z0-9-]|\.[A-Za-z0-9])\s*\)""",
         )
-        val NotParty = pattern("""^(?:a/c|acct|account|card|upi|vpa|bank)\b|[0-9]{4}|@""")
-        val Iso = pattern("""\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})(?!\w)""")
-        val Ist = pattern("""\b(\d{2})[/-](\d{2})[/-](\d{4})[ T](\d{2}):(\d{2})(?::(\d{2}))?\s+IST\b""")
+        val UpiInfo = pattern("""\bupi/[A-Za-z0-9-]+/([A-Za-z][A-Za-z0-9 &'+_-]{1,79}?)(?=/|[.,;!]|$)""")
+        val UpiParty = pattern(
+            """\b(?:(?:to|from)\s*:?\s+(?:vpa\s*[:#]?\s+)?|vpa\s*[:#]?\s+)""" +
+                """([A-Za-z0-9._-]+@[A-Za-z0-9-]+)(?![A-Za-z0-9-]|\.[A-Za-z0-9])""" +
+                """(?:\s*\(\s*([A-Za-z][A-Za-z0-9 &'+_.-]{0,79}?)\s*\)|\s+(?:[-/:]\s+|\*+)?(?!$UpiStop\b)([A-Za-z][A-Za-z0-9 &'+_-]{1,79}?))?""" +
+                """(?=\s+$UpiStop\b|\*+|[.,;!()]|$)""",
+        )
+        val Party = pattern(
+            """\b(?:at|to|from)\s*:?\s+([A-Z][A-Z0-9 &'+_-]{1,79}?)""" +
+                """(?=\s+(?:at|to|from|on|via|using|with|upi\s+ref|ref(?:erence)?|rrn|utr)\b|[.,;!()*]|$)""",
+        )
+        val NotParty = pattern(
+            """^(?:a/c|acct|account|card|upi|vpa|bank|your\b)|[0-9]{4}|@|\bbank(?:\s+of\s+[a-z]+)?$|\bbank\s+(?:a/c|acct|account|card)\b""",
+        )
+        const val Sep = """(?:[T ]|\s+at\s+)"""
+        const val Meridiem = """(?:\s*(AM|PM))?"""
+        const val Months = """(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?""" +
+            """|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"""
+        val Iso = pattern("""\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})(?!\w)""")
+        val IsoIst = pattern("""\b(\d{4})-(\d{2})-(\d{2})$Sep(\d{1,2}):(\d{2})(?::(\d{2}))?$Meridiem\s+IST\b""")
+        val Ist = pattern("""\b(\d{2})[/-](\d{2})[/-](\d{4}|\d{2})$Sep(\d{1,2}):(\d{2})(?::(\d{2}))?$Meridiem\s+IST\b""")
+        val MonthIst = pattern("""\b(\d{1,2})[\s-]+$Months,?[\s-]+(\d{4}|\d{2})$Sep(\d{1,2}):(\d{2})(?::(\d{2}))?$Meridiem\s+IST\b""")
+        val MonthIndex = mapOf(
+            "jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "may" to 5, "jun" to 6,
+            "jul" to 7, "aug" to 8, "sep" to 9, "oct" to 10, "nov" to 11, "dec" to 12,
+        )
 
         fun pattern(value: String) = Regex(value, RegexOption.IGNORE_CASE)
     }

@@ -6,14 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -24,17 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.financetracker.domain.accounts.Account
@@ -46,20 +37,27 @@ import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.components.FinanceEmptyState
 import com.financetracker.presentation.components.FinanceGlyph
-import com.financetracker.presentation.components.FinanceLoadingState
+import com.financetracker.presentation.components.FinanceMenuAction
 import com.financetracker.presentation.components.FinanceMessage
+import com.financetracker.presentation.components.FinanceOverflowMenu
 import com.financetracker.presentation.components.FinancePage
 import com.financetracker.presentation.components.FinanceSheet
 import com.financetracker.presentation.components.FinanceSkeleton
-import com.financetracker.presentation.components.FinanceTextField
+import com.financetracker.presentation.components.formatCurrencyAmount
 
 @Composable
-internal fun AccountsRoute(model: AccountsViewModel) {
+internal fun AccountsRoute(model: AccountsViewModel, onBack: (() -> Unit)? = null) {
     val state by model.state.collectAsStateWithLifecycle()
     val editor = state.editor
     val canAdd = state.signedIn && editor == null
     FinancePage(
         title = "Accounts",
+        onBack = onBack,
+        trailingAction = if (state.signedIn) ({
+            FinanceOverflowMenu(
+                listOf(FinanceMenuAction("Refresh", enabled = !state.busy, onClick = model::refresh)),
+            )
+        }) else null,
         floatingAction = if (canAdd) ({ AccountAddButton(state.busy, model::openCreate) }) else null,
     ) {
         if (editor == null) {
@@ -68,10 +66,10 @@ internal fun AccountsRoute(model: AccountsViewModel) {
         }
         when {
             state.restoring -> FinanceSkeleton("Restoring session…")
-            !state.signedIn -> AccountSignIn(state, model::clearAuthFeedback, model::signIn, model::register)
+            !state.signedIn -> FinanceEmptyState("Sign in required", "Sign in to view and manage your accounts.")
             else -> {
                 if (state.busy && editor == null && state.accounts.isEmpty()) FinanceSkeleton("Loading accounts…")
-                AccountList(state, model::refresh, model::signOut, model::openEdit)
+                AccountList(state, model::openEdit)
             }
         }
     }
@@ -90,73 +88,10 @@ private fun AccountAddButton(busy: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AccountSignIn(
-    state: AccountsUiState,
-    onModeChange: () -> Unit,
-    onSignIn: (String, String) -> Unit,
-    onRegister: (String, String, String) -> Unit,
-) {
-    var create by rememberSaveable { mutableStateOf(false) }
-    var email by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    // Never persist passwords to saved instance state.
-    var password by remember { mutableStateOf("") }
-    var reveal by remember { mutableStateOf(false) }
-    LaunchedEffect(state.registered) { if (state.registered) create = false }
-    val registering = create && !state.registered
-    val valid = email.isNotBlank() && password.isNotEmpty() &&
-        (!registering || (name.trim().length in 1..150 && password.codePointCount(0, password.length) in 8..128))
-    val submit = {
-        if (!state.busy && valid) {
-            if (registering) onRegister(name, email, password) else onSignIn(email, password)
-            password = ""
-            reveal = false
-        }
-    }
-    FinanceCard {
-        Text(if (registering) "Create your TrueSpend profile" else "Sign in to TrueSpend",
-            style = MaterialTheme.typography.titleLarge)
-        if (registering) FinanceTextField(name, { name = it }, "Full name", enabled = !state.busy)
-        FinanceTextField(email, { email = it }, "Email",
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-            enabled = !state.busy)
-        OutlinedTextField(
-            password, { password = it }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Password") }, singleLine = true,
-            supportingText = if (registering) ({ Text("8–128 characters") }) else null,
-            visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            trailingIcon = { TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") } },
-            enabled = !state.busy, shape = MaterialTheme.shapes.small,
-        )
-        Button(onClick = submit, enabled = !state.busy && valid, modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.small) {
-            Text(if (registering) "Create profile" else "Sign in")
-        }
-        if (state.busy) FinanceLoadingState(if (registering) "Creating profile…" else "Signing in…")
-        TextButton(onClick = {
-            create = !registering
-            password = ""
-            reveal = false
-            onModeChange()
-        }, enabled = !state.busy) {
-            Text(if (registering) "Already have a profile? Sign in" else "New to TrueSpend? Create a profile")
-        }
-    }
-}
-
-@Composable
 private fun AccountList(
     state: AccountsUiState,
-    onRefresh: () -> Unit,
-    onSignOut: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
-    FlowRow {
-        TextButton(onClick = onRefresh, enabled = !state.busy) { Text("Refresh") }
-        TextButton(onClick = onSignOut, enabled = !state.busy) { Text("Sign out") }
-    }
     if (state.accounts.isEmpty() && !state.busy && state.error == null) {
         FinanceEmptyState("No accounts yet", "Add an account to track its balance.")
     }
@@ -171,7 +106,7 @@ private fun AccountList(
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
             }
-            FinanceAmount(account.balanceLabel, "${account.currency} ${formatMinorUnits(account.displayMinor)}")
+            FinanceAmount(account.balanceLabel, formatCurrencyAmount(account.currency, formatMinorUnits(account.displayMinor)))
             if (account.archivedAt != null) FinanceBadge("Archived")
         }
     }
@@ -199,23 +134,34 @@ private fun AccountForm(
         onDismiss = onBack, action = if (archived) "Done" else "Save account", busy = busy,
         onSubmit = { if (archived) onBack() else onSave(draft) }, error = error,
     ) {
-        if (account != null) AccountFacts(account)
+        if (account != null) AccountFacts(account, showOpening = archived)
         AccountField("Account name", draft.name, editable) { draft = draft.copy(name = it) }
         AccountField("Last four digits (optional)", draft.suffix, editable) { draft = draft.copy(suffix = it) }
         if (account == null) {
             AccountTypeMenu(draft.type, editable) { draft = draft.copy(type = it) }
             AccountField("Currency", draft.currency, editable) { draft = draft.copy(currency = it) }
+        }
+        if (!archived) {
             AccountField("Opening balance", draft.opening, editable) { draft = draft.copy(opening = it) }
-            if (draft.type == AccountType.CREDIT_CARD) Text("Enter the amount owed as a negative opening balance.")
-        } else if (!archived) ArchiveButton(account.id, editable, onArchive)
+            if (draft.type == AccountType.CREDIT_CARD) {
+                Text("Enter the amount owed as a negative opening balance.")
+            } else if (account != null) {
+                Text(
+                    "Current balance updates automatically from confirmed transactions.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (account != null && !archived) ArchiveButton(account.id, editable, onArchive)
     }
 }
 
 @Composable
-private fun AccountFacts(account: Account) {
+private fun AccountFacts(account: Account, showOpening: Boolean) {
     Text(account.type.label + if (account.archivedAt != null) " · Archived" else "")
-    Text("Opening balance: ${account.currency} ${formatMinorUnits(account.openingMinor)}")
-    Text("${account.balanceLabel}: ${account.currency} ${formatMinorUnits(account.displayMinor)}")
+    if (showOpening) Text("Opening balance: ${formatCurrencyAmount(account.currency, formatMinorUnits(account.openingMinor))}")
+    Text("${account.balanceLabel}: ${formatCurrencyAmount(account.currency, formatMinorUnits(account.displayMinor))}")
 }
 
 @Composable

@@ -121,7 +121,7 @@ async def test_create_edit_void_search_and_ownership(client: AsyncClient) -> Non
 
 @pytest.mark.asyncio
 async def test_transfer_is_atomic_and_not_income(client: AsyncClient) -> None:
-    """Retries and insufficient funds must not double-post either leg."""
+    """Retries must not double-post either leg, and overdrafts are permitted."""
     auth = await login(client, "transfer-owner")
     bank, wallet = (
         await account(client, auth, "Bank", "30"),
@@ -134,9 +134,11 @@ async def test_transfer_is_atomic_and_not_income(client: AsyncClient) -> None:
     assert (await post(client, auth, transfer, "transfer", path)).json()[
         "id"
     ] == first.json()["id"]
-    assert (
-        await post(client, auth, {**transfer, "amount": "20"}, "too-much", path)
-    ).status_code == 409
+    over = await post(client, auth, {**transfer, "amount": "20"}, "overdraft", path)
+    assert over.status_code == 201
+    assert await balance(client, auth, bank) == "-2.34"
+    assert await balance(client, auth, wallet) == "32.34"
+    assert (await client.delete(f"{TX}/{over.json()['id']}", headers=auth)).status_code == 200
     assert await balance(client, auth, bank) == "17.66"
     assert await balance(client, auth, wallet) == "12.34"
     assert (await client.get(TX, headers=auth, params={"type": "EXPENSE"})).json()[
@@ -280,9 +282,9 @@ async def test_concurrent_retries_and_transfers_do_not_double_post(
             for n in range(2)
         )
     )
-    assert sorted(result.status_code for result in results) == [201, 409]
-    assert await balance(client, auth, bank) == "10.10"
-    assert await balance(client, auth, wallet) == "12.00"
+    assert sorted(result.status_code for result in results) == [201, 201]
+    assert await balance(client, auth, bank) == "-1.90"
+    assert await balance(client, auth, wallet) == "24.00"
 
 
 @pytest.mark.asyncio

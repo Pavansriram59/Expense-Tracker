@@ -10,17 +10,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException, NotFoundException, ValidationException
 from app.core.encryption.interface import EncryptionUnavailable
+from app.modules.accounts.models import Account
+from app.modules.accounts.schemas import AccountCreate, AccountType
+from app.modules.accounts.service import AccountService
 from app.modules.email_connections.models import ConnectedEmailAccount
 from app.modules.email_connections.providers import ProviderReauthRequired, ProviderUnavailable
 from app.modules.email_connections.service import EmailConnections, lock_owner, now
 from app.modules.transactions.reconciliation import stage_observation
 
-from .contracts import SourceMetadata
+from .contracts import ObservationFacts, SourceMetadata
 from .gmail_api import PAGE_SIZE, GmailApi, GmailFailure, GmailUnauthorized, day_epoch, message_text
 from .gmail_batches import (
     GmailHistoryCheckpoint, GmailImportBatch, GmailImportRequest, GmailImportStatus, GmailSyncAlias,
 )
-from .gmail_parser import parse_bank_alert
+from .gmail_parser import AlertResult, parse_bank_alert
 from .repository import CandidateRepository
 from .service import gmail
 
@@ -285,6 +288,7 @@ class GmailImports:
             return
         result = parse_bank_alert(message_text(message))
         if result.facts is not None:
+            await self._ensure_account(repository.db, batch.owner_id, result, result.facts)
             await stage_observation(
                 repository.db, batch.owner_id, gmail, (result.facts, result.confidence), metadata, repository,
             )
@@ -293,3 +297,28 @@ class GmailImports:
             batch.failed += 1
         else:
             batch.skipped += 1
+
+    @staticmethod
+    async def _ensure_account(
+        db: AsyncSession, owner: UUID, result: AlertResult, facts: ObservationFacts,
+    ) -> None:
+        """Create a unique zero-balance account once for each discovered 4-digit suffix and currency."""
+        suffix = facts.account_reference
+        if not suffix or len(suffix) != 4 or not suffix.isascii() or not suffix.isdigit():
+            return
+        existing = await db.scalar(select(Account.id).where(
+            Account.user_id == owner,
+            Account.currency == facts.currency,
+            Account.account_number_suffix == suffix,
+        ).limit(1))
+        if existing is not None:
+            return
+        name = result.account_label or (f"Credit Card ••{suffix}" if result.is_credit_card else f"Account ••{suffix}")
+        account_type = AccountType.CREDIT_CARD if result.is_credit_card else AccountType.BANK
+        await AccountService().create(
+            db, owner,
+            AccountCreate(
+                name=name, account_type=account_type, currency=facts.currency,
+                opening_balance="0.00", account_number_suffix=suffix,
+            ),
+        )

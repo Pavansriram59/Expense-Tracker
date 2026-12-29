@@ -30,8 +30,11 @@ import com.financetracker.domain.planning.ReminderPreferences
 import com.financetracker.presentation.components.FinanceAmount
 import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
+import com.financetracker.presentation.components.FinanceMenuAction
+import com.financetracker.presentation.components.FinanceOverflowMenu
 import com.financetracker.presentation.components.FinanceSection
 import com.financetracker.presentation.components.FinanceTextField
+import com.financetracker.presentation.components.formatCurrencyAmount
 import com.financetracker.presentation.screens.FinanceScreen
 import com.financetracker.presentation.theme.financeColors
 import com.financetracker.presentation.transactions.LedgerSelect
@@ -49,6 +52,8 @@ internal fun RecurringRoute(model: PlanningViewModel, onAccounts: () -> Unit, on
     var historyRule by remember { mutableStateOf<RecurringRule?>(null) }
     var offset by remember { mutableStateOf(0) }
     var payment by remember { mutableStateOf<RecurringPayment?>(null) }
+    var editingSchedule by remember { mutableStateOf(false) }
+    var editingRule by remember { mutableStateOf<RecurringRule?>(null) }
     val query = payment?.let { PlanningQuery.RecurringMatches(it.id) }
         ?: historyRule?.let { PlanningQuery.RecurringHistory(it.id, offset) } ?: overview
     LaunchedEffect(query) { if (state.query != query || !state.loading) model.load(query) }
@@ -60,16 +65,48 @@ internal fun RecurringRoute(model: PlanningViewModel, onAccounts: () -> Unit, on
         if (query == overview) onBack() else { payment = null; historyRule = null }
     }
     BackHandler(query != overview, onBack = back)
-    FinanceScreen(R.string.recurring_title, onBack = back) {
+    val recurringSnapshot = snapshot as? PlanningSnapshot.Recurring
+    FinanceScreen(
+        title = R.string.recurring_title,
+        onBack = back,
+        trailingAction = if (recurringSnapshot != null) ({
+            FinanceOverflowMenu(
+                listOf(
+                    FinanceMenuAction("Refresh", enabled = !state.loading, onClick = { model.load(overview) }),
+                    FinanceMenuAction(
+                        label = "Create schedule",
+                        enabled = recurringSnapshot.accounts.isNotEmpty(),
+                        onClick = {
+                            model.clearWriteFeedback()
+                            editingRule = null
+                            editingSchedule = true
+                        },
+                    ),
+                ),
+            )
+        }) else null,
+    ) {
         PlanningStatus(state, { model.load(query) }, onAccounts)
         when (snapshot) {
-            is PlanningSnapshot.Recurring -> RecurringOverview(snapshot, state, model,
+            is PlanningSnapshot.Recurring -> RecurringOverview(
+                snapshot = snapshot,
+                state = state,
+                model = model,
+                editing = editingSchedule,
+                rule = editingRule,
+                onEditRule = { target ->
+                    model.clearWriteFeedback()
+                    editingRule = target
+                    editingSchedule = true
+                },
+                onCloseEditor = { editingSchedule = false },
                 onHistory = { historyRule = it; offset = 0 },
                 onPay = { payment = it },
                 onPermission = {
                     if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else model.load(overview)
-                })
+                },
+            )
             is PlanningSnapshot.RecurringHistory -> RecurringHistory(snapshot.items, offset) { offset = it }
             is PlanningSnapshot.RecurringMatches -> payment?.let { row ->
                 PaymentEditor(row, snapshot.items, state, { payment = null }) { change ->
@@ -83,19 +120,20 @@ internal fun RecurringRoute(model: PlanningViewModel, onAccounts: () -> Unit, on
 
 @Composable
 private fun RecurringOverview(
-    snapshot: PlanningSnapshot.Recurring, state: PlanningState, model: PlanningViewModel,
-    onHistory: (RecurringRule) -> Unit, onPay: (RecurringPayment) -> Unit, onPermission: () -> Unit,
+    snapshot: PlanningSnapshot.Recurring,
+    state: PlanningState,
+    model: PlanningViewModel,
+    editing: Boolean,
+    rule: RecurringRule?,
+    onEditRule: (RecurringRule) -> Unit,
+    onCloseEditor: () -> Unit,
+    onHistory: (RecurringRule) -> Unit,
+    onPay: (RecurringPayment) -> Unit,
+    onPermission: () -> Unit,
 ) {
-    var editing by remember { mutableStateOf(false) }
-    var rule by remember { mutableStateOf<RecurringRule?>(null) }
     var cancel by remember { mutableStateOf<RecurringRule?>(null) }
     var preferences by remember { mutableStateOf(false) }
     val workspace = snapshot.workspace
-    FlowRow {
-        TextButton(onClick = { model.load(overview) }, enabled = !state.loading) { Text("Refresh") }
-        TextButton(onClick = { model.clearWriteFeedback(); rule = null; editing = true },
-            enabled = snapshot.accounts.isNotEmpty()) { Text("Create schedule") }
-    }
     if (snapshot.accounts.isEmpty()) Text("An active account is required. Add one from Accounts.")
     state.writeError?.let { if (!editing && cancel == null && !preferences) Text(it, color = MaterialTheme.colorScheme.error) }
     FinanceCard {
@@ -125,12 +163,12 @@ private fun RecurringOverview(
     if (workspace.schedules.isEmpty()) PlanningEmpty("No recurring schedules")
     workspace.schedules.forEach { item ->
         ScheduleCard(item, state.saving, onHistory = { onHistory(item) },
-            onEdit = { model.clearWriteFeedback(); rule = item; editing = true },
+            onEdit = { onEditRule(item) },
             onCancel = { model.clearWriteFeedback(); cancel = item },
             onState = { model.change(PlanningChange.RuleStatus(item.id, it, item.version), overview) {} })
     }
-    if (editing) ScheduleEditor(rule, snapshot.accounts, state, { editing = false }) { input ->
-        model.change(PlanningChange.SaveRule(rule?.id, input), overview) { editing = false }
+    if (editing) ScheduleEditor(rule, snapshot.accounts, state, onCloseEditor) { input ->
+        model.change(PlanningChange.SaveRule(rule?.id, input), overview) { onCloseEditor() }
     }
     cancel?.let { row ->
         PlanningEditor("Cancel schedule?", state, { cancel = null }, onSave = {
@@ -150,7 +188,7 @@ private fun ScheduleCard(
     FinanceCard {
         Text(rule.name, style = MaterialTheme.typography.titleMedium)
         FinanceAmount(rule.frequency.lowercase().replaceFirstChar(Char::uppercaseChar),
-            "${rule.currency} ${rule.amount}")
+            formatCurrencyAmount(rule.currency, rule.amount))
         FinanceBadge(rule.status.lowercase().replaceFirstChar(Char::uppercaseChar),
             if (rule.status == "ACTIVE") financeColors.income else financeColors.warning)
         rule.nextDue?.let { Text("Next due: $it (UTC)") }
@@ -260,7 +298,7 @@ private fun RecurringHistory(rows: List<RecurringPayment>, offset: Int, page: (I
 @Composable
 private fun PaymentSummary(item: RecurringPayment) {
     Text(item.name, style = MaterialTheme.typography.titleMedium)
-    FinanceAmount("Due ${item.due} (UTC)", "${item.currency} ${item.amount}")
+    FinanceAmount("Due ${item.due} (UTC)", formatCurrencyAmount(item.currency, item.amount))
     FinanceBadge(item.status.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercaseChar),
         if (item.status == "CONFIRMED") financeColors.income else financeColors.warning)
     if (item.attempts > 0) Text("Confirmation attempts: ${item.attempts}")

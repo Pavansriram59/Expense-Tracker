@@ -20,6 +20,7 @@ import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.PostingDraft
 import com.financetracker.domain.transactions.ReviewAction
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -108,6 +109,9 @@ internal class LedgerViewModel @Inject constructor(
 
     /** Observe the first pending page without changing the ledger route's filters or page. */
     fun observePendingPreview(owner: String) = ledger.observeCandidates(owner, "PENDING", 1).catch { emit(null) }
+
+    /** Observe the first default ledger page for the Dashboard preview without changing tab filters. */
+    fun observeRecentPreview(owner: String) = ledger.observePostings(owner, LedgerFilter(), 1).catch { emit(null) }
 
     /** Refresh the pending preview independently from the active ledger screen. */
     suspend fun refreshPendingPreview(active: AccountSession): Boolean {
@@ -232,9 +236,37 @@ internal class LedgerViewModel @Inject constructor(
         }
     }
 
+    private fun candidateDraft(candidate: Candidate): PostingDraft =
+        if (candidate.draft.date.isBlank()) candidate.draft.copy(date = Instant.now().toString())
+        else candidate.draft
+
     fun openCandidate(candidate: Candidate) {
         mutable.update {
-            it.copy(panel = LedgerPanel.Editor(candidate.draft, candidate = candidate), candidateMatches = null, error = null)
+            it.copy(
+                panel = LedgerPanel.Editor(candidateDraft(candidate), candidate = candidate),
+                candidateMatches = null,
+                error = null,
+            )
+        }
+    }
+
+    /** Open a cached posting directly in the details panel when navigating from search. */
+    fun openPostingFromSearch(posting: Posting) {
+        mutable.update {
+            it.copy(pending = false, panel = LedgerPanel.Details(posting), error = null, notice = null)
+        }
+    }
+
+    /** Open a cached candidate directly in the review editor when navigating from search. */
+    fun openCandidateFromSearch(candidate: Candidate) {
+        mutable.update {
+            it.copy(
+                pending = true,
+                panel = LedgerPanel.Editor(candidateDraft(candidate), candidate = candidate),
+                candidateMatches = null,
+                error = null,
+                notice = null,
+            )
         }
     }
 

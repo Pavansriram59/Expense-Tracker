@@ -5,6 +5,41 @@
 
 ---
 
+## 2026-12-31 — Unify Android Trends, Categories, and Analytics into Insights
+
+**Scope:** android
+
+- Replaced the Dashboard hero card's two segmented pill buttons (`DashboardInsightsSegmentBar`) with a single full-width navigation row (`View trends & analytics →`) in `AnalyticsScreen.kt`, and removed the duplicate **Analytics** row from `ActivityAndInsightsCard` in `FinanceScreens.kt` (retaining **Import review** and **Recurring payments**).
+- Unified `DashboardTrends`, `DashboardCategories`, and `Analytics` into one `Insights(val month: String? = null)` route in `Destinations.kt`, `FinanceNavigation.kt`, and `MainActivity.kt` while keeping `Dashboard` highlighted in the bottom navigation bar.
+- Built `InsightsRoute` with a compact date-range chip in the header opening a `FinanceSheet` with quick presets (`1M`, `3M`, `6M`, `1Y`) and validated `Custom UTC` inputs, defaulting to the backend's 6-month `PlanningQuery.Report(null, null)` query so `DashboardTrendChart` renders real multi-month data instead of always falling back to `"Sample chart"`.
+- Added a 2-tab segmented control (`Trends` | `Categories` only) below the range KPI summary card, plus an always-visible **`Budgets & goals`** card below the tab content that summarizes live budget/goal counts and switches cleanly to the top-level `Budgets` bottom-navigation tab.
+- Removed unused `CashFlowChart`, `DashboardTrendsRoute`, `DashboardCategoriesRoute`, and `AnalyticsRoute` composables; added localized strings and plurals in `android/app/src/main/res/values/strings.xml` and unit tests in `InsightsLogicTest.kt`.
+
+---
+
+## 2026-12-29 — Populate missing dates when reviewing Gmail imports
+
+**Scope:** android, backend
+
+- Extended `backend/app/modules/ingestion/gmail_parser.py` and `android/app/src/main/java/com/financetracker/domain/ingestion/SmsAlertParser.kt` to parse additional timezone-qualified `IST` alert timestamps (`at` separator, 2-digit years, month names, ISO date with `IST`, and 12-hour `AM`/`PM`), with shared synthetic cases in `android/app/src/test/resources/ingestion_cases.json`. Local-only/date-only strings remain `null` in immutable `facts.timestamp` to preserve reconciliation and recurring-matching contracts.
+- Updated Android candidate mapping (`LedgerApi.kt`, `Ledger.kt`, `LedgerViewModel.kt`, `LedgerForm.kt`) to deserialize `created_at`, normalize timestamps to UTC `Z`, prefill `Date and time (UTC)` from import time when an alert lacks a full timestamp (falling back to current UTC time only for pre-refresh local caches missing `created_at`), and display a helper note indicating the date can be adjusted before posting.
+- Added shared Android timestamp helpers (`LedgerTimestamps.kt`) so the transaction review/edit form displays only the `YYYY-MM-DD` date input while keeping the time (`h:mm AM/PM`) preserved in state (hidden from the form), and displays `YYYY-MM-DD · h:mm AM/PM` across transaction summaries, details, pending cards, and import search results.
+- Updated `gmail_parser.py` and `SmsAlertParser.kt` to extract UPI payee display names (or UPI IDs when no display name is present) and ignore bank sender names such as `HDFC Bank`.
+- Updated `gmail_import.py` to automatically create unique zero-balance `BANK`/`CREDIT_CARD` accounts per `(currency, 4-digit suffix)` when Gmail transactions are fetched, and updated Android (`LedgerApi.kt`, `Ledger.kt`, `LedgerForm.kt`, `GmailSyncViewModel.kt`) to refresh accounts after sync and auto-select the matching account in the review dropdown.
+- Allowed editing `opening_balance` on active accounts (`PATCH /api/v1/accounts/{id}`) with automatic recomputation of `current_balance` from all confirmed (non-voided) transactions under the owner lock, and removed the `INSUFFICIENT_FUNDS` overdraft block in `postings.py`. Updated Android (`Accounts.kt`, `AccountApi.kt`, `RoomAccountRepository.kt`, `AccountsScreen.kt`) and Web (`finance-api.ts`, `accounts.ts`) account edit forms to edit opening balance anytime.
+- Left `web/` review queue untouched so its explicit `Date unknown` review cue and unit test behavior remain unchanged.
+
+## 2026-12-28 — Android debug APK default Render API URL
+
+**Scope:** android, docs
+
+- Updated the Android `debug` default `API_BASE_URL` in `android/app/build.gradle.kts` to `https://truespend-zez7.onrender.com/api/v1/` (local HTTP overrides via `FINANCE_DEBUG_API_BASE_URL` remain supported).
+- Increased OkHttp timeouts in `NetworkModule.kt` (30s connect, 60s read/write) to accommodate Render free-tier cold starts.
+- Restored `android/gradle/wrapper/gradle-wrapper.properties` from Gradle 9.7.1 back to Gradle 8.13 to restore compatibility with AGP 8.11.1 (`InternalProblems` sync failure).
+- Configured default `FINANCE_GMAIL_ANDROID_HOST` to `truespend.pavansriram08.workers.dev` and added `web/src/.well-known/assetlinks.json` (served via `web/angular.json`) for the debug APK's Android App Link.
+- Added an unguarded `/gmail` return-to-app bridge page in `web/src/app/features/auth/gmail-return.*` (preserving the OAuth proof fragment via an Android `intent://` extra) and navigated Android back to `Dashboard` automatically after Gmail connects.
+- Switched the `/gmail` bridge button to the `truespend://gmail#...` return scheme (with matching Android intent filter) to avoid Chrome redirecting `intent://` HTTPS links to Google Play Store ("Item not found") and support both debug and release package IDs.
+
 ## 2026-12-27 — Local development quick start
 
 **Scope:** docs

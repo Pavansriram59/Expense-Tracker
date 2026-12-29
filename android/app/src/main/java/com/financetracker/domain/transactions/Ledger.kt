@@ -53,6 +53,8 @@ internal data class Candidate(
     val observationKind: String = "payment",
     val originalAmount: String = draft.amount,
     val originalCurrency: String = draft.currency,
+    val hasObservedTimestamp: Boolean = true,
+    val accountReference: String? = null,
 )
 
 /** One owner-scoped backend suggestion; a pending target is not yet a ledger entry. */
@@ -126,7 +128,7 @@ internal data class PostingDraft(
         !amount.matches(DecimalAmount) || amount.toBigDecimal().signum() <= 0 ->
             "Enter a positive amount with up to two decimal places."
         !currency.matches(Currency) -> "Enter a three-letter currency."
-        runCatching { Instant.parse(date) }.isFailure -> "Enter a UTC timestamp such as 2026-01-01T12:00:00Z."
+        runCatching { Instant.parse(date) }.isFailure -> "Enter a valid date such as 2026-12-25."
         category.length > 80 || description.length > 200 || notes.length > 1000 || method.length > 40 ->
             "Shorten the category, description, notes, or payment method."
         else -> null

@@ -134,6 +134,30 @@ class LedgerViewModelTest {
         }
     }
 
+    @Test
+    fun openingCandidateWithBlankDatePopulatesValidUtcTimestamp() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = RecordingLedger()
+        val model = LedgerViewModel(repository, ReadAccounts, NoSms)
+        try {
+            model.bind(AccountSession("owner", "synthetic"))
+            model.showQueue(true)
+            advanceUntilIdle()
+            val blankDate = Candidate(
+                "legacy-cache", 1, "GMAIL", "PENDING",
+                PostingDraft(LedgerKind.EXPENSE, amount = "272.00", currency = "INR", date = ""),
+                hasObservedTimestamp = false,
+            )
+            model.openCandidate(blankDate)
+            val editor = model.state.value.panel as LedgerPanel.Editor
+            assertTrue(editor.draft.date.endsWith("Z"))
+            assertTrue(runCatching { java.time.Instant.parse(editor.draft.date) }.isSuccess)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     private class RecordingLedger : LedgerRepository {
         val keys = mutableListOf<String>()
         val operations = mutableListOf<String>()

@@ -34,7 +34,11 @@ internal class CreateAccountBody(
 )
 
 @Serializable
-internal class EditAccountBody(val name: String, @SerialName("account_number_suffix") val suffix: String?)
+internal class EditAccountBody(
+    val name: String,
+    @SerialName("account_number_suffix") val suffix: String?,
+    @SerialName("opening_balance") val opening: String,
+)
 
 @Serializable
 internal class AccountDto(

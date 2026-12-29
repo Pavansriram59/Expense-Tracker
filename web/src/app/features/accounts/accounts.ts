@@ -124,21 +124,26 @@ export class Accounts {
         { key: 'name', label: 'Name', value: row?.name },
         ...(!row ? [
           { key: 'kind', label: 'Account type', options: options(this.kinds), value: 'Bank' },
-          { key: 'opening', label: 'Opening balance (' + currency + ')', value: '0.00' },
         ] : []),
+        {
+          key: 'opening',
+          label: 'Opening balance (' + (row?.currency ?? currency) + ')',
+          value: row ? (row.opening / 100).toFixed(2) : '0.00',
+        },
         { key: 'suffix', label: 'Account suffix (last four digits)', value: row?.suffix ?? '', optional: true },
       ],
       save: async value => {
         const name = value['name']!;
         const suffix = value['suffix'] || null;
+        const opening = value['opening'] ?? '';
+        if (!Number.isSafeInteger(paise(opening))) throw new Error('Enter a valid opening balance.');
         if (row) {
-          const updated = await firstValueFrom(this.api.updateAccount(row.id, name, suffix));
+          const updated = await firstValueFrom(this.api.updateAccount(row.id, name, suffix, opening));
           this.request.load(this.api.accounts(updated));
           return;
         }
         const kind = this.kinds.find(item => item === value['kind']);
-        const opening = value['opening'] ?? '';
-        if (!kind || !Number.isSafeInteger(paise(opening))) throw new Error('Enter a valid opening balance.');
+        if (!kind) throw new Error('Select a valid account type.');
         const created = await firstValueFrom(this.api.createAccount(name, kind, opening, currency, suffix));
         this.request.load(this.api.accounts(created));
       },

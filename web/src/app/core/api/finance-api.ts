@@ -131,9 +131,12 @@ export class FinanceApi {
       name, account_type: accountTypes[kind], opening_balance: opening, currency, account_number_suffix: suffix,
     });
   }
-  /** Update metadata, not the account's opening position. */
-  updateAccount(id: string, name: string, suffix: string | null) {
-    return this.http.patch<WireAccount>(apiRoot + '/accounts/' + id, { name, account_number_suffix: suffix });
+  /** Update metadata and optionally opening balance without dropping confirmed transaction effects. */
+  updateAccount(id: string, name: string, suffix: string | null, openingBalance?: string) {
+    const body = openingBalance === undefined
+      ? { name, account_number_suffix: suffix }
+      : { name, account_number_suffix: suffix, opening_balance: openingBalance };
+    return this.http.patch<WireAccount>(apiRoot + '/accounts/' + id, body);
   }
   /** Archive without deleting historical entries. */
   archiveAccount(id: string) { return this.http.post<WireAccount>(apiRoot + '/accounts/' + id + '/archive', null); }

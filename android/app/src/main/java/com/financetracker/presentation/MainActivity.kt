@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,27 +17,35 @@ import androidx.compose.runtime.SideEffect
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
+import com.financetracker.BuildConfig
 import com.financetracker.data.planning.BillNotifications
 import com.financetracker.presentation.accounts.AccountsRoute
 import com.financetracker.presentation.accounts.AccountsViewModel
+import com.financetracker.presentation.accounts.AuthScreen
+import com.financetracker.presentation.accounts.RestoringSessionScreen
 import com.financetracker.presentation.ingestion.GmailSyncRoute
 import com.financetracker.presentation.ingestion.GmailSyncViewModel
 import com.financetracker.presentation.navigation.FinanceNavigation
-import com.financetracker.presentation.planning.AnalyticsRoute
 import com.financetracker.presentation.planning.BudgetsRoute
 import com.financetracker.presentation.planning.GoalsRoute
 import com.financetracker.presentation.planning.HistoryRoute
+import com.financetracker.presentation.planning.InsightsRoute
 import com.financetracker.presentation.planning.PlanningDashboardRoute
 import com.financetracker.presentation.planning.PlanningViewModel
 import com.financetracker.presentation.planning.RecurringRoute
+import com.financetracker.presentation.screens.AccountsSummaryCard
 import com.financetracker.presentation.screens.Appearance
 import com.financetracker.presentation.screens.ProfilePreferences
+import com.financetracker.presentation.screens.RecentTransactionsCard
 import com.financetracker.presentation.splits.SplitsRoute
 import com.financetracker.presentation.splits.SplitsViewModel
 import com.financetracker.presentation.theme.FinanceTheme
+import com.financetracker.presentation.transactions.ImportSearchRoute
+import com.financetracker.presentation.transactions.ImportSearchViewModel
 import com.financetracker.presentation.transactions.LedgerRoute
 import com.financetracker.presentation.transactions.LedgerViewModel
-import com.financetracker.presentation.transactions.PendingReviewPreview
+import com.financetracker.presentation.transactions.ManualTransactionRoute
+import com.financetracker.presentation.transactions.PendingReviewCountBadge
 import com.financetracker.presentation.transactions.TransactionSyncStatus
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -48,6 +57,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val accountsViewModel: AccountsViewModel by viewModels()
     private val ledgerViewModel: LedgerViewModel by viewModels()
+    private val importSearchViewModel: ImportSearchViewModel by viewModels()
     private val splitsViewModel: SplitsViewModel by viewModels()
     private val planningViewModel: PlanningViewModel by viewModels()
     private val dashboardBreakdown by lazy { ViewModelProvider(this)["dashboard-breakdown", PlanningViewModel::class.java] }
@@ -72,57 +82,131 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val accountsState by accountsViewModel.state.collectAsStateWithLifecycle()
             val session by accountsViewModel.activeSession.collectAsStateWithLifecycle()
+            val gmailState by gmailViewModel.state.collectAsStateWithLifecycle()
             LaunchedEffect(session) {
                 if (session == null) billNotifications.clearVisible()
                 ledgerViewModel.bind(session, accountsViewModel::expireSession)
+                importSearchViewModel.bind(session)
                 splitsViewModel.bind(session, accountsViewModel::expireSession)
                 planningViewModel.bind(session, accountsViewModel::expireSession)
                 dashboardBreakdown.bind(session, accountsViewModel::expireSession)
                 gmailViewModel.bind(session, accountsViewModel::expireSession)
             }
             FinanceTheme(darkTheme = dark) {
-                when (uiState) {
-                    MainUiState.Ready -> FinanceNavigation(
-                        ledgerContent = { pending, onPending, onAccounts, onBack, onSplit ->
-                            LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit)
-                        },
-                        accountsContent = { AccountsRoute(accountsViewModel) },
-                        dashboardContent = { pending, splits, accounts, analytics, recurring ->
-                            PlanningDashboardRoute(
-                                planningViewModel, pending, splits, accounts, analytics, recurring, dashboardBreakdown,
-                                reviewPreview = { PendingReviewPreview(ledgerViewModel, session) },
-                            )
-                        },
-                        budgetsContent = { accounts, goals -> BudgetsRoute(planningViewModel, accounts, goals) },
-                        goalsContent = { accounts, back, history ->
-                            GoalsRoute(planningViewModel, accounts, back) { history(it.id, it.currency) }
-                        },
-                        historyContent = { id, currency, accounts, back ->
-                            HistoryRoute(planningViewModel, id, currency, accounts, back)
-                        },
-                        analyticsContent = { accounts, back -> AnalyticsRoute(planningViewModel, accounts, back) },
-                        recurringContent = { accounts, back -> RecurringRoute(planningViewModel, accounts, back) },
-                        syncContent = { transactions, back ->
-                            val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
-                            TransactionSyncStatus(ledgerState, transactions, back)
-                        },
-                        profileContent = { onAccounts ->
-                            ProfilePreferences(accountsViewModel, appearance, { theme ->
-                                preferences.edit().putString("theme", theme.name).apply()
-                                appearance = theme
-                            }, onAccounts)
-                        },
-                        gmailContent = { pending, accounts, sync, back ->
-                            GmailSyncRoute(gmailViewModel, pending, accounts, sync, back)
-                        },
-                        splitsContent = { transactionId, onAccounts, onBack ->
-                            SplitsRoute(splitsViewModel, onAccounts, transactionId) {
-                                accountsViewModel.refresh()
-                                onBack()
-                            }
-                        },
+                when {
+                    uiState != MainUiState.Ready || accountsState.restoring -> RestoringSessionScreen()
+                    !accountsState.signedIn -> AuthScreen(
+                        state = accountsState,
+                        onModeChange = accountsViewModel::clearAuthFeedback,
+                        onSignIn = accountsViewModel::signIn,
+                        onRegister = accountsViewModel::register,
                     )
+                    else -> key(session?.owner) {
+                        FinanceNavigation(
+                            ledgerContent = { pending, onPending, onAccounts, onBack, onSplit ->
+                                LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit)
+                            },
+                            accountsContent = { back -> AccountsRoute(accountsViewModel, onBack = back) },
+                            dashboardContent = { pending, splits, accounts, transactions, onInsights, recurring, profile, search, onAdd ->
+                                PlanningDashboardRoute(
+                                    planningViewModel, pending, splits, accounts, onInsights, recurring, dashboardBreakdown,
+                                    onProfile = profile,
+                                    onSearch = search,
+                                    recentTransactions = {
+                                        val owner = session?.owner
+                                        if (owner != null) {
+                                            val recentFeed = remember(owner) { ledgerViewModel.observeRecentPreview(owner) }
+                                            val recentPage by recentFeed.collectAsStateWithLifecycle(initialValue = null)
+                                            RecentTransactionsCard(
+                                                postings = recentPage?.items.orEmpty(),
+                                                onViewAll = transactions,
+                                                onSelectPosting = { posting ->
+                                                    ledgerViewModel.openPostingFromSearch(posting)
+                                                    transactions()
+                                                },
+                                                onAdd = onAdd,
+                                            )
+                                        }
+                                    },
+                                    accountsPreview = {
+                                        AccountsSummaryCard(
+                                            accounts = accountsState.accounts,
+                                            onViewAll = accounts,
+                                            onSelectAccount = { account ->
+                                                accountsViewModel.openEdit(account.id)
+                                                accounts()
+                                            },
+                                            onAdd = {
+                                                accountsViewModel.openCreate()
+                                                accounts()
+                                            },
+                                        )
+                                    },
+                                    reviewPreview = { PendingReviewCountBadge(ledgerViewModel, session) },
+                                )
+                            },
+                            insightsContent = { month, accounts, openBudgets, back ->
+                                InsightsRoute(month, planningViewModel, dashboardBreakdown, accounts, openBudgets, back)
+                            },
+                            manualTransactionContent = { accounts, back ->
+                                ManualTransactionRoute(ledgerViewModel, accounts, back)
+                            },
+                            searchContent = { accounts, pending, openTransactions, openPending, back ->
+                                ImportSearchRoute(
+                                    viewModel = importSearchViewModel,
+                                    onAccounts = accounts,
+                                    onPending = pending,
+                                    onOpenPosting = { posting ->
+                                        ledgerViewModel.openPostingFromSearch(posting)
+                                        openTransactions()
+                                    },
+                                    onOpenCandidate = { candidate ->
+                                        ledgerViewModel.openCandidateFromSearch(candidate)
+                                        openPending()
+                                    },
+                                    onBack = back,
+                                )
+                            },
+                            budgetsContent = { accounts, goals -> BudgetsRoute(planningViewModel, accounts, goals) },
+                            goalsContent = { accounts, back, history ->
+                                GoalsRoute(planningViewModel, accounts, back) { history(it.id, it.currency) }
+                            },
+                            historyContent = { id, currency, accounts, back ->
+                                HistoryRoute(planningViewModel, id, currency, accounts, back)
+                            },
+                            recurringContent = { accounts, back -> RecurringRoute(planningViewModel, accounts, back) },
+                            syncContent = { transactions, back ->
+                                val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
+                                TransactionSyncStatus(ledgerState, transactions, back)
+                            },
+                            profileContent = { onAccounts ->
+                                ProfilePreferences(accountsViewModel, appearance, { theme ->
+                                    preferences.edit().putString("theme", theme.name).apply()
+                                    appearance = theme
+                                }, onAccounts)
+                            },
+                            gmailContent = { pending, accounts, sync, back ->
+                                GmailSyncRoute(gmailViewModel, pending, accounts, sync, back)
+                            },
+                            returnToDashboard = gmailState.navigateToDashboard,
+                            onReturnedToDashboard = gmailViewModel::consumedDashboardNavigation,
+                            splitsContent = { transactionId, onAccounts, onBack ->
+                                SplitsRoute(
+                                    splitsViewModel,
+                                    onAccounts,
+                                    transactionId,
+                                    onBack = onBack?.let { close ->
+                                        {
+                                            accountsViewModel.refresh()
+                                            close()
+                                        }
+                                    },
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -135,9 +219,27 @@ class MainActivity : ComponentActivity() {
 
     private fun consumeGmailReturn(incoming: Intent) {
         if (incoming.action != Intent.ACTION_VIEW) return
-        val callback = incoming.dataString ?: return
+        val uri = incoming.data ?: return
+        val base = incoming.dataString ?: return
+        val extraFragment = incoming.getStringExtra(GMAIL_FRAGMENT_EXTRA)
         // Do not save the one-time opaque result in activity state or logs.
         incoming.data = null
+        incoming.removeExtra(GMAIL_FRAGMENT_EXTRA)
+        val rawFragment = uri.encodedFragment?.takeIf { it.isNotEmpty() } ?: extraFragment
+        val callback = when {
+            // Security note: only the short-lived, session-bound opaque proof crosses this handoff;
+            // the backend requires the matching signed-in session to complete the OAuth flow.
+            uri.scheme == "truespend" && uri.authority == "gmail" &&
+                (uri.encodedPath.isNullOrEmpty() || uri.encodedPath == "/") &&
+                uri.encodedQuery == null && !rawFragment.isNullOrEmpty() ->
+                "https://${BuildConfig.GMAIL_LINK_HOST}/gmail#$rawFragment"
+            !base.contains('#') && !extraFragment.isNullOrEmpty() -> "$base#$extraFragment"
+            else -> base
+        }
         gmailViewModel.acceptReturn(callback)
+    }
+
+    private companion object {
+        const val GMAIL_FRAGMENT_EXTRA = "truespend_gmail_fragment"
     }
 }

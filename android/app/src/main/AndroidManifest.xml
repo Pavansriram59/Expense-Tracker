@@ -28,6 +28,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="${gmailLinkHost}" android:path="/gmail" />
             </intent-filter>
+            <!-- Fallback when Chrome keeps the HTTPS 303 OAuth return inside the browser tab. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="truespend" android:host="gmail" />
+            </intent-filter>
         </activity>
 
         <provider

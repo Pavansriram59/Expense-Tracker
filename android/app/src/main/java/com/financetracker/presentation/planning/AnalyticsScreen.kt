@@ -1,42 +1,161 @@
 package com.financetracker.presentation.planning
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.OutlinedButton
-import com.financetracker.presentation.components.FinanceSheet
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.financetracker.domain.planning.MonthTotal
+import com.financetracker.R
+import com.financetracker.domain.planning.Budget
+import com.financetracker.domain.planning.Goal
 import com.financetracker.domain.planning.PlanningQuery
 import com.financetracker.domain.planning.PlanningSnapshot
+import com.financetracker.presentation.components.BudgetsPieIcon
+import com.financetracker.presentation.components.DashboardGridIcon
 import com.financetracker.presentation.components.FinanceAmount
-import com.financetracker.presentation.components.FinanceButton
 import com.financetracker.presentation.components.FinanceCard
-import com.financetracker.presentation.components.FinanceSection
+import com.financetracker.presentation.components.FinanceSheet
 import com.financetracker.presentation.components.FinanceTextField
+import com.financetracker.presentation.components.TrendsLineIcon
+import com.financetracker.presentation.components.formatCurrencyAmount
+import com.financetracker.presentation.screens.ActivityAndInsightsCard
 import com.financetracker.presentation.screens.DashboardScreen
 import com.financetracker.presentation.screens.FinanceScreen
+import com.financetracker.presentation.screens.splitDisplayAmount
 import com.financetracker.presentation.theme.financeColors
-import com.financetracker.R
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
 
-/** Add server-backed balances and monthly flows to the existing dashboard shell. */
+internal enum class InsightsTab {
+    TRENDS,
+    CATEGORIES,
+}
+
+internal enum class InsightsRangePreset(val months: Int?, @StringRes val labelRes: Int) {
+    ONE_MONTH(1, R.string.insights_range_1m),
+    THREE_MONTHS(3, R.string.insights_range_3m),
+    SIX_MONTHS(6, R.string.insights_range_6m),
+    ONE_YEAR(12, R.string.insights_range_1y),
+    CUSTOM(null, R.string.insights_range_custom),
+}
+
+internal data class BudgetsGoalsSummary(
+    val budgetCount: Int,
+    val overspentBudgetCount: Int,
+    val goalCount: Int,
+) {
+    val hasAny: Boolean get() = budgetCount > 0 || goalCount > 0
+}
+
+/** Resolves an inclusive UTC date pair for a quick range preset ending on [anchorMonth]. */
+internal fun resolvePresetDateRange(
+    preset: InsightsRangePreset,
+    anchorMonth: YearMonth,
+): Pair<String?, String?> {
+    val monthSpan = preset.months ?: return null to null
+    val start = anchorMonth.minusMonths((monthSpan - 1).toLong()).atDay(1)
+    val end = anchorMonth.atEndOfMonth()
+    return start.toString() to end.toString()
+}
+
+/** Formats an inclusive UTC range into a compact label such as "Jul–Dec 2026". */
+internal fun formatInsightsRangeLabel(start: String?, end: String?): String {
+    val from = start?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return ""
+    val to = end?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return ""
+    val fromMonth = YearMonth.from(from)
+    val toMonth = YearMonth.from(to)
+    val fromShort = fromMonth.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+    val toShort = toMonth.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+    return when {
+        fromMonth == toMonth -> "$toShort ${toMonth.year}"
+        fromMonth.year == toMonth.year -> "$fromShort–$toShort ${toMonth.year}"
+        else -> "$fromShort ${fromMonth.year}–$toShort ${toMonth.year}"
+    }
+}
+
+/** Combines an optional preset code ("6M") with the compact active range text. */
+internal fun formatRangeChipLabel(presetLabel: String?, start: String?, end: String?): String {
+    val range = formatInsightsRangeLabel(start, end)
+    return when {
+        !presetLabel.isNullOrBlank() && range.isNotBlank() -> "$presetLabel · $range"
+        !presetLabel.isNullOrBlank() -> presetLabel
+        else -> range
+    }
+}
+
+/** Summarizes budget and goal counts for the Insights Budgets & goals navigation card. */
+internal fun summarizeBudgetsAndGoals(
+    budgets: List<Budget>,
+    goals: List<Goal>,
+): BudgetsGoalsSummary = BudgetsGoalsSummary(
+    budgetCount = budgets.size,
+    overspentBudgetCount = budgets.count { it.overspent },
+    goalCount = goals.size,
+)
+
+/** Add server-backed balances, spending circle, and monthly flows to the dashboard shell. */
 @Composable
 internal fun PlanningDashboardRoute(
-    viewModel: PlanningViewModel, onPending: () -> Unit, onSplits: () -> Unit,
-    onAccounts: () -> Unit, onAnalytics: () -> Unit, onRecurring: () -> Unit,
+    viewModel: PlanningViewModel,
+    onPending: () -> Unit,
+    onSplits: () -> Unit,
+    onAccounts: () -> Unit,
+    onInsights: (String?) -> Unit,
+    onRecurring: () -> Unit,
     breakdownModel: PlanningViewModel,
+    onProfile: () -> Unit = {},
+    onSearch: () -> Unit = {},
+    recentTransactions: @Composable () -> Unit = {},
+    accountsPreview: @Composable () -> Unit = {},
     reviewPreview: @Composable () -> Unit,
 ) {
     val breakdownState by breakdownModel.state.collectAsStateWithLifecycle()
@@ -50,80 +169,557 @@ internal fun PlanningDashboardRoute(
     LaunchedEffect(breakdownQuery) { breakdownModel.load(breakdownQuery) }
     val breakdown = breakdownState.snapshot.takeIf { breakdownState.query == breakdownQuery } as? PlanningSnapshot.Report
     val dashboard = state.snapshot.takeIf { state.query == query } as? PlanningSnapshot.Dashboard
+    val monthDescription = stringResource(R.string.reporting_month) + ": $month"
     DashboardScreen(
-        onPending, onSplits = onSplits, liveBalance = dashboard?.let { "${it.currency} ${it.balance}" },
+        onPending = onPending,
+        onSplits = onSplits,
+        onProfile = onProfile,
+        onSearch = onSearch,
+        liveBalance = dashboard?.let { formatCurrencyAmount(it.currency, it.balance) },
+        balanceHeaderAction = {
+            if (state.signedIn) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(role = Role.Button) { monthPicker = true }
+                        .semantics { contentDescription = monthDescription },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text(month, style = MaterialTheme.typography.labelMedium)
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        },
+        heroBody = {
+            if (state.signedIn && dashboard != null) {
+                Spacer(Modifier.height(4.dp))
+                BudgetProgressRing(
+                    currency = dashboard.currency,
+                    totalSpent = dashboard.expenses,
+                    budgets = breakdown?.budgets.orEmpty(),
+                )
+                Spacer(Modifier.height(6.dp))
+                SummarySubCard(dashboard.currency, dashboard.income, dashboard.expenses, dashboard.savings)
+                Spacer(Modifier.height(4.dp))
+                DashboardInsightsActionButton(onClick = { onInsights(month) })
+            }
+        },
+        recentTransactions = {
+            if (state.signedIn) recentTransactions()
+        },
+        activityInsights = {
+            ActivityAndInsightsCard(
+                onPending = onPending,
+                onRecurring = onRecurring,
+                reviewBadge = reviewPreview,
+            )
+        },
         reviewPreview = reviewPreview,
         overview = {
             PlanningStatus(state, { viewModel.load(query) }, onAccounts)
-            if (state.signedIn) {
-                OutlinedButton(onClick = { monthPicker = true }, shape = MaterialTheme.shapes.small) {
-                    Text("Reporting month: $month")
-                }
-                dashboard?.let { SummaryCard(it.currency, it.income, it.expenses, it.savings) }
-            }
         },
     ) {
         if (state.signedIn) {
-            dashboard?.let { CashFlowChart(it.currency, listOf(MonthTotal(it.month, it.income, it.expenses))) }
-            FlowRow {
-                TextButton(onClick = onAnalytics) { Text(stringResource(R.string.planning_analytics)) }
-                TextButton(onClick = onRecurring) { Text(stringResource(R.string.recurring_title)) }
-            }
-            if (breakdown != null) {
-                CategoryBars(breakdown.currency, breakdown.categories.take(5), title = "Top spending categories")
-                FinanceSection("Budget progress")
-                if (breakdown.budgets.isEmpty()) PlanningEmpty(stringResource(R.string.budgets_empty))
-                breakdown.budgets.take(4).forEach { budget -> FinanceCard { BudgetProgress(budget) } }
-                if (breakdown.categories.size > 5 || breakdown.budgets.size > 4) {
-                    TextButton(onClick = onAnalytics) { Text("See full breakdown") }
-                }
-            }
             if (breakdownState.readError != null) PlanningStatus(breakdownState, { breakdownModel.load(breakdownQuery) }, onAccounts)
+            accountsPreview()
         }
     }
     if (monthPicker && state.signedIn) {
         var draft by rememberSaveable { mutableStateOf(month) }
-        FinanceSheet("Reporting month", { monthPicker = false }, stringResource(R.string.planning_apply_month),
-            enabled = validBudgetMonth(draft), onSubmit = {
+        FinanceSheet(
+            stringResource(R.string.reporting_month),
+            { monthPicker = false },
+            stringResource(R.string.planning_apply_month),
+            enabled = validBudgetMonth(draft),
+            onSubmit = {
                 month = draft
                 monthPicker = false
-            }) {
+            },
+        ) {
             FinanceTextField(draft, { draft = it }, stringResource(R.string.planning_month))
         }
     }
 }
 
-/** Show the backend's trend, category breakdown and budget/goal comparisons. */
+/** Single honest navigation row inside the Dashboard hero card opening the unified Insights screen. */
 @Composable
-internal fun AnalyticsRoute(viewModel: PlanningViewModel, onAccounts: () -> Unit, onBack: () -> Unit) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    var start by rememberSaveable { mutableStateOf("") }
-    var end by rememberSaveable { mutableStateOf("") }
+private fun DashboardInsightsActionButton(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.view_trends_and_analytics),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** Unified Insights screen combining multi-month Trends, Categories, and a Budgets & goals link card. */
+@Composable
+internal fun InsightsRoute(
+    month: String?,
+    dashboardViewModel: PlanningViewModel,
+    reportViewModel: PlanningViewModel,
+    onAccounts: () -> Unit,
+    onOpenBudgets: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val anchorMonth = runCatching { month?.let(YearMonth::parse) }.getOrNull() ?: YearMonth.parse(currentMonth())
+    val dashboardState by dashboardViewModel.state.collectAsStateWithLifecycle()
+    val reportState by reportViewModel.state.collectAsStateWithLifecycle()
+
+    var activeTab by rememberSaveable { mutableStateOf(InsightsTab.TRENDS) }
+    var selectedPreset by rememberSaveable { mutableStateOf(InsightsRangePreset.SIX_MONTHS) }
     var selectedStart by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedEnd by rememberSaveable { mutableStateOf<String?>(null) }
-    var invalid by rememberSaveable { mutableStateOf(false) }
-    val query = PlanningQuery.Report(selectedStart, selectedEnd)
-    LaunchedEffect(query) { viewModel.load(query) }
-    val report = state.snapshot.takeIf { state.query == query } as? PlanningSnapshot.Report
-    LaunchedEffect(report) {
-        if (report != null && start.isBlank() && end.isBlank()) { start = report.start; end = report.end }
+    var rangeSheetOpen by rememberSaveable { mutableStateOf(false) }
+
+    val dashboardQuery = PlanningQuery.Dashboard(anchorMonth.toString())
+    val reportQuery = PlanningQuery.Report(selectedStart, selectedEnd)
+    LaunchedEffect(dashboardQuery) { dashboardViewModel.load(dashboardQuery) }
+    LaunchedEffect(reportQuery) { reportViewModel.load(reportQuery) }
+
+    val dashboard = dashboardState.snapshot.takeIf { dashboardState.query == dashboardQuery } as? PlanningSnapshot.Dashboard
+    val report = reportState.snapshot.takeIf { reportState.query == reportQuery } as? PlanningSnapshot.Report
+
+    val presetPrefix = if (selectedPreset == InsightsRangePreset.CUSTOM) null else stringResource(selectedPreset.labelRes)
+    val chipLabel = formatRangeChipLabel(
+        presetLabel = presetPrefix,
+        start = report?.start ?: selectedStart,
+        end = report?.end ?: selectedEnd,
+    )
+    val changeRangeDescription = stringResource(R.string.insights_change_range) +
+        if (chipLabel.isNotBlank()) ": $chipLabel" else ""
+
+    FinanceScreen(
+        title = R.string.insights_title,
+        onBack = onBack,
+        trailingAction = {
+            if (reportState.signedIn) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .widthIn(max = 176.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(role = Role.Button) { rangeSheetOpen = true }
+                        .semantics { contentDescription = changeRangeDescription },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text(
+                            chipLabel.ifBlank { stringResource(R.string.insights_range_6m) },
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        },
+    ) {
+        PlanningStatus(reportState, { reportViewModel.load(reportQuery) }, onAccounts)
+        if (report != null) {
+            Text(
+                stringResource(R.string.planning_range, report.start, report.end),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SummaryCard(report.currency, report.income, report.expenses, report.savings)
+            InsightsTabBar(
+                activeTab = activeTab,
+                onSelect = { activeTab = it },
+            )
+            when (activeTab) {
+                InsightsTab.TRENDS -> {
+                    FinanceCard {
+                        if (report.trend.isEmpty()) {
+                            Text(
+                                stringResource(R.string.insights_trend_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            val series = buildDashboardTrendPoints(
+                                currency = report.currency,
+                                currentMonth = report.trend.last().month,
+                                currentBalance = dashboard?.balance ?: "0.00",
+                                trend = report.trend,
+                            )
+                            DashboardTrendChart(
+                                series = series,
+                                selectedMonthKey = report.trend.last().month,
+                            )
+                        }
+                    }
+                }
+                InsightsTab.CATEGORIES -> {
+                    FinanceCard {
+                        SpendingDonutChart(
+                            currency = report.currency,
+                            totalSpent = report.expenses,
+                            categories = report.categories,
+                            showLegend = false,
+                        )
+                    }
+                    CategoryBars(
+                        currency = report.currency,
+                        categories = report.categories,
+                        title = stringResource(R.string.planning_spending_categories),
+                        emptyText = stringResource(R.string.insights_category_empty),
+                    )
+                }
+            }
+            BudgetsAndGoalsLinkCard(
+                summary = summarizeBudgetsAndGoals(report.budgets, report.goals),
+                onClick = onOpenBudgets,
+            )
+        }
     }
-    FinanceScreen(R.string.planning_analytics, onBack) {
-        PlanningStatus(state, { viewModel.load(query) }, onAccounts)
-        if (state.signedIn) {
-            FinanceSection("Report dates")
-            FinanceTextField(start, { start = it }, stringResource(R.string.planning_start_date))
-            FinanceTextField(end, { end = it }, stringResource(R.string.planning_end_date))
-            FinanceButton(stringResource(R.string.planning_apply_dates)) {
-                invalid = !validDateRange(start, end)
-                if (!invalid) {
+
+    if (rangeSheetOpen && reportState.signedIn) {
+        var draftPreset by rememberSaveable { mutableStateOf(selectedPreset) }
+        var draftStart by rememberSaveable { mutableStateOf(selectedStart ?: report?.start.orEmpty()) }
+        var draftEnd by rememberSaveable { mutableStateOf(selectedEnd ?: report?.end.orEmpty()) }
+        val customValid = draftPreset != InsightsRangePreset.CUSTOM || validDateRange(draftStart, draftEnd)
+
+        FinanceSheet(
+            title = stringResource(R.string.insights_range_sheet_title),
+            onDismiss = { rangeSheetOpen = false },
+            action = stringResource(R.string.insights_apply_range),
+            enabled = customValid,
+            onSubmit = {
+                selectedPreset = draftPreset
+                if (draftPreset == InsightsRangePreset.CUSTOM) {
+                    selectedStart = draftStart
+                    selectedEnd = draftEnd
+                } else {
+                    val (start, end) = resolvePresetDateRange(draftPreset, anchorMonth)
                     selectedStart = start
                     selectedEnd = end
                 }
+                rangeSheetOpen = false
+            },
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                InsightsRangePreset.entries.forEach { preset ->
+                    FilterChip(
+                        selected = draftPreset == preset,
+                        onClick = { draftPreset = preset },
+                        label = { Text(stringResource(preset.labelRes)) },
+                    )
+                }
             }
-            if (invalid) Text(stringResource(R.string.planning_invalid_dates), color = MaterialTheme.colorScheme.error)
+            if (draftPreset == InsightsRangePreset.CUSTOM) {
+                FinanceTextField(draftStart, { draftStart = it }, stringResource(R.string.planning_start_date))
+                FinanceTextField(draftEnd, { draftEnd = it }, stringResource(R.string.planning_end_date))
+                if (!customValid) {
+                    Text(
+                        stringResource(R.string.planning_invalid_dates),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
         }
-        if (report != null) ReportCards(report)
+    }
+}
+
+/** 2-tab segmented control switching between Trends and Categories inside Insights. */
+@Composable
+private fun InsightsTabBar(
+    activeTab: InsightsTab,
+    onSelect: (InsightsTab) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            InsightsTabButton(
+                icon = TrendsLineIcon,
+                label = stringResource(R.string.dashboard_trends),
+                isSelected = activeTab == InsightsTab.TRENDS,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(InsightsTab.TRENDS) },
+            )
+            InsightsTabButton(
+                icon = DashboardGridIcon,
+                label = stringResource(R.string.dashboard_categories),
+                isSelected = activeTab == InsightsTab.CATEGORIES,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(InsightsTab.CATEGORIES) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun InsightsTabButton(
+    icon: ImageVector,
+    label: String,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(9.dp)
+    Surface(
+        modifier = modifier
+            .heightIn(min = 42.dp)
+            .clip(shape)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { selected = isSelected },
+        shape = shape,
+        color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
+        border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)) else null,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Navigates from Insights to the top-level Budgets bottom-navigation tab. */
+@Composable
+private fun BudgetsAndGoalsLinkCard(
+    summary: BudgetsGoalsSummary,
+    onClick: () -> Unit,
+) {
+    val subtitle = if (!summary.hasAny) {
+        stringResource(R.string.budgets_and_goals_empty_summary)
+    } else {
+        val budgetsText = pluralStringResource(R.plurals.insights_budget_count, summary.budgetCount, summary.budgetCount)
+        val goalsText = pluralStringResource(R.plurals.insights_goal_count, summary.goalCount, summary.goalCount)
+        if (summary.overspentBudgetCount > 0) {
+            stringResource(
+                R.string.budgets_and_goals_over_summary,
+                budgetsText,
+                summary.overspentBudgetCount,
+                goalsText,
+            )
+        } else {
+            stringResource(R.string.budgets_and_goals_summary, budgetsText, goalsText)
+        }
+    }
+
+    val shape = MaterialTheme.shapes.medium
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = BudgetsPieIcon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.budgets_and_goals_card_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (summary.overspentBudgetCount > 0) {
+                        financeColors.expense
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.insights_open_action),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Nested tonal summary container displayed inside the unified Dashboard hero card. */
+@Composable
+private fun SummarySubCard(currency: String, income: String, expenses: String, savings: String) {
+    val savingsColor = if (savings.startsWith("-")) financeColors.expense else financeColors.savings
+    val incomeLabel = stringResource(R.string.income_label)
+    val expensesLabel = stringResource(R.string.expenses_label)
+    val savingsLabel = stringResource(R.string.net_savings_label)
+    val fontScale = LocalDensity.current.fontScale
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        Column(
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 240.dp && fontScale < 1.3f) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        SubCardAmount(incomeLabel, formatCurrencyAmount(currency, income), financeColors.income, Modifier.weight(1f))
+                        VerticalDivider(
+                            Modifier.height(40.dp).padding(horizontal = 10.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        SubCardAmount(expensesLabel, formatCurrencyAmount(currency, expenses), financeColors.expense, Modifier.weight(1f))
+                    }
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FinanceAmount(incomeLabel, formatCurrencyAmount(currency, income), financeColors.income)
+                        FinanceAmount(expensesLabel, formatCurrencyAmount(currency, expenses), financeColors.expense)
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    savingsLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    formatCurrencyAmount(currency, savings),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    color = savingsColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubCardAmount(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    val (major, minor) = splitDisplayAmount(value)
+    val annotated = buildAnnotatedString {
+        append(major)
+        if (minor.isNotEmpty()) {
+            withStyle(SpanStyle(color = color.copy(alpha = 0.7f))) { append(minor) }
+        }
+    }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            annotated,
+            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -136,35 +732,60 @@ internal fun validDateRange(start: String, end: String): Boolean {
 
 @Composable
 private fun SummaryCard(currency: String, income: String, expenses: String, savings: String) {
+    val savingsColor = if (savings.startsWith("-")) financeColors.expense else financeColors.savings
+    val incomeLabel = stringResource(R.string.income_label)
+    val expensesLabel = stringResource(R.string.expenses_label)
+    val savingsLabel = stringResource(R.string.net_savings_label)
+    val fontScale = LocalDensity.current.fontScale
     FinanceCard {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FinanceAmount("Income", "$currency $income", financeColors.income)
-            FinanceAmount("Expenses", "$currency $expenses", financeColors.expense)
-            FinanceAmount("Net savings", "$currency $savings",
-                if (savings.startsWith("-")) financeColors.expense else financeColors.savings)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 280.dp && fontScale < 1.3f) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SummaryMetricCell(incomeLabel, formatCurrencyAmount(currency, income), financeColors.income, Modifier.weight(1f))
+                    VerticalDivider(
+                        Modifier.height(36.dp).padding(horizontal = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    SummaryMetricCell(expensesLabel, formatCurrencyAmount(currency, expenses), financeColors.expense, Modifier.weight(1f))
+                    VerticalDivider(
+                        Modifier.height(36.dp).padding(horizontal = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    SummaryMetricCell(savingsLabel, formatCurrencyAmount(currency, savings), savingsColor, Modifier.weight(1f))
+                }
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    FinanceAmount(incomeLabel, formatCurrencyAmount(currency, income), financeColors.income)
+                    FinanceAmount(expensesLabel, formatCurrencyAmount(currency, expenses), financeColors.expense)
+                    FinanceAmount(savingsLabel, formatCurrencyAmount(currency, savings), savingsColor)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ReportCards(report: PlanningSnapshot.Report) {
-    Text(stringResource(R.string.planning_range, report.start, report.end))
-    SummaryCard(report.currency, report.income, report.expenses, report.savings)
-    CashFlowChart(report.currency, report.trend)
-    CategoryBars(report.currency, report.categories)
-    FinanceCard {
-        Text(stringResource(R.string.planning_budget_comparison), style = MaterialTheme.typography.titleMedium)
-        if (report.budgets.isEmpty()) Text(stringResource(R.string.budgets_empty))
-        report.budgets.forEach { row ->
-            Text(row.month, style = MaterialTheme.typography.labelMedium)
-            BudgetProgress(row)
-        }
-    }
-    FinanceCard {
-        Text(stringResource(R.string.planning_goals), style = MaterialTheme.typography.titleMedium)
-        if (report.goals.isEmpty()) Text(stringResource(R.string.planning_goals_empty))
-        report.goals.forEach { goal ->
-            Text(stringResource(R.string.planning_goal_comparison, goal.name, report.currency, goal.contributed, goal.target))
-        }
+private fun SummaryMetricCell(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

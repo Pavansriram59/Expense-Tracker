@@ -4,12 +4,41 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ConflictException, NotFoundException
+from app.core.exceptions import ConflictException, NotFoundException, ValidationException
 from app.modules.accounts.models import Account
-from app.modules.accounts.schemas import AccountCreate, AccountUpdate
+from app.modules.accounts.schemas import AccountCreate, AccountType, AccountUpdate
+from app.modules.transactions.models import Transaction
+from app.modules.transactions.postings import BALANCE_LIMIT, lock_owner
+
+
+async def _net_confirmed_effects(db: AsyncSession, owner: UUID, account_id: UUID) -> Decimal:
+    """Sum signed effects of all non-voided transactions touching this account."""
+    rows = await db.execute(
+        select(
+            Transaction.transaction_type,
+            Transaction.account_id,
+            Transaction.to_account_id,
+            Transaction.amount,
+        ).where(
+            Transaction.user_id == owner,
+            Transaction.voided_at.is_(None),
+            or_(Transaction.account_id == account_id, Transaction.to_account_id == account_id),
+        )
+    )
+    total = Decimal("0.00")
+    for tx_type, source_id, dest_id, amount in rows.all():
+        value = Decimal(amount)
+        if tx_type == "TRANSFER":
+            if source_id == account_id:
+                total -= value
+            if dest_id == account_id:
+                total += value
+        elif source_id == account_id:
+            total += value if tx_type == "INCOME" else -value
+    return total
 
 
 class AccountService:
@@ -48,7 +77,9 @@ class AccountService:
     async def update(
         self, db: AsyncSession, owner: UUID, account_id: UUID, payload: AccountUpdate
     ) -> Account:
-        """Update only allowed metadata on an active account."""
+        """Update allowed metadata and optionally recompute balance from a new opening balance."""
+        if payload.opening_balance is not None:
+            await lock_owner(db, owner)
         account = await self.get(db, owner, account_id, lock=True)
         if account.archived_at is not None:
             raise ConflictException("Account is archived.", code="ACCOUNT_ARCHIVED")
@@ -56,6 +87,19 @@ class AccountService:
             account.name = payload.name
         if "account_number_suffix" in payload.model_fields_set:
             account.account_number_suffix = payload.account_number_suffix
+        if payload.opening_balance is not None:
+            new_opening = Decimal(payload.opening_balance)
+            if account.account_type == AccountType.CREDIT_CARD.value and new_opening > 0:
+                raise ValidationException("An opening card liability must be zero or negative.")
+            if account.account_type != AccountType.CREDIT_CARD.value and new_opening < 0:
+                raise ValidationException("An opening asset balance must be zero or positive.")
+            new_balance = new_opening + await _net_confirmed_effects(db, owner, account.id)
+            if abs(new_balance) > BALANCE_LIMIT:
+                raise ConflictException(
+                    "Account balance would exceed storage limits.", code="BALANCE_LIMIT"
+                )
+            account.opening_balance = new_opening
+            account.current_balance = new_balance
         await db.flush()
         await db.refresh(account)
         return account
