@@ -16,6 +16,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
+import com.financetracker.BuildConfig
 import com.financetracker.data.planning.BillNotifications
 import com.financetracker.presentation.accounts.AccountsRoute
 import com.financetracker.presentation.accounts.AccountsViewModel
@@ -138,12 +139,23 @@ class MainActivity : ComponentActivity() {
 
     private fun consumeGmailReturn(incoming: Intent) {
         if (incoming.action != Intent.ACTION_VIEW) return
+        val uri = incoming.data ?: return
         val base = incoming.dataString ?: return
         val extraFragment = incoming.getStringExtra(GMAIL_FRAGMENT_EXTRA)
         // Do not save the one-time opaque result in activity state or logs.
         incoming.data = null
         incoming.removeExtra(GMAIL_FRAGMENT_EXTRA)
-        val callback = if (!base.contains('#') && !extraFragment.isNullOrEmpty()) "$base#$extraFragment" else base
+        val rawFragment = uri.encodedFragment?.takeIf { it.isNotEmpty() } ?: extraFragment
+        val callback = when {
+            // Security note: only the short-lived, session-bound opaque proof crosses this handoff;
+            // the backend requires the matching signed-in session to complete the OAuth flow.
+            uri.scheme == "truespend" && uri.authority == "gmail" &&
+                (uri.encodedPath.isNullOrEmpty() || uri.encodedPath == "/") &&
+                uri.encodedQuery == null && !rawFragment.isNullOrEmpty() ->
+                "https://${BuildConfig.GMAIL_LINK_HOST}/gmail#$rawFragment"
+            !base.contains('#') && !extraFragment.isNullOrEmpty() -> "$base#$extraFragment"
+            else -> base
+        }
         gmailViewModel.acceptReturn(callback)
     }
 

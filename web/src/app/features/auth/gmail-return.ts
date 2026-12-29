@@ -23,9 +23,9 @@ export class GmailReturn {
     if (window.location.protocol !== 'https:') return null;
     const raw = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
     if (!raw || !FRAGMENT_PATTERN.test(raw)) return null;
-    const host = window.location.hostname;
-    const url = `intent://${host}/gmail#Intent;scheme=https;package=com.financetracker.debug;S.truespend_gmail_fragment=${encodeURIComponent(raw)};end`;
-    return this.sanitizer.bypassSecurityTrustUrl(url);
+    // Security note: carries only the short-lived, single-use, session-bound opaque proof
+    // (never an OAuth code or provider token), avoiding Chrome's HTTPS intent:// Play Store fallback.
+    return this.sanitizer.bypassSecurityTrustUrl(`truespend://gmail#${raw}`);
   }
 }
 
