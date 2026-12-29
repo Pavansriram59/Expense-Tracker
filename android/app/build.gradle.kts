@@ -1,6 +1,6 @@
 import java.net.URI
 
-plugins {
+    plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
@@ -12,7 +12,7 @@ plugins {
 
 val gmailLinkHost = providers.gradleProperty("FINANCE_GMAIL_ANDROID_HOST")
     .orElse(providers.environmentVariable("FINANCE_GMAIL_ANDROID_HOST"))
-    .getOrElse("links.example.invalid")
+    .getOrElse("truespend.pavansriram08.workers.dev")
 require(gmailLinkHost.matches(Regex("[a-z0-9-]+(\\.[a-z0-9-]+)+"))) {
     "FINANCE_GMAIL_ANDROID_HOST must be a lowercase HTTPS App Link hostname."
 }
@@ -56,7 +56,7 @@ android {
             applicationIdSuffix = ".debug"
             buildConfigField(
                 "String", "API_BASE_URL",
-                backendUrl("FINANCE_DEBUG_API_BASE_URL", "http://10.0.2.2:8000/api/v1/", allowLocalHttp = true),
+                backendUrl("FINANCE_DEBUG_API_BASE_URL", "https://truespend-zez7.onrender.com/api/v1/", allowLocalHttp = true),
             )
         }
         release {

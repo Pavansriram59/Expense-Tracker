@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-12-28 — Android debug APK default Render API URL
+
+**Scope:** android, docs
+
+- Updated the Android `debug` default `API_BASE_URL` in `android/app/build.gradle.kts` to `https://truespend-zez7.onrender.com/api/v1/` (local HTTP overrides via `FINANCE_DEBUG_API_BASE_URL` remain supported).
+- Increased OkHttp timeouts in `NetworkModule.kt` (30s connect, 60s read/write) to accommodate Render free-tier cold starts.
+- Restored `android/gradle/wrapper/gradle-wrapper.properties` from Gradle 9.7.1 back to Gradle 8.13 to restore compatibility with AGP 8.11.1 (`InternalProblems` sync failure).
+- Configured default `FINANCE_GMAIL_ANDROID_HOST` to `truespend.pavansriram08.workers.dev` and added `web/src/.well-known/assetlinks.json` (served via `web/angular.json`) for the debug APK's Android App Link.
+
 ## 2026-12-27 — Local development quick start
 
 **Scope:** docs

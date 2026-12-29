@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.financetracker.debug",
+      "sha256_cert_fingerprints": [
+        "7C:39:B2:56:E9:AC:36:F1:67:C1:2C:59:E0:A7:0A:E8:1B:BC:B6:58:70:24:7B:67:F6:7E:48:8E:DD:0A:FC:42"
+      ]
+    }
+  }
+]
