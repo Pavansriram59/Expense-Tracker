@@ -14,6 +14,7 @@
 - Restored `android/gradle/wrapper/gradle-wrapper.properties` from Gradle 9.7.1 back to Gradle 8.13 to restore compatibility with AGP 8.11.1 (`InternalProblems` sync failure).
 - Configured default `FINANCE_GMAIL_ANDROID_HOST` to `truespend.pavansriram08.workers.dev` and added `web/src/.well-known/assetlinks.json` (served via `web/angular.json`) for the debug APK's Android App Link.
 - Added an unguarded `/gmail` return-to-app bridge page in `web/src/app/features/auth/gmail-return.*` (preserving the OAuth proof fragment via an Android `intent://` extra) and navigated Android back to `Dashboard` automatically after Gmail connects.
+- Switched the `/gmail` bridge button to the `truespend://gmail#...` return scheme (with matching Android intent filter) to avoid Chrome redirecting `intent://` HTTPS links to Google Play Store ("Item not found") and support both debug and release package IDs.
 
 ## 2026-12-27 — Local development quick start
 
