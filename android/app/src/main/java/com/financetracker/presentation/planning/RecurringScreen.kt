@@ -38,9 +38,9 @@ import com.financetracker.presentation.components.formatCurrencyAmount
 import com.financetracker.presentation.screens.FinanceScreen
 import com.financetracker.presentation.theme.financeColors
 import com.financetracker.presentation.transactions.LedgerSelect
+import com.financetracker.domain.transactions.IstZone
 import com.financetracker.R
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.util.UUID
 
 private val overview = PlanningQuery.Recurring
@@ -191,7 +191,7 @@ private fun ScheduleCard(
             formatCurrencyAmount(rule.currency, rule.amount))
         FinanceBadge(rule.status.lowercase().replaceFirstChar(Char::uppercaseChar),
             if (rule.status == "ACTIVE") financeColors.income else financeColors.warning)
-        rule.nextDue?.let { Text("Next due: $it (UTC)") }
+        rule.nextDue?.let { Text("Next due: $it") }
         FlowRow {
             TextButton(onClick = onHistory) { Text("History") }
             if (rule.status != "CANCELLED") {
@@ -216,7 +216,7 @@ private fun ScheduleEditor(
     var type by rememberSaveable { mutableStateOf(row?.type ?: "EXPENSE") }
     var amount by rememberSaveable { mutableStateOf(row?.amount.orEmpty()) }
     var frequency by rememberSaveable { mutableStateOf(row?.frequency ?: "MONTHLY") }
-    var start by rememberSaveable { mutableStateOf(row?.start ?: LocalDate.now(ZoneOffset.UTC).toString()) }
+    var start by rememberSaveable { mutableStateOf(row?.start ?: LocalDate.now(IstZone).toString()) }
     var end by rememberSaveable { mutableStateOf(row?.end.orEmpty()) }
     var category by rememberSaveable { mutableStateOf(row?.category.orEmpty()) }
     var lead by rememberSaveable { mutableStateOf(row?.lead?.toString().orEmpty()) }
@@ -238,8 +238,8 @@ private fun ScheduleEditor(
                 .map { it to it.lowercase() }) { frequency = it }
             FinanceTextField(amount, { amount = it }, "Expected amount")
             FinanceTextField(category, { category = it }, "Category (optional)")
-            FinanceTextField(start, { start = it }, "Start (UTC, YYYY-MM-DD)")
-            FinanceTextField(end, { end = it }, "End (optional, UTC)")
+            FinanceTextField(start, { start = it }, "Start (YYYY-MM-DD)")
+            FinanceTextField(end, { end = it }, "End (optional)")
             FinanceTextField(lead, { lead = it }, "Reminder lead days (optional)")
         }
     }
@@ -250,7 +250,7 @@ private fun PaymentEditor(
     payment: RecurringPayment, matches: List<RecurringOption>, state: PlanningState, close: () -> Unit,
     save: (PlanningChange.ConfirmPayment) -> Unit,
 ) {
-    var date by rememberSaveable { mutableStateOf(LocalDate.now(ZoneOffset.UTC).toString()) }
+    var date by rememberSaveable { mutableStateOf(LocalDate.now(IstZone).toString()) }
     var existing by rememberSaveable { mutableStateOf("") }
     val keys = remember { mutableMapOf<Pair<String?, String?>, String>() }
     PlanningEditor("Confirm payment", state, close, onSave = {
@@ -263,7 +263,7 @@ private fun PaymentEditor(
         Text("Record a real payment, or link an existing transaction.")
         LedgerSelect("Existing payment", existing, !state.saving, listOf("" to "Record a payment") +
             matches.map { it.id to it.label }) { existing = it }
-        if (existing.isBlank()) FinanceTextField(date, { date = it }, "Actual payment date (UTC)")
+        if (existing.isBlank()) FinanceTextField(date, { date = it }, "Actual payment date")
     }
 }
 
@@ -298,7 +298,7 @@ private fun RecurringHistory(rows: List<RecurringPayment>, offset: Int, page: (I
 @Composable
 private fun PaymentSummary(item: RecurringPayment) {
     Text(item.name, style = MaterialTheme.typography.titleMedium)
-    FinanceAmount("Due ${item.due} (UTC)", formatCurrencyAmount(item.currency, item.amount))
+    FinanceAmount("Due ${item.due}", formatCurrencyAmount(item.currency, item.amount))
     FinanceBadge(item.status.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercaseChar),
         if (item.status == "CONFIRMED") financeColors.income else financeColors.warning)
     if (item.attempts > 0) Text("Confirmation attempts: ${item.attempts}")

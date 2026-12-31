@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { Contribution, GoalView, PlanningApi } from '../../core/api/planning-api';
 import { requestState } from '../../core/api/request-state';
 import { BrowserSession } from '../../core/api/session';
+import { formatIstIsoDate } from '../../models/date';
 import { decimalCurrency } from '../../models/money';
 import { openEditor } from '../../shared/editor';
 import { RequestStatus } from '../../shared/request-status';
@@ -32,7 +33,7 @@ export class SavingsGoals {
   readonly contributions = computed(() => {
     const current = this.goals.value()?.find(goal => goal.id === this.historyId());
     return moneyTrend((this.history.value() ?? []).slice().reverse().map(entry => ({
-      label: entry.created_at.slice(0, 10), amount: entry.amount,
+      label: formatIstIsoDate(entry.created_at), amount: entry.amount,
     })), 'Contribution', current?.currency ?? 'INR');
   });
 

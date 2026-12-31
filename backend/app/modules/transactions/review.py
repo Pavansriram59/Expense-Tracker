@@ -11,7 +11,7 @@ from app.core.exceptions import (
     NotFoundException,
     ValidationException,
 )
-from app.modules.finance_periods import midnight
+from app.modules.finance_periods import ist_midnight
 from app.modules.accounts.models import Account
 from app.modules.ingestion.contracts import NormalizedTransaction, SourceMetadata
 from app.modules.ingestion.repository import PendingCandidate
@@ -81,7 +81,7 @@ async def matches(db: AsyncSession, owner: UUID, candidate_id: UUID) -> list[Can
         imports.append(CandidateMatch(
             candidate_id=occurrence.id, occurrence_id=occurrence.id,
             transaction_id=item.posting.id if item.posting else None, source="MANUAL",
-            merchant=occurrence.snapshot["name"], timestamp=midnight(occurrence.due_date),
+            merchant=occurrence.snapshot["name"], timestamp=ist_midnight(occurrence.due_date),
             reasons=["RECURRING_PAYMENT"],
         ))
     return imports[:25]

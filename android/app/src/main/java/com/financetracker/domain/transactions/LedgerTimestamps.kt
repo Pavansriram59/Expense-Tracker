@@ -8,6 +8,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Canonical display timezone for the user interface (India Standard Time). */
+internal val IstZone: ZoneId = ZoneId.of("Asia/Kolkata")
+
 private val DateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ENGLISH)
 private val ShortMonthDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
@@ -24,26 +27,26 @@ internal fun parseUtcInstant(value: String): Instant? {
 internal fun normalizeUtcTimestamp(value: String): String? = parseUtcInstant(value)?.toString()
 
 /** Formats an ISO-8601 timestamp as `YYYY-MM-DD` in [zone], falling back to the leading 10 characters. */
-internal fun formatTransactionDate(raw: String, zone: ZoneId = ZoneId.systemDefault()): String {
+internal fun formatTransactionDate(raw: String, zone: ZoneId = IstZone): String {
     val instant = parseUtcInstant(raw) ?: return raw.trim().take(10)
     return instant.atZone(zone).format(DateFormatter)
 }
 
 /** Formats an ISO-8601 timestamp as `h:mm AM/PM` in [zone], or null when unparseable. */
-internal fun formatTransactionTime(raw: String, zone: ZoneId = ZoneId.systemDefault()): String? {
+internal fun formatTransactionTime(raw: String, zone: ZoneId = IstZone): String? {
     val instant = parseUtcInstant(raw) ?: return null
     return instant.atZone(zone).format(TimeFormatter).uppercase(Locale.ENGLISH)
 }
 
 /** Formats an ISO-8601 timestamp as `YYYY-MM-DD · h:mm AM/PM` in [zone] for display. */
-internal fun formatTransactionDateTime(raw: String, zone: ZoneId = ZoneId.systemDefault()): String {
+internal fun formatTransactionDateTime(raw: String, zone: ZoneId = IstZone): String {
     val date = formatTransactionDate(raw, zone)
     val time = formatTransactionTime(raw, zone) ?: return date
     return "$date · $time"
 }
 
 /** Formats an ISO-8601 timestamp as `MMM d · h:mm AM/PM` (e.g. `Dec 25 · 11:55 AM`) for compact rows. */
-internal fun formatCompactTransactionDateTime(raw: String, zone: ZoneId = ZoneId.systemDefault()): String {
+internal fun formatCompactTransactionDateTime(raw: String, zone: ZoneId = IstZone): String {
     val instant = parseUtcInstant(raw) ?: return raw.trim().take(10)
     val date = instant.atZone(zone).format(ShortMonthDateFormatter)
     val time = formatTransactionTime(raw, zone) ?: return date
@@ -58,7 +61,7 @@ internal fun formatCompactTransactionDateTime(raw: String, zone: ZoneId = ZoneId
 internal fun replaceDateKeepingTime(
     newDateText: String,
     baseTimestamp: String,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId = IstZone,
 ): String {
     val trimmed = newDateText.trim()
     val date = runCatching { LocalDate.parse(trimmed, DateFormatter) }.getOrNull() ?: return trimmed

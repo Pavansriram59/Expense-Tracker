@@ -18,6 +18,7 @@ import com.financetracker.domain.planning.GoalInput
 import com.financetracker.domain.planning.PlanningChange
 import com.financetracker.domain.planning.PlanningQuery
 import com.financetracker.domain.planning.PlanningSnapshot
+import com.financetracker.domain.transactions.formatTransactionDate
 import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceButton
 import com.financetracker.presentation.components.FinanceCard
@@ -149,7 +150,7 @@ internal fun HistoryRoute(
         if (snapshot?.items?.isEmpty() == true) PlanningEmpty(stringResource(R.string.planning_history_empty))
         snapshot?.items?.forEach { contribution ->
             FinanceCard { Text(stringResource(R.string.planning_history_entry,
-                contribution.createdAt.take(10), formatCurrencyAmount(currency, contribution.amount))) }
+                formatTransactionDate(contribution.createdAt), formatCurrencyAmount(currency, contribution.amount))) }
         }
     }
 }

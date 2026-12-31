@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException, NotFoundException, ValidationException
 from app.modules.accounts.models import Account
-from app.modules.recurring.calendar import today_utc
+from app.modules.recurring.calendar import today_ist
 from app.modules.recurring.models import Occurrence, ReminderPreference, Schedule
 from app.modules.recurring.processing import materialize, planned_date, schedules_for
 from app.modules.recurring.schemas import OccurrenceView, Preferences, ScheduleInput, ScheduleView, StateInput, Workspace
@@ -93,7 +93,7 @@ def _schedule_view(row: Schedule, next_due: date | None) -> ScheduleView:
 
 async def views(db: AsyncSession, owner: UUID, rows: list[Schedule]) -> list[ScheduleView]:
     """Get the next calendar date without dropping the already processed preview."""
-    today = today_utc()
+    today = today_ist()
     upcoming = dict((await db.execute(select(Occurrence.schedule_id, func.min(Occurrence.due_date)).outerjoin(
         Transaction, and_(Transaction.id == Occurrence.transaction_id, Transaction.voided_at.is_(None)),
     ).where(
@@ -114,7 +114,7 @@ async def save(
         raise NotFoundException("Account not found.", code="ACCOUNT_NOT_FOUND")
     if account.archived_at is not None:
         raise ValidationException("Select an active account.")
-    today = today_utc()
+    today = today_ist()
     row = await owned_schedule(db, owner, schedule_id) if schedule_id else Schedule(user_id=owner, status="ACTIVE", version=0)
     effective = body.start_date
     if schedule_id:
@@ -167,7 +167,7 @@ async def change_state(db: AsyncSession, owner: UUID, schedule_id: UUID, body: S
 
 async def upcoming(db: AsyncSession, owner: UUID) -> list[OccurrenceView]:
     """Return active unconfirmed expectations and reminders in due order."""
-    today = today_utc()
+    today = today_ist()
     prefs = await preferences(db, owner)
     query = occurrence_query().where(
         Occurrence.user_id == owner, Schedule.status == "ACTIVE", Transaction.id.is_(None),
@@ -183,7 +183,7 @@ async def upcoming(db: AsyncSession, owner: UUID) -> list[OccurrenceView]:
 async def sync(db: AsyncSession, owner: UUID) -> Workspace:
     """Advance all due schedules under the same lock as ledger confirmation."""
     await lock_owner(db, owner)
-    today = today_utc()
+    today = today_ist()
     rows = await schedules_for(db, owner)
     horizon = today + timedelta(days=30)
     for row in rows:
@@ -198,7 +198,7 @@ async def history(db: AsyncSession, owner: UUID, schedule_id: UUID, offset: int)
     """Page through the original expected dates and their current outcomes."""
     await lock_owner(db, owner, read=True)
     await owned_schedule(db, owner, schedule_id)
-    prefs, today = await preferences(db, owner), today_utc()
+    prefs, today = await preferences(db, owner), today_ist()
     query = occurrence_query().where(
         Occurrence.user_id == owner, Occurrence.schedule_id == schedule_id,
     ).order_by(Occurrence.due_date.desc()).offset(offset).limit(100)
@@ -211,4 +211,4 @@ async def dismiss(db: AsyncSession, owner: UUID, occurrence_id: UUID) -> Occurre
     row, schedule, posting = await owned_occurrence(db, owner, occurrence_id)
     row.dismissed = True
     await db.flush()
-    return view_occurrence(row, schedule, posting, await preferences(db, owner), today_utc())
+    return view_occurrence(row, schedule, posting, await preferences(db, owner), today_ist())

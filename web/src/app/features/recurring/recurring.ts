@@ -9,6 +9,7 @@ import { FinanceApi, RealAccount } from '../../core/api/finance-api';
 import { Occurrence, RecurringApi, RecurringWorkspace, ReminderPreferences, Schedule, ScheduleInput, ScheduleStatus } from '../../core/api/recurring-api';
 import { apiError, requestState } from '../../core/api/request-state';
 import { Category } from '../../models/finance';
+import { formatIstIsoDate, istToday } from '../../models/date';
 import { decimalCurrency } from '../../models/money';
 import { openEditor, options } from '../../shared/editor';
 import { RequestStatus } from '../../shared/request-status';
@@ -63,8 +64,8 @@ export class Recurring {
         { key: 'category', label: 'Category', value: row?.category ?? '', optional: true, options: options(['', ...categories]) },
         { key: 'frequency', label: 'Frequency', value: row?.frequency ?? 'MONTHLY',
           options: options(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']) },
-        { key: 'starts', label: 'Start date (UTC)', type: 'date', value: row?.start_date ?? today() },
-        { key: 'ends', label: 'End date (UTC)', type: 'date', optional: true, value: row?.end_date ?? '' },
+        { key: 'starts', label: 'Start date', type: 'date', value: row?.start_date ?? today() },
+        { key: 'ends', label: 'End date', type: 'date', optional: true, value: row?.end_date ?? '' },
         { key: 'lead', label: 'Reminder lead days (blank uses default)', type: 'number', optional: true,
           value: row?.reminder_days?.toString() ?? '' },
       ],
@@ -106,10 +107,10 @@ export class Recurring {
         title: 'Confirm payment: ' + row.name,
         message: 'Select a posted transaction if you already recorded this payment. Otherwise, only record money that actually moved.',
         fields: [
-          { key: 'date', label: 'Actual payment date (UTC)', type: 'date', value: today() },
+          { key: 'date', label: 'Actual payment date', type: 'date', value: today() },
           { key: 'posting', label: 'Existing transaction', optional: true, options: [
             { value: '', label: 'Record a payment' }, ...matches.map(item => ({
-              value: item.id, label: (item.description ?? 'Transaction') + ' · ' + item.transaction_date.slice(0, 10),
+              value: item.id, label: (item.description ?? 'Transaction') + ' · ' + formatIstIsoDate(item.transaction_date),
             })),
           ] },
         ],
@@ -156,4 +157,4 @@ export class Recurring {
   }
 }
 
-function today(): string { return new Date().toISOString().slice(0, 10); }
+function today(): string { return istToday(); }

@@ -36,6 +36,7 @@ import com.financetracker.domain.transactions.ImportSearchResult
 import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.domain.transactions.LocalSmsObservation
 import com.financetracker.domain.transactions.Posting
+import com.financetracker.domain.transactions.formatTransactionDate
 import com.financetracker.domain.transactions.formatTransactionDateTime
 import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceButton
@@ -316,7 +317,7 @@ private fun SmsObservationSearchCard(observation: LocalSmsObservation, onPending
             }
         }
         val metadata = listOfNotNull(
-            observation.timestamp?.take(10),
+            observation.timestamp?.let(::formatTransactionDate),
             observation.externalReference?.takeIf(String::isNotBlank),
         ).joinToString(" · ")
         if (metadata.isNotEmpty()) {

@@ -150,7 +150,7 @@ async def test_report_filters_deduplicated_confirmed_payments(gmail: tuple[Async
     row = next(row for row in await pending(client, auth) if row["message_id"] == "rejected")
     assert (await decide(client, auth, row, action="REJECT")).status_code == 200
     await post(client, auth, draft(bank, "INCOME", "300", transaction_date="2026-01-31T19:30:00-05:00"), "income")
-    await post(client, auth, draft(bank, "EXPENSE", "42", transaction_date="2026-01-31T23:59:59Z"), "earlier")
+    await post(client, auth, draft(bank, "EXPENSE", "42", transaction_date="2026-01-31T18:29:59Z"), "earlier")
     voided = await post(client, auth, draft(bank, "EXPENSE", "55", transaction_date=TIME), "voided")
     assert (await client.delete(f"{TX}/{voided.json()['id']}", headers=auth)).status_code == 200
     assert (await client.get(CANDIDATES, headers=auth)).json()["items"]

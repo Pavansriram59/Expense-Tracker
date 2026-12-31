@@ -12,6 +12,7 @@ import com.financetracker.domain.planning.PlanningQuery
 import com.financetracker.domain.planning.PlanningRepository
 import com.financetracker.domain.planning.PlanningSnapshot
 import com.financetracker.domain.planning.RecurringOption
+import com.financetracker.domain.transactions.formatTransactionDate
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -71,7 +72,7 @@ internal class RoomPlanningRepository @Inject constructor(
         }
         is PlanningQuery.RecurringHistory -> PlanningSnapshot.RecurringHistory(recurring.history(token, query.id, query.offset))
         is PlanningQuery.RecurringMatches -> PlanningSnapshot.RecurringMatches(recurring.matches(token, query.id).map {
-            RecurringOption(it.id, "${it.description ?: "Transaction"} · ${it.date.take(10)}")
+            RecurringOption(it.id, "${it.description ?: "Transaction"} · ${formatTransactionDate(it.date)}")
         })
         is PlanningQuery.History -> PlanningSnapshot.History(api.history(token, query.goalId))
     }

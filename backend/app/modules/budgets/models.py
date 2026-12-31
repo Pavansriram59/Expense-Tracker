@@ -10,7 +10,7 @@ from app.db.base import GUID, Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class Budget(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """A limit for one currency, category and UTC calendar month."""
+    """A limit for one currency, category and IST calendar month."""
 
     __tablename__ = "budgets"
     __table_args__ = (

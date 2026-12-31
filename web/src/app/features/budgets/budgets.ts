@@ -7,6 +7,7 @@ import { BudgetView, PlanningApi } from '../../core/api/planning-api';
 import { requestState } from '../../core/api/request-state';
 import { BrowserSession } from '../../core/api/session';
 import { Category } from '../../models/finance';
+import { istCurrentMonth } from '../../models/date';
 import { decimalCurrency, paise } from '../../models/money';
 import { statementMonth } from '../../mocks/fixtures';
 import { FinanceStore } from '../../state/finance-store';
@@ -30,7 +31,7 @@ export class Budgets {
   private readonly dialog = inject(BrnDialogService);
   readonly request = requestState<BudgetView[]>();
   readonly catalog = requestState<Category[]>();
-  readonly month = signal(this.store.demo ? statementMonth : new Date().toISOString().slice(0, 7));
+  readonly month = signal(this.store.demo ? statementMonth : istCurrentMonth());
   readonly money = decimalCurrency;
   readonly rows = computed(() => this.store.demo ? demoBudgetRows(this.store) : this.request.value() ?? []);
 

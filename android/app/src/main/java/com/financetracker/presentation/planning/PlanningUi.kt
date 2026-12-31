@@ -10,11 +10,11 @@ import com.financetracker.presentation.components.FinanceErrorState
 import com.financetracker.presentation.components.FinanceLoadingState
 import com.financetracker.presentation.components.FinanceSheet
 import com.financetracker.presentation.components.FinanceSkeleton
+import com.financetracker.domain.transactions.IstZone
 import com.financetracker.R
 import java.time.YearMonth
-import java.time.ZoneOffset
 
-internal fun currentMonth(): String = YearMonth.now(ZoneOffset.UTC).toString()
+internal fun currentMonth(): String = YearMonth.now(IstZone).toString()
 
 @Composable
 internal fun PlanningStatus(state: PlanningState, onRetry: () -> Unit, onAccounts: () -> Unit) {

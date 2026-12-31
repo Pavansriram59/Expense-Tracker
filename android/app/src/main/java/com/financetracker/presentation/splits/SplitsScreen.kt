@@ -37,6 +37,7 @@ import com.financetracker.domain.splits.SplitBill
 import com.financetracker.domain.splits.SplitChange
 import com.financetracker.domain.splits.SplitStrategy
 import com.financetracker.domain.splits.SplitWorkspace
+import com.financetracker.domain.transactions.formatTransactionDate
 import com.financetracker.presentation.components.FinanceAmount
 import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
@@ -209,7 +210,7 @@ private fun CashHistory(data: SplitWorkspace, enabled: Boolean, edit: (Editor) -
             }
             val friend = data.friends.firstOrNull { it.id == event.friendId }?.name
             val name = if (friend == null) label else "$friend · $label"
-            Text("$name · ${formatCurrencyAmount(event.currency, event.amount)} · ${event.date.take(10)}")
+            Text("$name · ${formatCurrencyAmount(event.currency, event.amount)} · ${formatTransactionDate(event.date)}")
             if (event.kind == CashKind.RECEIPT && event.id !in reversed) {
                 TextButton(onClick = { edit(Editor.Reverse(event)) }, enabled = enabled) { Text("Reverse receipt") }
             }

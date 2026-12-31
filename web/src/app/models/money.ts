@@ -1,3 +1,5 @@
+import { istToday } from './date';
+
 /** Format integer paise as Indian rupees. */
 export function inr(paise: number, currency = 'INR'): string {
   return new Intl.NumberFormat('en-IN', {
@@ -12,11 +14,9 @@ export function paise(value: string): number {
   return (Number(whole) * 100 + Number(decimal.padEnd(2, '0'))) * (value.startsWith('-') ? -1 : 1);
 }
 
-/** Use the local calendar for user-entered transaction dates. */
+/** Use the IST calendar for user-entered transaction dates. */
 export function today(): string {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 10);
+  return istToday();
 }
 
 /** Allocate remainder paise deterministically, without changing the gross payment. */

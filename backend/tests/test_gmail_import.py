@@ -174,7 +174,7 @@ async def test_pagination_idempotency_and_candidate_compatibility(
         if operation == "messages":
             query = request.url.params
             assert query["maxResults"] == "5"
-            assert query["q"].startswith("after:1769903999 before:1770076800 ")
+            assert query["q"].startswith("after:1769884199 before:1770057000 ")
             if "pageToken" not in query:
                 return Response(200, json={"messages": [{"id": "pay-250"}, {"id": "broken"}], "nextPageToken": "next"})
             assert query["pageToken"] == "next"

@@ -10,10 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException, ConflictException, ValidationException
 from app.modules.accounts.models import Account
-from app.modules.finance_periods import midnight
+from app.modules.finance_periods import ist_midnight
 from app.modules.ingestion.contracts import NormalizedTransaction
 from app.modules.ingestion.repository import PendingCandidate
-from app.modules.recurring.calendar import today_utc
+from app.modules.recurring.calendar import today_ist
 from app.modules.recurring.matching import actual_day, attachable, link, merchant, same_payment
 from app.modules.recurring.models import ConfirmationAttempt, Occurrence
 from app.modules.recurring.schemas import AttemptView, ConfirmInput, OccurrenceView
@@ -31,7 +31,7 @@ async def confirm(
     """Serialize concurrent payment attempts and keep recoverable business failures."""
     await lock_owner(db, owner)
     row, schedule, posting = await owned_occurrence(db, owner, occurrence_id)
-    prefs, today = await preferences(db, owner), today_utc()
+    prefs, today = await preferences(db, owner), today_ist()
     digest = fingerprint(body)
     prior = await db.scalar(select(ConfirmationAttempt).where(
         ConfirmationAttempt.occurrence_id == row.id, ConfirmationAttempt.request_key == key,
@@ -94,7 +94,7 @@ async def _resolve(db: AsyncSession, row: Occurrence, body: ConfirmInput, today:
     draft = Draft(
         account_id=snapshot["account_id"], transaction_type=snapshot["transaction_type"], amount=snapshot["amount"],
         currency=snapshot["currency"], category=snapshot["category"], description=snapshot["name"],
-        transaction_date=midnight(payment_date),
+        transaction_date=ist_midnight(payment_date),
     )
     ledger_key = f"recurring:{row.id}:{sha256(key.encode()).hexdigest()}"
     posted = await TransactionService().create(db, row.user_id, draft, ledger_key, allow_separate=True)

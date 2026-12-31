@@ -2,13 +2,15 @@
 
 import base64
 import binascii
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from typing import Annotated
 
 import httpx
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
+
+from app.modules.finance_periods import ist_midnight
 
 from .gmail_parser import MAX_ALERT
 
@@ -91,8 +93,8 @@ class GmailMessage(BaseModel):
 
 
 def day_epoch(day: date) -> int:
-    """Convert a UTC date to Gmail's Unix-second query convention."""
-    return int(datetime.combine(day, time.min, tzinfo=UTC).timestamp())
+    """Convert an IST calendar date (00:00 IST) to Gmail's Unix-second query convention."""
+    return int(ist_midnight(day).timestamp())
 
 
 def _retry_after(value: str | None) -> int:
@@ -115,7 +117,7 @@ class GmailApi:
         self.http = http
 
     async def list_page(self, token: str, start: date, end: date, cursor: str | None) -> GmailPage:
-        """List one page of likely transaction alerts in a UTC delivery window."""
+        """List one page of likely transaction alerts in an IST delivery window."""
         # Widen the provider's second-granularity lower bound, then check exact milliseconds.
         query = f"after:{day_epoch(start) - 1} before:{day_epoch(end)} {_LOOKUP}"
         params = {"q": query, "maxResults": str(PAGE_SIZE)}

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs';
 import { Account, AccountKind, Category, Direction, Source, Transaction } from '../../models/finance';
+import { formatIstIsoDate } from '../../models/date';
 import { paise } from '../../models/money';
 import { apiRoot } from './config';
 
@@ -64,7 +65,7 @@ export function ledgerRow(row: WireTransaction): LedgerRow {
     id: row.id, name: row.description ?? (row.transaction_type === 'TRANSFER' ? 'Account transfer' : 'Transaction'),
     amount: paise(row.amount), accountId: row.account_id, categoryId: row.category ?? '',
     direction: row.transaction_type === 'TRANSFER' ? 'Transfer' : row.transaction_type === 'INCOME' ? 'Income' : 'Expense',
-    date: row.transaction_date.slice(0, 10), source: sources[0] ?? 'Manual', sources,
+    date: formatIstIsoDate(row.transaction_date), source: sources[0] ?? 'Manual', sources,
     occurredAt: row.transaction_date, status: row.status === 'VOIDED' ? 'Voided' : 'Posted', version: row.version, currency: row.currency, draft: row,
   };
 }
@@ -78,7 +79,7 @@ function candidateRow(row: WireCandidate): ReviewCandidate {
     id: row.id, name: draft?.description ?? row.facts.merchant ?? 'Imported transaction',
     amount: paise(draft?.amount ?? row.facts.amount), accountId: draft?.account_id ?? '', categoryId: draft?.category ?? '',
     direction: draft ? draft.transaction_type === 'INCOME' ? 'Income' : 'Expense' : observedDirection,
-    date: date.slice(0, 10), source: displaySources[row.source] ?? 'Other import',
+    date: date ? formatIstIsoDate(date) : '', source: displaySources[row.source] ?? 'Other import',
     sources: [...new Set((row.sources ?? [{ source: row.source }]).map(item => displaySources[item.source]))],
     occurredAt: date || undefined, status: 'Pending', version: row.version, currency: draft?.currency ?? row.facts.currency,
     draft: draft ?? undefined, confidence: Number(row.facts.parse_confidence), reference: row.facts.account_reference,

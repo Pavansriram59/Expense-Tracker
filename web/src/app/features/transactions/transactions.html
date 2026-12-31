@@ -39,7 +39,7 @@
         <thead hlmTHead role="rowgroup">
           <tr hlmTr role="row">
             <th hlmTh scope="col" role="columnheader" class="description">Description</th>
-            <th hlmTh scope="col" role="columnheader" class="date">{{ store.demo ? 'Date' : 'Date (UTC)' }}</th>
+            <th hlmTh scope="col" role="columnheader" class="date">Date</th>
             <th hlmTh scope="col" role="columnheader" class="account">Account</th>
             <th hlmTh scope="col" role="columnheader" class="source">Source</th>
             <th hlmTh scope="col" role="columnheader" class="status">Status</th>
@@ -55,9 +55,8 @@
                 @if (row.direction !== 'Transfer') { <small>{{ categoryName(row.categoryId) }}</small> }
               </td>
               <td hlmTd role="cell" class="date">
-                @if (row.date) {
-                  <time [attr.datetime]="row.date">{{ (row.date + 'T00:00:00Z') | date:'d MMM y':'UTC' }}</time>
-                  @if (!store.demo) { <span class="date-zone"> UTC</span> }
+                @if (row.occurredAt || row.date) {
+                  <time [attr.datetime]="row.occurredAt ?? row.date">{{ formatDate(row.occurredAt ?? row.date) }}</time>
                 } @else { Date unknown }
               </td>
               <td hlmTd role="cell" class="account">

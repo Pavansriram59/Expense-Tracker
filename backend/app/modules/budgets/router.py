@@ -21,7 +21,7 @@ async def get_budgets_status() -> dict[str, str | bool]:
 
 @router.get("")
 async def list_budgets(owner: Owner, db: Database, month: Month | None = None) -> list[BudgetView]:
-    """List limits and current progress for a UTC calendar month."""
+    """List limits and current progress for an IST calendar month."""
     return await service.list_owned(db, owner.id, month or current_month())
 
 

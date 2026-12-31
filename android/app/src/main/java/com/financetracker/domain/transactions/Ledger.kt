@@ -93,7 +93,7 @@ internal data class LedgerFilter(
 ) {
     fun validate(): String? {
         val dates = listOf(from, to).filter(String::isNotBlank)
-        if (dates.any { runCatching { Instant.parse(it) }.isFailure }) return "Use UTC timestamps for dates."
+        if (dates.any { runCatching { Instant.parse(it) }.isFailure }) return "Use valid ISO timestamps for dates."
         if (from.isNotBlank() && to.isNotBlank() && Instant.parse(from) > Instant.parse(to)) {
             return "The start date must not be after the end date."
         }

@@ -10,6 +10,7 @@ import { firstValueFrom, forkJoin, Observable } from 'rxjs';
 import { FinanceApi, LedgerRow, Page, RealAccount } from '../../core/api/finance-api';
 import { Allocation, CashEvent, FriendBalance, SplitApi, SplitBill, SplitShare } from '../../core/api/split-api';
 import { apiError, requestState } from '../../core/api/request-state';
+import { formatIstIsoDate } from '../../models/date';
 import { decimalCurrency, equalShares, inr, paise } from '../../models/money';
 import { FinanceStore } from '../../state/finance-store';
 import { entities, openEditor } from '../../shared/editor';
@@ -36,6 +37,7 @@ export class Splits {
   readonly requested = requestState<LedgerRow>();
   readonly page = signal(1);
   readonly inr = inr;
+  readonly formatDate = formatIstIsoDate;
   readonly creating = signal(false);
   readonly editing = signal<SplitBill | null>(null);
   readonly saving = signal(false);

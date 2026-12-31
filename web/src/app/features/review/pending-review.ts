@@ -16,6 +16,7 @@ import { CandidateMatch, Draft, FinanceApi, LedgerRow, Page, RealAccount, Review
 import { apiError, requestState } from '../../core/api/request-state';
 import { GmailDemo } from '../../mocks/gmail-demo';
 import { Category } from '../../models/finance';
+import { formatIstDateTime, formatIstIsoDate } from '../../models/date';
 import { inr, paise } from '../../models/money';
 import { openDetails } from '../../shared/details';
 import { entities, openEditor, options } from '../../shared/editor';
@@ -65,6 +66,11 @@ export class PendingReview {
     if (!this.demo && !this.request.loading()) this.request.retry();
   }
 
+  /** Format a candidate date or timestamp as `YYYY-MM-DD` in IST. */
+  formatDate(value: string): string {
+    return formatIstIsoDate(value);
+  }
+
   /** Show extracted account reference until the reviewer assigns an owned account. */
   accountName(row: ReviewCandidate): string {
     return this.choices()?.accounts.find(account => account.id === row.accountId)?.name ??
@@ -76,7 +82,7 @@ export class PendingReview {
     if (!this.demo || !this.canFindMatch(row)) return false;
     return this.rows().some(other => this.canFindMatch(other) && row.source !== other.source && compatible(row, {
       ...other, amount: paise(other.observedAmount), direction: other.observedDirection,
-    }) && row.observedDate.slice(0, 10) === other.observedDate.slice(0, 10))
+    }) && formatIstIsoDate(row.observedDate) === formatIstIsoDate(other.observedDate))
       || (this.demo && this.sandbox.posted().some(item => compatible(row, item)));
   }
 
@@ -108,7 +114,7 @@ export class PendingReview {
         this.reviewMessage(row, confirm, split),
       fields: [
         { key: 'merchant', label: 'Merchant or description', value: row.name },
-        { key: 'date', label: 'Date (UTC)', type: 'date', value: row.date },
+        { key: 'date', label: 'Date', type: 'date', value: row.occurredAt ? formatIstIsoDate(row.occurredAt) : row.date },
         { key: 'amount', label: 'Amount (' + row.currency + ')', value: (row.amount / 100).toFixed(2) },
         { key: 'account', label: 'Account', options: entities(accounts), value: row.accountId },
         { key: 'direction', label: 'Type', options: options(['Income', 'Expense']),
@@ -175,7 +181,8 @@ export class PendingReview {
       message: 'Link existing payments without posting again, or confirm an expected recurring payment.',
       fields: [{ key: 'target', label: 'Matching observation', options: matches.map(item => ({
         value: item.candidate_id,
-        label: [item.occurrence_id ? 'Recurring' : item.source, item.merchant, item.timestamp?.slice(0, 16), item.transaction_id ? 'Posted' : 'Pending',
+        label: [item.occurrence_id ? 'Recurring' : item.source, item.merchant,
+          item.timestamp ? formatIstDateTime(item.timestamp) : null, item.transaction_id ? 'Posted' : 'Pending',
           item.reasons.map(reason => reason.toLowerCase().replaceAll('_', ' ')).join(', ')]
           .filter(Boolean).join(' · '),
       })) }],
@@ -244,7 +251,8 @@ export class PendingReview {
     return {
       account_id: account.id, to_account_id: null, amount, currency: account.currency, category,
       transaction_type: direction === 'Income' ? 'INCOME' : 'EXPENSE',
-      transaction_date: values['date'] === row.date ? row.occurredAt ?? row.observedDate : values['date'] + 'T00:00:00Z',
+      transaction_date: values['date'] === (row.occurredAt ? formatIstIsoDate(row.occurredAt) : row.date)
+        ? row.occurredAt ?? row.observedDate : values['date'] + 'T00:00:00Z',
       description: values['merchant']!, notes: row.draft?.notes, payment_method: row.draft?.payment_method,
     };
   }

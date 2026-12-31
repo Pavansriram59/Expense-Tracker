@@ -3,12 +3,12 @@
 </div>
 <form class="filter-bar" aria-label="Analytics date range" (submit)="$event.preventDefault(); apply(start.value, end.value)">
   <label class="field">
-      <span class="field-label">From (UTC)</span>
+      <span class="field-label">From</span>
       <input hlmInput type="date" #start
       [value]="editedStart() ?? request.value()?.date_from ?? ''" (input)="editedStart.set(start.value)">
     </label>
   <label class="field">
-      <span class="field-label">Through (UTC)</span>
+      <span class="field-label">Through</span>
       <input hlmInput type="date" #end
       [value]="editedEnd() ?? request.value()?.date_to ?? ''" (input)="editedEnd.set(end.value)">
     </label>

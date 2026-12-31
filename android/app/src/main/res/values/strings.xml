@@ -46,7 +46,7 @@
     <string name="planning_cancel">Cancel</string>
     <string name="planning_delete">Delete</string>
     <string name="planning_edit">Edit</string>
-    <string name="planning_month">UTC month (YYYY-MM)</string>
+    <string name="planning_month">Month (YYYY-MM)</string>
     <string name="planning_apply_month">Apply month</string>
     <string name="planning_create_budget">Create budget</string>
     <string name="planning_edit_budget">Edit budget</string>
@@ -80,11 +80,11 @@
     <string name="planning_history_empty">No contributions yet</string>
     <string name="planning_history_entry">%1$s · %2$s</string>
     <string name="planning_analytics">Analytics</string>
-    <string name="planning_start_date">From UTC date (YYYY-MM-DD)</string>
-    <string name="planning_end_date">Through UTC date (YYYY-MM-DD)</string>
+    <string name="planning_start_date">From date (YYYY-MM-DD)</string>
+    <string name="planning_end_date">Through date (YYYY-MM-DD)</string>
     <string name="planning_apply_dates">Apply dates</string>
     <string name="planning_invalid_dates">Enter an ordered date range spanning no more than 24 months.</string>
-    <string name="planning_range">%1$s through %2$s (UTC)</string>
+    <string name="planning_range">%1$s through %2$s</string>
     <string name="planning_income">Income: %1$s %2$s</string>
     <string name="planning_expenses">Expenses: %1$s %2$s</string>
     <string name="planning_savings">Net savings: %1$s %2$s</string>
@@ -186,7 +186,7 @@
     <string name="insights_range_3m">3M</string>
     <string name="insights_range_6m">6M</string>
     <string name="insights_range_1y">1Y</string>
-    <string name="insights_range_custom">Custom UTC</string>
+    <string name="insights_range_custom">Custom range</string>
     <string name="insights_range_sheet_title">Report date range</string>
     <string name="insights_apply_range">Apply range</string>
     <string name="insights_change_range">Change date range</string>

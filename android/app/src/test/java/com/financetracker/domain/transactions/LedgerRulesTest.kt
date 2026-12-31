@@ -9,6 +9,7 @@ import com.financetracker.presentation.transactions.ledgerTitle
 import java.time.ZoneId
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -75,6 +76,18 @@ class LedgerRulesTest {
         assertEquals("2026-12-26 · 11:55 AM", formatTransactionDateTime(updated, ist))
         assertEquals("2026-12-", replaceDateKeepingTime("2026-12-", raw, ist))
         assertNull(formatTransactionTime("", ist))
+    }
+
+    @Test
+    fun defaultsTransactionFormattingToIstAcrossMidnightWithoutTimezoneLabels() {
+        val raw = "2026-12-30T19:00:00Z"
+        assertEquals("2026-12-31", formatTransactionDate(raw))
+        assertEquals("12:30 AM", formatTransactionTime(raw))
+        val dateTime = formatTransactionDateTime(raw)
+        assertEquals("2026-12-31 · 12:30 AM", dateTime)
+        assertFalse(dateTime.contains("UTC"))
+        assertFalse(dateTime.contains("IST"))
+        assertEquals("Dec 31 · 12:30 AM", formatCompactTransactionDateTime(raw))
     }
 
     @Test

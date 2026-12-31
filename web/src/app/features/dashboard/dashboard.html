@@ -6,7 +6,7 @@
         (valueChange)="selectMonth($event ?? month())" />
     } @else {
       <a hlmButton routerLink="/analytics">Explore analytics</a>
-      <label class="field"><span class="field-label">Statement month (UTC)</span>
+      <label class="field"><span class="field-label">Statement month</span>
         <input hlmInput type="month" min="1900-01" max="9998-12" #statement [value]="month()" (change)="selectMonth(statement.value)">
       </label>
     }
@@ -92,7 +92,7 @@
     <table class="ledger"><thead><tr><th>Transaction</th><th>Date</th><th>Source</th><th class="amount">Amount</th></tr></thead>
       <tbody>@for (row of recent(); track row.id) {
         <tr><td>{{ row.name }} @if (row.status === 'Pending') { <span class="badge pending">Pending</span> }</td>
-          <td>{{ row.date }}</td><td><app-source-label [source]="row.source" /></td>
+          <td>{{ formatDate(row.occurredAt ?? row.date) }}</td><td><app-source-label [source]="row.source" /></td>
           <td class="amount" [class.income]="row.direction === 'Income'">{{ row.direction === 'Transfer' ? '⇄ ' : row.direction === 'Income' ? '+' : '−' }}{{ money(row.amount, row.currency) }}</td></tr>
       }</tbody>
     </table>

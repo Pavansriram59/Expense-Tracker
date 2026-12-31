@@ -268,8 +268,8 @@ internal fun LedgerFilterSheet(
         val kinds: List<Pair<LedgerKind?, String>> = listOf(null to "All") + LedgerKind.entries.map { it to it.label }
         LedgerSelect("Type", draft.kind, !state.busy, kinds) { draft = draft.copy(kind = it) }
         LedgerField("Category", draft.category, !state.busy) { draft = draft.copy(category = it) }
-        LedgerField("From (UTC)", draft.from, !state.busy) { draft = draft.copy(from = it) }
-        LedgerField("To (UTC)", draft.to, !state.busy) { draft = draft.copy(to = it) }
+        LedgerField("From", draft.from, !state.busy) { draft = draft.copy(from = it) }
+        LedgerField("To", draft.to, !state.busy) { draft = draft.copy(to = it) }
         LedgerField("Minimum amount", draft.minimum, !state.busy, KeyboardType.Decimal) { draft = draft.copy(minimum = it) }
         LedgerField("Maximum amount", draft.maximum, !state.busy, KeyboardType.Decimal) { draft = draft.copy(maximum = it) }
     }

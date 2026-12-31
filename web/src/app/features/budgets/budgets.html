@@ -3,7 +3,7 @@
   <div class="flex flex-wrap items-end gap-3">
     @if (!store.demo) {
       <label class="field">
-      <span class="field-label">Budget month (UTC)</span>
+      <span class="field-label">Budget month</span>
       <input hlmInput type="month" min="1900-01" max="9998-12" #filter [value]="month()" (change)="selectMonth(filter.value)">
       </label>
     }

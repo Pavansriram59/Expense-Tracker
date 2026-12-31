@@ -3,9 +3,10 @@ import { HlmSelect } from '../../shared/helm-select';
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { FinanceApi, DashboardResponse, ledgerRow } from '../../core/api/finance-api';
+import { FinanceApi, DashboardResponse, LedgerRow, ledgerRow } from '../../core/api/finance-api';
 import { requestState } from '../../core/api/request-state';
 import { RequestStatus } from '../../shared/request-status';
+import { formatIstIsoDate, formatMonthLabel, istCurrentMonth } from '../../models/date';
 import { decimalCurrency, inr } from '../../models/money';
 import { FinanceStore } from '../../state/finance-store';
 import { Chart } from '../../shared/chart';
@@ -31,7 +32,7 @@ export class Dashboard {
   private readonly planning = inject(PlanningApi);
   readonly request = requestState<DashboardResponse>();
   readonly budgetRequest = requestState<BudgetView[]>();
-  readonly month = signal(this.store.demo ? statementMonth : new Date().toISOString().slice(0, 7));
+  readonly month = signal(this.store.demo ? statementMonth : istCurrentMonth());
   readonly currency = computed(() => this.request.value()?.currency ?? 'INR');
   readonly pending = computed(() => this.store.demo ? this.store.pendingCount() : this.request.value()?.pending_count ?? 0);
 
@@ -66,7 +67,7 @@ export class Dashboard {
     const totals = this.monthTotals(this.month());
     return { ...totals, savings: totals.income - totals.expense };
   });
-  readonly recent = computed(() => this.store.demo ? this.store.transactions().slice(0, 5).map(row => ({ ...row, currency: 'INR' })) : (this.request.value()?.recent_transactions ?? []).map(ledgerRow));
+  readonly recent = computed<LedgerRow[]>(() => this.store.demo ? this.store.transactions().slice(0, 5).map(row => ({ ...row, currency: 'INR' })) : (this.request.value()?.recent_transactions ?? []).map(ledgerRow));
   readonly categories = computed(() => !this.store.demo
     ? (this.request.value()?.categories ?? []).map(row => ({ name: row.name, value: Number(row.amount), exact: row.amount }))
     : this.store.data().categories.map(category => ({
@@ -94,11 +95,14 @@ export class Dashboard {
     return typeof value === 'number' ? (value / 100).toFixed(2) : value;
   }
 
-  /** Format an ISO statement month without local timezone drift. */
+  /** Format an ISO statement month in IST without local timezone drift. */
   monthLabel(month: string, short = false): string {
-    return new Intl.DateTimeFormat('en-IN', {
-      month: short ? 'short' : 'long', year: short ? undefined : 'numeric', timeZone: 'UTC',
-    }).format(new Date(month + '-01T00:00:00Z'));
+    return formatMonthLabel(month, short);
+  }
+
+  /** Format an ISO date or timestamp as `YYYY-MM-DD` in IST. */
+  formatDate(value: string): string {
+    return formatIstIsoDate(value);
   }
 
   private monthTotals(month: string) {

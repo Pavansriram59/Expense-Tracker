@@ -69,7 +69,7 @@ class AnalyticsService:
     async def report(
         self, db: AsyncSession, owner: UUID, currency: str, start: date, end: date,
     ) -> FinancialReport:
-        """Compare UTC monthly flows and budgets without counting virtual savings as expense."""
+        """Compare IST monthly flows and budgets without counting virtual savings as expense."""
         await lock_owner(db, owner, read=True)
         totals = await financial_months(db, owner, currency, start, end + timedelta(days=1))
         months = list(totals.values())

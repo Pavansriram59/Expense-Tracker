@@ -163,7 +163,7 @@
                   @if (row.kind === 'REVERSAL') { · Receipt reversal }
                   @if (reversed().has(row.id)) { · Reversed }
                 </td>
-                <td>{{ row.created_at.slice(0, 10) }}</td>
+                <td>{{ formatDate(row.created_at) }}</td>
                 <td class="amount">{{ money(row.amount, row.currency) }}
                   @if (row.kind === 'RECEIPT' && !reversed().has(row.id)) {
                     <button hlmButton (click)="reverse(row)" [disabled]="!canMutate()">Reverse receipt</button>

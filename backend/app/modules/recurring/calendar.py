@@ -1,12 +1,14 @@
-"""UTC calendar rules with stable monthly and leap-year anchors."""
+"""IST calendar rules with stable monthly and leap-year anchors."""
 
 from calendar import monthrange
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
+
+from app.modules.finance_periods import IST
 
 
-def today_utc() -> date:
-    """Return the service's current UTC business date."""
-    return datetime.now(UTC).date()
+def today_ist() -> date:
+    """Return the service's current IST business date."""
+    return datetime.now(IST).date()
 
 
 def next_date(anchor: date, frequency: str, floor: date) -> date:

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException
 from app.modules.accounts.models import Account
-from app.modules.finance_periods import midnight
+from app.modules.finance_periods import IST, ist_midnight
 from app.modules.ingestion.contracts import NormalizedTransaction
 from app.modules.recurring.models import Occurrence, Schedule
 from app.modules.recurring.processing import ensure_date, schedules_for
@@ -69,8 +69,8 @@ async def _nearby(
         Transaction, and_(Transaction.id == Occurrence.transaction_id, Transaction.voided_at.is_(None)),
     ).where(Occurrence.user_id == owner, or_(
         and_(Schedule.status == "ACTIVE", Occurrence.due_date.between(dates[0], dates[-1])),
-        and_(Transaction.transaction_date >= midnight(day),
-             Transaction.transaction_date < midnight(day + timedelta(days=1))),
+        and_(Transaction.transaction_date >= ist_midnight(day),
+             Transaction.transaction_date < ist_midnight(day + timedelta(days=1))),
     )).order_by(Occurrence.due_date, Occurrence.id)
     return [(row, posting) for row, posting in await db.execute(query)
             if posting is None or day in (row.due_date, actual_day(posting))]
@@ -81,7 +81,7 @@ async def draft_matches(db: AsyncSession, owner: UUID, draft: Draft) -> list[Mat
     label = merchant(draft.description)
     if not label or draft.transaction_type == "TRANSFER":
         return []
-    day = draft.transaction_date.date()
+    day = draft.transaction_date.astimezone(IST).date()
     return [
         Match(row, posting, row.due_date == day)
         for row, posting in await _nearby(db, owner, day, generate=True)
@@ -96,7 +96,7 @@ async def import_matches(
     """Require known payment facts and independent account or merchant corroboration."""
     if not facts.timestamp or facts.kind != "payment" or facts.direction is None:
         return []
-    day = facts.timestamp.date()
+    day = facts.timestamp.astimezone(IST).date()
     kind = "INCOME" if facts.direction == "credit" else "EXPENSE"
     rows = await _nearby(db, owner, day, generate=generate)
     relevant = [(row, posting) for row, posting in rows
@@ -123,10 +123,10 @@ async def attachable(db: AsyncSession, row: Occurrence, payment_date: date | Non
     """Prefer nearby unassigned payments without hiding a late payment."""
     snapshot = row.snapshot
     day = payment_date or row.due_date
-    exact_date = and_(Transaction.transaction_date >= midnight(day),
-                      Transaction.transaction_date < midnight(day + timedelta(days=1)))
-    nearby = and_(Transaction.transaction_date >= midnight(day - timedelta(days=7)),
-                  Transaction.transaction_date < midnight(day + timedelta(days=8)))
+    exact_date = and_(Transaction.transaction_date >= ist_midnight(day),
+                      Transaction.transaction_date < ist_midnight(day + timedelta(days=1)))
+    nearby = and_(Transaction.transaction_date >= ist_midnight(day - timedelta(days=7)),
+                  Transaction.transaction_date < ist_midnight(day + timedelta(days=8)))
     query = select(Transaction).outerjoin(Occurrence, Occurrence.transaction_id == Transaction.id).where(
         Transaction.user_id == row.user_id, Transaction.account_id == UUID(snapshot["account_id"]),
         Transaction.currency == snapshot["currency"], Transaction.transaction_type == snapshot["transaction_type"],
@@ -145,4 +145,4 @@ def link(row: Occurrence, posting: Transaction) -> None:
 
 def actual_day(posting: Transaction) -> date:
     """Normalize old naive date values in test databases."""
-    return posting.transaction_date.replace(tzinfo=posting.transaction_date.tzinfo or UTC).astimezone(UTC).date()
+    return posting.transaction_date.replace(tzinfo=posting.transaction_date.tzinfo or UTC).astimezone(IST).date()

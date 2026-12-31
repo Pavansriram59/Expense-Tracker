@@ -16,6 +16,7 @@ from app.modules.accounts.service import AccountService
 from app.modules.email_connections.models import ConnectedEmailAccount
 from app.modules.email_connections.providers import ProviderReauthRequired, ProviderUnavailable
 from app.modules.email_connections.service import EmailConnections, lock_owner, now
+from app.modules.finance_periods import IST
 from app.modules.transactions.reconciliation import stage_observation
 
 from .contracts import ObservationFacts, SourceMetadata
@@ -142,10 +143,10 @@ class GmailImports:
                 db.add(GmailSyncAlias(owner_id=owner, request_id=request.batch_id, target_id=active.batch_id))
                 return active
             checkpoint = await db.get(GmailHistoryCheckpoint, (owner, mailbox))
-        tomorrow = now().date() + timedelta(days=1)
+        tomorrow = now().astimezone(IST).date() + timedelta(days=1)
         start, end = request.date_from or tomorrow - timedelta(days=7), request.date_to or tomorrow
         if end > tomorrow:
-            raise ValidationException("The Gmail import date range cannot end after tomorrow UTC.")
+            raise ValidationException("The Gmail import date range cannot end after tomorrow.")
         batch = GmailImportBatch(
             owner_id=owner, batch_id=request.batch_id, mailbox=mailbox, date_from=start, date_to=end,
             status="running", pending_ids=[], at_last_page=False, attempts=0,
@@ -222,7 +223,7 @@ class GmailImports:
         except GmailFailure as error:
             if error.status != 404 or batch.coverage_gap:
                 raise
-            tomorrow = now().date() + timedelta(days=1)
+            tomorrow = now().astimezone(IST).date() + timedelta(days=1)
             batch.date_from, batch.date_to = tomorrow - timedelta(days=7), tomorrow
             batch.stage, batch.coverage_gap = "recovery", True
             batch.cursor = batch.history_start = batch.history_target = None

@@ -17,7 +17,7 @@ class SpendingCategory(BaseModel):
 
 
 class MonthTotals(BaseModel):
-    """Confirmed monetary flows for a UTC calendar month."""
+    """Confirmed monetary flows for an IST calendar month."""
 
     month: str
     income: str
@@ -38,7 +38,7 @@ class DashboardView(MonthTotals):
 
 
 class FinancialReport(BaseModel):
-    """Base-currency financial activity for an inclusive UTC date range."""
+    """Base-currency financial activity for an inclusive IST date range."""
 
     currency: str
     date_from: date

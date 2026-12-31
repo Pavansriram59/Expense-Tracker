@@ -1,7 +1,6 @@
 import { BrnDialogService } from '@spartan-ng/brain/dialog';
 import { HlmSelect } from '../../shared/helm-select';
 import { HlmButton, HlmInput } from '../../shared/helm-controls';
-import { DatePipe } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faEllipsis, faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
 import { HlmTableImports } from '../../shared/helm-table';
@@ -14,6 +13,7 @@ import { Draft, FinanceApi, LedgerRow, Page, RealAccount } from '../../core/api/
 import { requestState } from '../../core/api/request-state';
 import { RequestStatus } from '../../shared/request-status';
 import { Category, Direction } from '../../models/finance';
+import { formatIstDate, formatIstIsoDate, istToday } from '../../models/date';
 import { inr, paise, today } from '../../models/money';
 import { FinanceStore } from '../../state/finance-store';
 import { openDetails } from '../../shared/details';
@@ -22,7 +22,7 @@ import { StateMessage } from '../../shared/state-message';
 
 /** Searchable transaction ledger with mock manual entry and import review. */
 @Component({
-  imports: [DatePipe, FaIconComponent, HlmButton, HlmInput, HlmSelect, HlmTableImports, HlmBadge,
+  imports: [FaIconComponent, HlmButton, HlmInput, HlmSelect, HlmTableImports, HlmBadge,
     HlmDropdownMenuImports, StateMessage, RequestStatus, RouterLink],
   styleUrls: ['../../shared/helm-ledger.css', './transactions.css'], templateUrl: './transactions.html',
 })
@@ -115,6 +115,11 @@ export class Transactions {
   /** Resolve the category's current display name. */
   categoryName(id: string): string { return this.store.demo ? this.store.data().categories.find(row => row.id === id)?.name ?? 'Uncategorized' : id || 'Uncategorized'; }
 
+  /** Format a transaction date or timestamp in IST without a timezone suffix. */
+  formatDate(value: string): string {
+    return formatIstDate(value);
+  }
+
   /** Show amounts, provenance and review status without modifying the ledger. */
   details(row: LedgerRow): void {
     if (!this.store.demo && row.status !== 'Pending') {
@@ -180,7 +185,7 @@ export class Transactions {
 
   private liveDetails(row: LedgerRow) {
     return [
-      { label: 'Date', value: row.date }, { label: 'Account', value: this.accountName(row.accountId) },
+      { label: 'Date', value: formatIstIsoDate(row.occurredAt ?? row.date) }, { label: 'Account', value: this.accountName(row.accountId) },
       ...(row.draft?.to_account_id ? [{ label: 'Destination', value: this.accountName(row.draft.to_account_id) }] : []),
       { label: 'Amount', value: inr(row.amount, row.currency) }, { label: 'Type', value: row.direction },
       { label: 'Category', value: this.categoryName(row.categoryId) },
@@ -204,7 +209,7 @@ export class Transactions {
       action: review ? 'Post transaction' : transfer && !row ? 'Transfer funds' : undefined,
       fields: [
         { key: 'name', label: 'Description', value: row?.draft?.description ?? row?.name, optional: true },
-        { key: 'date', label: 'Date (UTC)', type: 'date', value: row?.date ?? new Date().toISOString().slice(0, 10) },
+        { key: 'date', label: 'Date', type: 'date', value: row?.occurredAt ? formatIstIsoDate(row.occurredAt) : row?.date ?? istToday() },
         { key: 'amount', label: 'Amount', value: row ? String(row.amount / 100) : '', type: 'text' },
         { key: 'account', label: 'Account', options: entities(accounts), value: row?.accountId },
         ...(transfer ? [{ key: 'to', label: 'Destination account', options: entities(accounts), value: row?.draft?.to_account_id ?? '' }] : [
@@ -243,7 +248,8 @@ export class Transactions {
     return {
       account_id: account.id, to_account_id: transfer ? destination!.id : null, currency: account.currency,
       transaction_type: transfer ? 'TRANSFER' : direction === 'Income' ? 'INCOME' : 'EXPENSE',
-      amount, transaction_date: date === row?.date && row?.occurredAt ? row.occurredAt : date + 'T00:00:00Z',
+      amount, transaction_date: date === (row?.occurredAt ? formatIstIsoDate(row.occurredAt) : row?.date) && row?.occurredAt
+        ? row.occurredAt : date + 'T00:00:00Z',
       category: transfer ? null : values['category'] === 'historical' ? row?.categoryId ?? null : chosen?.name ?? null,
       description: values['name'] || null, notes: row?.draft?.notes, payment_method: row?.draft?.payment_method,
     };

@@ -43,7 +43,7 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div><h2 id="import-history">Import history</h2>
       <p class="panel-sub">Last successful sync:
-        @if (lastSync()) { {{ lastSync() | date:'medium' }} }
+        @if (lastSync()) { {{ lastSync() | date:'medium':'+0530' }} }
         @else { Never }
       </p>
     </div>
@@ -67,22 +67,22 @@
         <button hlmButton brnCollapsibleTrigger>Import dates</button>
         <span class="muted import-window">
           @if (dateFrom() && dateTo()) {
-            {{ dateFrom() }} to before {{ dateTo() }} (UTC)
+            {{ dateFrom() }} to before {{ dateTo() }}
           } @else if (dateFrom() || dateTo()) {
             Select both dates.
-          } @else { Last 7 UTC calendar days }
+          } @else { Last 7 calendar days }
         </span>
       </div>
       <div brnCollapsibleContent class="flex flex-wrap gap-3 disclosure-content">
-        <label>From (UTC) <input hlmInput #start type="date" [disabled]="!!activeImport()" (input)="dateFrom.set(start.value)"></label>
-        <label>Until (exclusive UTC) <input hlmInput #end type="date" [disabled]="!!activeImport()" (input)="dateTo.set(end.value)"></label>
+        <label>From <input hlmInput #start type="date" [disabled]="!!activeImport()" (input)="dateFrom.set(start.value)"></label>
+        <label>Until (exclusive) <input hlmInput #end type="date" [disabled]="!!activeImport()" (input)="dateTo.set(end.value)"></label>
       </div>
     </div>
     @if (progress(); as batch) {
       <p class="status-note section-gap" role="status">{{ stageLabels[batch.stage] }} · {{ batchLabels[batch.status] }}:
         {{ batch.pages_processed }} pages read, {{ batch.staged }} new observations,
         {{ batch.duplicates }} already imported, {{ batch.skipped }} skipped, {{ batch.failed }} failed.
-        @if (batch.retry_at) { Retry after {{ batch.retry_at | date:'medium' }}. }
+        @if (batch.retry_at) { Retry after {{ batch.retry_at | date:'medium':'+0530' }}. }
         @if (batch.coverage_gap) { Gmail history expired. The recovery scan covers only seven days. }
         @if (batch.error_code && batch.status === 'failed') { Restart this import to retry from durable progress. }
       </p>
@@ -107,7 +107,7 @@
       <table class="ledger">
         <thead><tr><th scope="col">Attempt</th><th scope="col">Status</th><th scope="col">Gmail candidates</th></tr></thead>
         <tbody>@for (item of sandbox.imports(); track item.id) {
-          <tr><td>{{ item.at | date:'medium' }}</td><td>{{ item.status }} @if (item.error) { <small>{{ item.error }}</small> }</td><td>{{ item.imported }}</td></tr>
+          <tr><td>{{ item.at | date:'medium':'+0530' }}</td><td>{{ item.status }} @if (item.error) { <small>{{ item.error }}</small> }</td><td>{{ item.imported }}</td></tr>
         }</tbody>
       </table>
     </div>

@@ -26,7 +26,7 @@
     @if (workspace.more_due) { <p>Older schedules are still catching up. Refresh to process another batch.</p> }
     @if (workspace.upcoming.length) {
     <div class="table-scroll section-gap" role="region" aria-label="Expected payments table" tabindex="0"><table class="ledger">
-      <thead><tr><th>Payment</th><th>Due (UTC)</th><th>State</th><th class="amount">Amount</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Payment</th><th>Due</th><th>State</th><th class="amount">Amount</th><th>Actions</th></tr></thead>
       <tbody>
         @for (item of workspace.upcoming; track item.id) {
           <tr><td>{{ item.name }}<small class="block">{{ item.transaction_type === 'INCOME' ? 'Income' : 'Expense' }}</small>

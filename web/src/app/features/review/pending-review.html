@@ -47,7 +47,9 @@
                       directionMissing ? 'Unknown direction' : row.direction }}</span>
                     <span class="payment-date">
                       <span aria-hidden="true">· </span>
-                      @if (row.date) { <time [attr.datetime]="row.date">{{ row.date }} UTC</time> }
+                      @if (row.occurredAt || row.date) {
+                        <time [attr.datetime]="row.occurredAt ?? row.date">{{ formatDate(row.occurredAt ?? row.date) }}</time>
+                      }
                       @else { <span class="missing-detail">Date unknown</span> }
                     </span>
                   </div>

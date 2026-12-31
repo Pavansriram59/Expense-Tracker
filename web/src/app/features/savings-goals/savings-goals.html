@@ -33,7 +33,7 @@
             }
             <ul aria-label="Contribution history">
               @for (entry of entries; track entry.id) {
-                <li>{{ entry.created_at | date:'mediumDate':'UTC' }} · {{ money(entry.amount, goal.currency) }}</li>
+                <li>{{ entry.created_at | date:'mediumDate':'+0530' }} · {{ money(entry.amount, goal.currency) }}</li>
               } @empty { <li>No contributions yet.</li> }
             </ul>
           }

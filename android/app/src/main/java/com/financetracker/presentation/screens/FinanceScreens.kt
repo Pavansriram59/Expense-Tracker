@@ -69,8 +69,8 @@ import com.financetracker.presentation.theme.FinanceSpacing
 import com.financetracker.presentation.theme.FinanceTheme
 import com.financetracker.presentation.theme.financeColors
 import com.financetracker.presentation.transactions.CompactTransactionRow
+import com.financetracker.domain.transactions.IstZone
 import java.time.Instant
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -88,10 +88,10 @@ internal fun splitDisplayAmount(display: String): Pair<String, String> {
     }
 }
 
-/** Formats an ISO-8601 timestamp into a concise date label like "Dec 29". */
+/** Formats an ISO-8601 timestamp into a concise date label like "Dec 29" in IST. */
 internal fun formatCompactDate(isoDate: String): String =
     runCatching {
-        Instant.parse(isoDate).atZone(ZoneOffset.UTC).format(CompactDateFormatter)
+        Instant.parse(isoDate).atZone(IstZone).format(CompactDateFormatter)
     }.getOrDefault(isoDate.take(10))
 
 @Composable

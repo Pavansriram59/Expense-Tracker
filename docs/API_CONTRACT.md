@@ -491,7 +491,7 @@ and fixed-point strings on output. IDs are UUIDs; foreign and unknown IDs return
 
 | Method and path | Contract |
 | --- | --- |
-| `GET /budgets?month=YYYY-MM` | List owned budgets for the selected UTC month (current if omitted), including budgets in previously used base currencies. |
+| `GET /budgets?month=YYYY-MM` | List owned budgets for the selected IST month (current if omitted; `00:00–23:59 IST`), including budgets in previously used base currencies. |
 | `POST /budgets` | Create (`201`) with `month`, `category` (trimmed ledger category label, 1–80 characters), `limit_amount`, and optional `threshold_percent` (integer 1–100, default 80; null disables the warning). Currency is the owner's base currency at creation. |
 | `GET /budgets/{id}` | Read an owned budget and current progress. |
 | `PUT /budgets/{id}` | Replace month, category, limit and threshold, retaining currency. Duplicate owner/currency/month/category returns `409`. |
@@ -515,8 +515,8 @@ Contributions can exceed the target; they represent allocations only, not expens
 
 **Phase 08A:** `GET /api/v1/analytics/report?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`
 returns `currency`, `date_from`, `date_to`, `income`, `expenses`, `savings`, `categories`, `trend`, `budgets`,
-and `goals`. Dates are inclusive UTC calendar dates, supplied together or omitted together (latest six calendar
-months including the current month). The range can touch at most 24 calendar months and must use years 1900–9998.
+and `goals`. Dates are inclusive IST calendar dates (`00:00–23:59 IST`), supplied together or omitted together (latest six calendar
+months including the current IST month). The range can touch at most 24 calendar months and must use years 1900–9998.
 The trend includes zero-activity months and contains the selected portion of each month. Budget comparisons show
 the full monthly limit against spending in the requested date range (partial months can differ from budget-list progress).
 Savings goals are current snapshots, not historical reconstructions. Analytics and dashboard use the caller's base currency;
@@ -661,7 +661,7 @@ Both use the existing authenticated API prefixes. No endpoint posts a transactio
 
 | Method and path | Contract |
 | --- | --- |
-| `POST /email-connections/gmail/sync` | Start or advance a historical import by one bounded page (at most five Gmail messages). Send a stable client UUID as `batch_id`, and optionally both `date_from` (inclusive) and `date_to` (exclusive) as UTC dates, at most 90 days apart. With neither date, a new batch scans seven UTC calendar days including today. The body is optional for older clients; no body starts a new default batch. Repeat with the returned `batch_id` (omit dates or send the exact originals) until terminal. Reusing a batch ID with a different range returns `409 GMAIL_BATCH_RANGE_CONFLICT`. |
+| `POST /email-connections/gmail/sync` | Start or advance a historical import by one bounded page (at most five Gmail messages). Send a stable client UUID as `batch_id`, and optionally both `date_from` (inclusive) and `date_to` (exclusive) as IST calendar dates, at most 90 days apart. With neither date, a new batch scans seven IST calendar days including today. The body is optional for older clients; no body starts a new default batch. Repeat with the returned `batch_id` (omit dates or send the exact originals) until terminal. Reusing a batch ID with a different range returns `409 GMAIL_BATCH_RANGE_CONFLICT`. |
 | `GET /email-connections/gmail/sync/{batch_id}` | Read the caller's durable batch without contacting Google; unknown or foreign IDs return 404. |
 | `POST /transaction-candidates` | Android continues to use this existing endpoint with `source: "SMS"`, an opaque install namespace and stable opaque message ID, decimal confidence, and normalized `facts`. No raw SMS fields are accepted. Gmail imports stage through the same candidate service and reserve the `gmail:` namespace prefix for server-managed observations. |
 
@@ -672,7 +672,7 @@ Imported facts use a positive decimal string, an explicit currency code, `debit`
 ### Phase 09B Gmail synchronization
 
 - `POST /email-connections/gmail/sync` accepts optional `mode: "historical" | "incremental"` with the existing `batch_id`. New requests without a mode retain historical behavior. On resume, omit the mode or send its original value. Incremental requests do not accept dates. New incremental requests for a mailbox with an unfinished incremental batch advance and return that existing batch (its returned ID is authoritative); historical windows are independently resumable. All provider work remains serialized per owner.
-- Incremental sync that has no checkpoint runs a seven-UTC-day bootstrap. An expired history ID runs the same bounded recovery with a possible coverage gap. Both capture a new history watermark before the scan, then replay additions since that watermark. The server commits the final history ID only with the successful final slice; retry/reauthorization preserves prior committed checkpoints. Batch responses never expose Gmail history IDs, page tokens, or provider credentials.
+- Incremental sync that has no checkpoint runs a seven-IST-day bootstrap. An expired history ID runs the same bounded recovery with a possible coverage gap. Both capture a new history watermark before the scan, then replay additions since that watermark. The server commits the final history ID only with the successful final slice; retry/reauthorization preserves prior committed checkpoints. Batch responses never expose Gmail history IDs, page tokens, or provider credentials.
 - Batch responses also include `mode`, `stage` (`historical`, `bootstrap`, `recovery` or `history`), `pages_processed`, and `coverage_gap` (true after expiry recovery, including after catch-up). Dates in history-mode responses describe the batch's scan range or invocation day, not a filter for incremental additions. A temporary error returns `retry_wait` with the next permitted UTC retry; `failed` incremental runs retain the old committed cursor and can be restarted with a fresh key.
 - `GET /email-connections/gmail/status` adds `last_successful_sync_at`, the most recent clean completion for the currently linked mailbox (nullable, including after disconnect). Clients refresh the existing pending queue and ledger when returning from synchronization; import never posts a financial transaction.
 
@@ -725,11 +725,11 @@ Browser session endpoints require `X-Canopy-Session: 1` and a matching Origin. A
 | GET /categories | Bearer; returns immutable defaults plus the caller's custom categories as `{id, name, direction, built_in}[]`. Direction: INCOME or EXPENSE. |
 | POST /categories | Bearer; body `{name,direction}`; 201 with created category. Names are trimmed, 1–80 characters, unique per direction for an owner including defaults (case-insensitive). Duplicate → 409. |
 | PATCH /categories/{id} | Bearer; body `{name}`; renames an owned custom category. Default edits → 409; foreign/unknown ID → 404. |
-| GET /analytics/dashboard?month=YYYY-MM | Bearer; defaults to current UTC month. Aggregates in the profile base currency only. Returns `month, currency, total_balance, income, expenses, savings, categories [{name,amount}], trend [{month,income,expenses}], recent_transactions [TransactionView], pending_count`. Money is fixed-point strings. |
+| GET /analytics/dashboard?month=YYYY-MM | Bearer; defaults to current IST month. Aggregates in the profile base currency only. Returns `month, currency, total_balance, income, expenses, savings, categories [{name,amount}], trend [{month,income,expenses}], recent_transactions [TransactionView], pending_count`. Money is fixed-point strings. |
 
 Transaction history also supports the optional `source=MANUAL|SMS|GMAIL` filter against linked provenance. The pending review page reads its own paginated candidate list.
 
-Dashboard includes archived accounts in total balance because archiving does not zero their balances; it excludes other currencies (no implicit exchange). Monthly totals and expense breakdown are confirmed non-transfer ledger entries in the selected UTC month; trend contains six consecutive UTC calendar months ending in that month. Recent activity includes up to five confirmed entries (including transfers) in the base currency; pending count is owner-wide and separate from all totals. The category assignment field remains the existing ledger label string for backwards compatibility. Renaming a category only changes future choices; it does not rewrite prior postings or audits. Currency conversion, password reset, budget integration and split settlement integration are outside this phase.
+Dashboard includes archived accounts in total balance because archiving does not zero their balances; it excludes other currencies (no implicit exchange). Monthly totals and expense breakdown are confirmed non-transfer ledger entries in the selected IST month (`00:00–23:59 IST`); trend contains six consecutive IST calendar months ending in that month. Recent activity includes up to five confirmed entries (including transfers) in the base currency; pending count is owner-wide and separate from all totals. The category assignment field remains the existing ledger label string for backwards compatibility. Renaming a category only changes future choices; it does not rewrite prior postings or audits. Currency conversion, password reset, budget integration and split settlement integration are outside this phase.
 
 ## 12. Phase 5C Gmail UI and pending review
 

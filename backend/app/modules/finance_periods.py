@@ -1,11 +1,13 @@
-"""UTC date windows shared by budgets and financial reporting."""
+"""Calendar date windows shared by budgets, financial reporting, and recurring schedules."""
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from typing import Annotated
 
 from pydantic import AfterValidator, StringConstraints
 
 from app.core.exceptions import ValidationException
+
+IST = timezone(timedelta(hours=5, minutes=30), name="IST")
 
 
 def _supported_month(value: str) -> str:
@@ -20,8 +22,8 @@ Month = Annotated[
 
 
 def current_month() -> str:
-    """Return the active UTC calendar month."""
-    return datetime.now(UTC).strftime("%Y-%m")
+    """Return the active IST calendar month."""
+    return datetime.now(IST).strftime("%Y-%m")
 
 
 def boundary(month: str, step: int = 0) -> date:
@@ -36,10 +38,15 @@ def midnight(day: date) -> datetime:
     return datetime.combine(day, time.min, tzinfo=UTC)
 
 
+def ist_midnight(day: date) -> datetime:
+    """Interpret a calendar date as 00:00 IST, expressed as a UTC instant."""
+    return datetime.combine(day, time.min, tzinfo=IST).astimezone(UTC)
+
+
 def report_dates(start: date | None, end: date | None) -> tuple[date, date]:
-    """Validate inclusive report dates and cap the number of calendar buckets."""
+    """Validate inclusive IST report dates and cap the number of calendar buckets."""
     if start is None and end is None:
-        today = datetime.now(UTC).date()
+        today = datetime.now(IST).date()
         return boundary(today.strftime("%Y-%m"), -5), today
     if start is None or end is None:
         raise ValidationException("Provide both a start and an end date.")

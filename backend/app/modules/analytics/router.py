@@ -29,6 +29,6 @@ async def get_dashboard(owner: Owner, db: Database, month: Month | None = None) 
 async def get_financial_report(
     owner: Owner, db: Database, date_from: date | None = None, date_to: date | None = None,
 ) -> FinancialReport:
-    """Summarize a UTC date range with budgets and savings progress."""
+    """Summarize an IST date range with budgets and savings progress."""
     start, end = report_dates(date_from, date_to)
     return await service.report(db, owner.id, owner.base_currency, start, end)
