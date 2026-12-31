@@ -19,3 +19,6 @@ import kotlinx.serialization.Serializable
 @Serializable internal data object PendingTransactions
 @Serializable internal data object ImportSearch
 @Serializable internal data class SplitExpenses(val transactionId: String? = null)
+@Serializable internal data class FriendDetail(val friendId: String)
+@Serializable internal data class GroupChat(val groupId: String)
+@Serializable internal data class GroupDetails(val groupId: String)

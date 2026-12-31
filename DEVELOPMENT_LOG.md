@@ -5,6 +5,50 @@
 
 ---
 
+## 2027-01-01 — Combined Friends Rail + Polished Friends Sheet
+
+**Scope:** android
+
+- Added pure `shouldShowAllFriendsButton(friends, threshold = 5)` helper in `SplitDisplayHelpers.kt` (plus unit tests in `SplitDisplayHelpersTest.kt`) so the `All` button in `FriendsRail` only shows when archived friends exist or active friends reach 5+.
+- Replaced the legacy card-based `FriendManagementContent` popup with a polished `Friends` bottom sheet (`+ Add` tonal pill header, `ACTIVE` / `ARCHIVED` sections, sleek `38.dp` avatar rows with balance/badge and chevron `>`). Tapping any row closes the sheet and navigates straight to `FriendDetail(friend.id)`.
+- Verified `.\gradlew.bat :app:testDebugUnitTest --tests "com.financetracker.presentation.splits.*" --offline "-Pkotlin.incremental=false"` (`BUILD SUCCESSFUL in 32s`).
+
+## 2027-01-01 — Friend Details (Concept 2), Group Chat → Group Details Flow, and Guarded Delete Endpoints
+
+**Scope:** docs, backend, android, web
+
+- Updated `docs/API_CONTRACT.md` with guarded `DELETE /friends/{id}` (`204`, `409 FRIEND_IN_USE`) and `DELETE /split-groups/{id}` (`204`, `409 GROUP_HAS_BILLS`). No database migration required.
+- Implemented `FriendService.delete`, `SplitGroupService.delete`, and both `DELETE` routes in `backend/app/modules/split_expenses/`; added PostgreSQL guard test `test_delete_friend_and_group_guards` in `backend/tests/test_split_groups.py`.
+- Added `SplitChange.DeleteFriend` / `SplitChange.DeleteGroup`, Retrofit `Response<Unit>` delete calls with `ensureSuccess` error mapping, crisp line icons (`EditPencilIcon`, `ArchiveBoxIcon`, `TrashDeleteIcon`, `CloseSmallIcon`), and typed routes `FriendDetail`, `GroupChat`, `GroupDetails`.
+- Streamlined `SplitGroupCard` (removed `Members` and `View group` buttons; tapping the card navigates to `GroupChat`).
+- Added `SplitDetailScreens.kt`: Concept 2 `FriendDetailRoute` (centered hero, `Edit`/`Archive`/`Delete` tiles, `Shared activity`), Updated Concept 1 `GroupChatRoute` (tappable profile header navigating to `GroupDetails`, clean timeline with no bottom action bar), and `GroupDetailsRoute` (centered hero, `Add`/`Edit`/`Archive`/`Delete` tiles, `Members` card with `×` remove, `Transactions & settlements` card), plus confirmation `AlertDialog`s for deletes.
+- Added web delete parity in `split-api.ts`, `split-api.spec.ts`, `splits.ts`, and `splits.html`.
+- Verified: backend `pytest` (`8 passed, 7 skipped`) & `ruff check` passed; web `typecheck`, `lint`, `ng build`, & `split-api.spec.ts` (`4/4 SUCCESS`) passed; Android `com.financetracker.presentation.splits.*` (`BUILD SUCCESSFUL in 47s`) passed.
+
+## 2027-01-01 — Android Split Expenses Redesign (Option 3: Bento & People Rail + Split Groups)
+
+**Scope:** android
+
+- Redesigned `SplitsScreen.kt` using modular sibling components in `SplitsBentoComponents.kt` and pure helpers in `SplitDisplayHelpers.kt`.
+- Added side-by-side **Owed to you** (exact per-currency `BigDecimal` rollup from `Friend.balances`, soft emerald tint) and **You owe** (`₹0.00` placeholder state, soft neutral tint) bento tiles.
+- Replaced the stacked friend list with a horizontal `LazyRow` **Friends** rail featuring a dashed `+ Add` button, circular initial avatars with balance subtext and active-debt indicator dot, and a trailing `All` management sheet for Edit/Archive/Restore.
+- Upgraded **Split groups** with a `+ New group` tonal pill button, rounded `20.dp` group cards (status pill, member/bill counts, overflow menu for Edit/Archive, `Members` action, and `View group ›` bottom sheet with linked bills, allocations, settlements, refunds, and cash history).
+- Removed the always-visible **Split a posted expense** card and pagination controls from the main screen while keeping the `transactionId` handoff from individual transaction details and import review intact.
+- Preserved ungrouped active bills and expandable settled group summary cards in **Settlement history**, plus a compact empty-state card (`No settlements recorded yet`) with full bottom scroll padding.
+- Added line icons (`ArrowDownLeftIcon`, `ArrowUpRightIcon`, `UsersGroupIcon`, `PersonAddIcon`, `CheckCircleOutlineIcon`, `MoreHorizontalIcon`) in `FinanceIcons.kt` with zero new dependencies.
+- Added unit tests in `SplitDisplayHelpersTest.kt`; verified `:app:testDebugUnitTest --tests "com.financetracker.presentation.splits.*" --offline "-Pkotlin.incremental=false"` (`BUILD SUCCESSFUL`).
+
+## 2026-12-31 — Split Groups across Backend, Web, and Android
+
+**Scope:** docs, backend, web, android
+
+- Updated `docs/DATABASE_SCHEMA.md` and `docs/API_CONTRACT.md` first for additive `split_groups`, `split_group_members`, and nullable `split_bills.group_id`.
+- Added Alembic migration `backend/alembic/versions/0018_split_groups.py` (`down_revision = "0017_standing_budgets"`) with downgrade guard against dropping linked groups, without modifying existing ungrouped split data.
+- Added SQLAlchemy models (`SplitGroup`, `SplitGroupMember`, nullable `SplitBill.group_id`), Pydantic v2 schemas, `SplitGroupService` + pure `compute_group_summary` (`backend/app/modules/split_expenses/groups.py`), and owner-scoped `/api/v1/split-groups` routes. Server dynamically computes `empty`/`active`/`settled` status, currency-keyed totals, and `settled_at`; blocks member removal when outstanding debt exists; and handles omitted vs explicit `null` `group_id` on `PATCH /splits/{id}`.
+- Wired split groups into Angular (`web/src/app/core/api/split-api.ts`, `web/src/app/features/splits/{splits.ts,splits.html,splits.css}`) with group creation/editing/archival/membership management, optional group selector in split allocation, group badges on bills, and expandable **settled group summary cards** inside **Settlement history**.
+- Wired split groups into Android (`SplitLedger.kt`, `SplitApi.kt`, `RoomSplitRepository.kt`, `SplitsScreen.kt`) with backward-compatible encrypted Room cache defaults (`groups = emptyList()`, `groupId = null`, `ignoreUnknownKeys = true`), `JsonObject` requests preserving omitted vs explicit `null` `group_id`, group/member dialogs, optional group chips in `AllocationDialog`, group badges, and expandable settled group cards inside **Settlement history**.
+- Verified: backend `pytest` unit tests (`8 passed, 6 skipped` — PostgreSQL tests skipped without `TEST_POSTGRES=1`) and `ruff check` passed; web `typecheck`, `lint`, `ng build`, and `split-api.spec.ts` (`3/3 SUCCESS`) passed; Android `SplitsViewModelTest` (`BUILD SUCCESSFUL` with `-Pkotlin.incremental=false`) passed. See [Phase 06 split groups evidence](evidence/phase-06/split-groups/SUMMARY.md).
+
 ## 2026-12-31 — Standing Total & Category Budgets + Budgets Screen Redesign (Option 2)
 
 **Scope:** docs, backend, android

@@ -38,6 +38,9 @@ import com.financetracker.presentation.screens.AccountsSummaryCard
 import com.financetracker.presentation.screens.Appearance
 import com.financetracker.presentation.screens.ProfilePreferences
 import com.financetracker.presentation.screens.RecentTransactionsCard
+import com.financetracker.presentation.splits.FriendDetailRoute
+import com.financetracker.presentation.splits.GroupChatRoute
+import com.financetracker.presentation.splits.GroupDetailsRoute
 import com.financetracker.presentation.splits.SplitsRoute
 import com.financetracker.presentation.splits.SplitsViewModel
 import com.financetracker.presentation.theme.FinanceTheme
@@ -233,7 +236,7 @@ class MainActivity : ComponentActivity() {
                             returnToDashboard = gmailState.navigateToDashboard,
                             onReturnedToDashboard = gmailViewModel::consumedDashboardNavigation,
                             hideNavigationBar = ledgerState.panel is LedgerPanel.Editor,
-                            splitsContent = { transactionId, onAccounts, onBack ->
+                            splitsContent = { transactionId, onAccounts, onBack, onOpenFriend, onOpenGroup ->
                                 SplitsRoute(
                                     splitsViewModel,
                                     onAccounts,
@@ -244,7 +247,18 @@ class MainActivity : ComponentActivity() {
                                             close()
                                         }
                                     },
+                                    onOpenFriend = onOpenFriend,
+                                    onOpenGroup = onOpenGroup,
                                 )
+                            },
+                            friendDetailContent = { friendId, onBack ->
+                                FriendDetailRoute(splitsViewModel, friendId, onBack)
+                            },
+                            groupChatContent = { groupId, onBack, onOpenDetails ->
+                                GroupChatRoute(splitsViewModel, groupId, onBack, onOpenDetails)
+                            },
+                            groupDetailsContent = { groupId, onBack, onDeleted ->
+                                GroupDetailsRoute(splitsViewModel, groupId, onBack, onDeleted)
                             },
                         )
                     }

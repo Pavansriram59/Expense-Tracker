@@ -2,13 +2,13 @@
 
 import asyncio
 import os
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
 
-from app.modules.recurring.calendar import next_date
+from app.modules.recurring.calendar import next_date, today_ist
 from tests.test_accounts import login
 from tests.test_email_connections import GoogleMock, gmail as gmail_fixture, identity, link  # noqa: F401
 from tests.test_transactions import CANDIDATES, TX, account, balance, draft, post
@@ -34,7 +34,7 @@ def test_anchored_schedule(anchor: str, frequency: str, floor: str, expected: st
 async def test_recurring_http_workflow(client: AsyncClient) -> None:
     auth, other = await login(client, "recurring"), await login(client, "recurring-other")
     bank = await account(client, auth, "Synthetic account", "500")
-    today = datetime.now(UTC).date().isoformat()
+    today = today_ist().isoformat()
     payload = {"name": "Synthetic bill", "account_id": bank, "transaction_type": "EXPENSE",
                "amount": "85", "frequency": "MONTHLY", "start_date": today, "category": "Housing"}
     created = await client.post(ROOT, headers=auth, json=payload)
@@ -78,7 +78,7 @@ async def test_linked_recurring_payment_rejects_incompatible_financial_edit(clie
     """Do not leave an occurrence paid by a posting that no longer matches it."""
     auth = await login(client, "recurring-edit")
     bank = await account(client, auth, "Synthetic account", "500")
-    today = datetime.now(UTC).date().isoformat()
+    today = today_ist().isoformat()
     schedule = await client.post(ROOT, headers=auth, json={
         "name": "Synthetic bill", "account_id": bank, "transaction_type": "EXPENSE",
         "amount": "85", "frequency": "MONTHLY", "start_date": today,
@@ -156,7 +156,7 @@ async def test_overdue_failure_retry_and_recurring_income(client: AsyncClient) -
     """A rejected confirmation remains overdue and auditable until a later retry succeeds."""
     auth = await login(client, "retry-recurring")
     bank = await account(client, auth, "Synthetic empty account")
-    today = datetime.now(UTC).date()
+    today = today_ist()
     due = (today - timedelta(days=9)).isoformat()
     terms = {"name": "Synthetic debit", "account_id": bank, "transaction_type": "EXPENSE",
              "amount": "30", "frequency": "WEEKLY", "start_date": due, "end_date": due}

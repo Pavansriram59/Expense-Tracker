@@ -18,6 +18,25 @@ class Friend(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     archived: Mapped[bool] = mapped_column(default=False)
 
 
+class SplitGroup(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Owner-private group organizing friends and split bills."""
+
+    __tablename__ = "split_groups"
+    user_id: Mapped[UUID] = mapped_column(GUID, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(150))
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    archived: Mapped[bool] = mapped_column(default=False)
+    version: Mapped[int] = mapped_column(default=1)
+
+
+class SplitGroupMember(Base):
+    """Friend membership inside an owner-private split group."""
+
+    __tablename__ = "split_group_members"
+    group_id: Mapped[UUID] = mapped_column(GUID, ForeignKey("split_groups.id", ondelete="CASCADE"), primary_key=True)
+    friend_id: Mapped[UUID] = mapped_column(GUID, ForeignKey("friends.id"), primary_key=True, index=True)
+
+
 class SplitBill(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     """One allocation per canonical expense."""
 
@@ -33,6 +52,7 @@ class SplitBill(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     user_id: Mapped[UUID] = mapped_column(GUID, ForeignKey("users.id", ondelete="CASCADE"), index=True)
     transaction_id: Mapped[UUID] = mapped_column(GUID, ForeignKey("transactions.id"), unique=True)
+    group_id: Mapped[UUID | None] = mapped_column(GUID, ForeignKey("split_groups.id"), nullable=True, index=True)
     gross_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     refunded_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     personal_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))

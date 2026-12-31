@@ -34,8 +34,8 @@ def split_view(bill: SplitBill, posting: Transaction, members: list[SplitMember]
     """Render money and suppress outstanding obligations on voided payments."""
     voided = posting.voided_at is not None
     return SplitView(
-        id=bill.id, transaction_id=posting.id, description=posting.description, currency=posting.currency,
-        gross_amount=money(bill.gross_amount), personal_amount=money(bill.personal_amount),
+        id=bill.id, transaction_id=posting.id, group_id=bill.group_id, description=posting.description,
+        currency=posting.currency, gross_amount=money(bill.gross_amount), personal_amount=money(bill.personal_amount),
         refunded_amount=money(bill.refunded_amount), strategy=bill.strategy, version=bill.version,
         voided=voided, shares=[
             ShareView(

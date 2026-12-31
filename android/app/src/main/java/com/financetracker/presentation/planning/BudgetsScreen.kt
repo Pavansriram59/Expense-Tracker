@@ -128,38 +128,7 @@ internal fun BudgetsRoute(viewModel: PlanningViewModel, onAccounts: () -> Unit, 
     val categoryBudgets = allBudgets.filterNot { it.isTotal }
     val allocation = computeBudgetAllocation(totalBudget, categoryBudgets)
 
-    FinanceScreen(
-        title = R.string.budgets,
-        trailingAction = {
-            if (state.signedIn) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(role = Role.Button, onClick = onGoals),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.budgets_goals_short),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-        },
-    ) {
+    FinanceScreen(title = R.string.budgets) {
         PlanningStatus(state, { viewModel.load(query) }, onAccounts)
         if (state.signedIn) {
             BudgetsTabBar(
@@ -194,6 +163,7 @@ internal fun BudgetsRoute(viewModel: PlanningViewModel, onAccounts: () -> Unit, 
                     },
                 )
             }
+            SavingsGoalsLinkCard(onClick = onGoals)
         }
     }
 
@@ -241,6 +211,60 @@ internal fun BudgetsRoute(viewModel: PlanningViewModel, onAccounts: () -> Unit, 
             action = stringResource(R.string.planning_delete),
         ) {
             Text(stringResource(R.string.planning_ledger_unchanged))
+        }
+    }
+}
+
+@Composable
+private fun SavingsGoalsLinkCard(onClick: () -> Unit) {
+    val shape = MaterialTheme.shapes.medium
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.planning_goals),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.budgets_goals_card_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.insights_open_action),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }

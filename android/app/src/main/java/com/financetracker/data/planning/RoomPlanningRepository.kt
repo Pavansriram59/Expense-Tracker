@@ -43,7 +43,9 @@ internal class RoomPlanningRepository @Inject constructor(
 
     override suspend fun cached(owner: String, query: PlanningQuery): PlanningSnapshot? = withContext(Dispatchers.IO) {
         dao.observe(owner, query.key).first()?.let { entry ->
-            Json.decodeFromString<PlanningSnapshot>(cipher.decrypt(owner, query.key, entry.ciphertext))
+            runCatching {
+                Json.decodeFromString<PlanningSnapshot>(cipher.decrypt(owner, query.key, entry.ciphertext))
+            }.getOrNull()
         }
     }
 
@@ -115,6 +117,9 @@ internal class RoomPlanningRepository @Inject constructor(
                 }.getOrNull()
             }
             throw PlanningFailure(message ?: "Check the values and try again.")
+        }
+        if (error.code() >= 500) {
+            throw PlanningFailure("Server error (HTTP ${error.code()}). Please try again shortly.")
         }
         throw error
     }

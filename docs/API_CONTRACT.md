@@ -755,6 +755,7 @@ These authenticated routes supersede the planning examples in Section 6. IDs are
 | GET /friends | Friend records: `id`, `name`, `archived`, and `balances` (currency to outstanding amount). Archived friends remain visible in history. |
 | POST /friends | `{name}` creates a friend (201). |
 | PATCH /friends/{id} | `{name?, archived?}` renames, archives, or restores a friend; returns the friend. |
+| DELETE /friends/{id} | Returns `204` when the friend has no split bills, settlements, or group memberships; otherwise `409 FRIEND_IN_USE` (archive instead). Foreign/unknown IDs return `404 FRIEND_NOT_FOUND`. |
 | GET /splits | All owned active and voided split views. |
 | POST /splits | `{transaction_id, version, allocation}` (201). Version is the observed transaction version. Only active expenses without a split are eligible. |
 | PATCH /splits/{id} | `{version, allocation}` replaces the allocation against the current net gross; version is the observed split version. |
@@ -770,6 +771,28 @@ Split views return `id, transaction_id, description, currency, gross_amount, ref
 Settlement and refund creation require `Idempotency-Key` (1–128 characters); same key and request replays the same event, differently scoped payloads return 409. Reversals have natural idempotency by original event ID. Receipts require an active owned same-currency account. Linked expense amount/account/date cannot be changed directly. Voiding a linked expense cancels remaining receivables only if there are no net receipts or merchant refunds; voided splits are historical. Wrong kinds, invalid allocations and currency mismatches return 422; stale versions, competing writes, and financial conflicts return 409.
 
 The dashboard reports personal expense in monthly totals, trend and categories, plus `receivables` in its base currency. Cash receipts/refunds and their compensations affect cash positions but not income.
+
+### Split groups extension
+
+Authenticated, owner-scoped endpoints allow organizing friends and split bills into groups while keeping existing ungrouped splits unchanged.
+
+| Route | Request and response |
+| --- | --- |
+| `GET /split-groups` | List all owned groups (including archived) with server-computed `id, name, description, archived, version, member_ids, bill_ids, total_gross, total_outstanding, status, settled_at, created_at, updated_at`. |
+| `POST /split-groups` | `{name, description?, member_ids?}` (201). Validates all member friends belong to the caller and are not archived. Returns the created group view. |
+| `PATCH /split-groups/{id}` | `{version, name?, description?, archived?}` (200). Uses optimistic concurrency (`409 VERSION_CONFLICT` on stale version). Description accepts `null` to clear. |
+| `POST /split-groups/{id}/members` | `{friend_id}` (200). Adds an owned active friend to the group (idempotent if already present). |
+| `DELETE /split-groups/{id}/members/{friend_id}` | Removes a member (200). Returns `409 GROUP_MEMBER_HAS_DEBT` if the friend still owes money on a non-voided bill in that group. |
+| `DELETE /split-groups/{id}` | Deletes an empty group (including its membership rows) and returns `204`. Returns `409 GROUP_HAS_BILLS` if any active or voided split bill references the group; foreign/unknown IDs return `404 GROUP_NOT_FOUND`. |
+
+`POST /splits` and `PATCH /splits/{id}` accept an optional `group_id` (UUID or `null`). Omitting `group_id` on `PATCH /splits/{id}` preserves the existing assignment; sending `null` ungroups the bill. Assigning a group validates ownership (`404 GROUP_NOT_FOUND`), blocks archived groups for newly assigned bills (`409 GROUP_ARCHIVED`), and requires every allocated friend to be a member of that group (`422 MEMBER_NOT_IN_GROUP`). `SplitView` adds `group_id: UUID | null`.
+
+Group status is server-computed:
+- `empty`: no linked non-voided bills.
+- `active`: at least one linked non-voided bill has positive outstanding friend shares.
+- `settled`: at least one linked non-voided bill and zero total outstanding across all linked non-voided bills. Reversing a receipt reopens the debt and transitions the group back to `active`.
+
+`total_gross` (sum of `gross_amount - refunded_amount`) and `total_outstanding` (sum of friend outstanding shares) are currency-keyed maps of fixed-point decimal strings. `settled_at` is the UTC timestamp of the latest active receipt or refund on the group's non-voided bills when `status` is `settled`, otherwise `null`.
 
 ## 14. Phase 08B recurring payments and bill reminders
 

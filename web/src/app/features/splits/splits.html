@@ -24,6 +24,10 @@
           }
           <app-select label="Split method" [value]="mode()" [options]="methodOptions" [disabled]="saving()"
             (valueChange)="mode.set($event ?? mode())" />
+          @if (!store.demo && groupOptions().length > 1) {
+            <app-select label="Group (optional)" [value]="selectedGroupId()" [options]="groupOptions()" [disabled]="saving()"
+              (valueChange)="selectGroup($event ?? '')" />
+          }
         </div>
         <fieldset class="split-participants">
           <legend>Participants</legend>
@@ -73,6 +77,52 @@
   </form>
 }
 @if (store.demo || request.value()) {
+  @if (!store.demo) {
+    <section class="panel mb-4">
+      <div class="section-heading">
+        <h2>Split groups</h2>
+        <button hlmButton (click)="groupForm()" [disabled]="!canMutate()">New group</button>
+      </div>
+      @if (groupError()) { <app-state-message kind="error" [title]="groupError()" /> }
+      @for (group of activeGroups(); track group.id) {
+        <article class="split-group-card">
+          <div class="split-group-header">
+            <div>
+              <h3>{{ group.name }}</h3>
+              <p class="panel-sub">{{ group.member_ids.length }} member{{ group.member_ids.length === 1 ? '' : 's' }} · {{ group.bill_ids.length }} bill{{ group.bill_ids.length === 1 ? '' : 's' }}
+                @if (group.description) { · {{ group.description }} }
+              </p>
+            </div>
+            <span class="badge">{{ groupStatusLabel(group) }}</span>
+          </div>
+          @for (entry of currencyEntries(group.total_outstanding); track entry[0]) {
+            <p class="panel-sub">Total {{ money(group.total_gross[entry[0]] ?? '0.00', entry[0]) }} · Outstanding {{ money(entry[1], entry[0]) }}</p>
+          }
+          <div class="toolbar mt-2">
+            <button hlmButton (click)="toggleManageGroup(group.id)" [disabled]="!canMutate()">
+              {{ managingGroupId() === group.id ? 'Done' : 'Members' }}
+            </button>
+            <button hlmButton (click)="groupForm(group)" [disabled]="!canMutate()">Edit</button>
+            <button hlmButton (click)="archiveGroup(group)" [disabled]="!canMutate()">{{ group.archived ? 'Restore' : 'Archive' }}</button>
+            <button hlmButton (click)="deleteGroup(group)" [disabled]="!canMutate()">Delete</button>
+          </div>
+          @if (managingGroupId() === group.id) {
+            <div class="split-group-members">
+              @for (friend of friends(); track friend.id) {
+                @if (!friend.archived || group.member_ids.includes(friend.id)) {
+                  <button hlmButton type="button" [disabled]="!canMutate()" (click)="toggleGroupMember(group, friend.id)">
+                    {{ group.member_ids.includes(friend.id) ? 'Remove ' : 'Add ' }}{{ friend.name }}
+                  </button>
+                }
+              } @empty { <p class="muted">Add friends first to populate this group.</p> }
+            </div>
+          }
+        </article>
+      } @empty {
+        <app-state-message title="No active split groups" message="Group related bills like trips or flatmates together." />
+      }
+    </section>
+  }
   <div class="two-columns">
     <section class="panel">
       <h2>Shared payments</h2>
@@ -96,7 +146,11 @@
       } @else {
         @for (bill of request.value()?.bills; track bill.id) {
           <article class="split-payment">
-            <h3>{{ bill.description ?? 'Shared payment' }}</h3><p class="panel-sub">Original transaction: <strong>{{ money(bill.gross_amount, bill.currency) }}</strong></p>
+            <div class="split-group-header">
+              <h3>{{ bill.description ?? 'Shared payment' }}</h3>
+              @if (groupName(bill.group_id); as label) { <span class="badge">{{ label }}</span> }
+            </div>
+            <p class="panel-sub">Original transaction: <strong>{{ money(bill.gross_amount, bill.currency) }}</strong></p>
             @if (bill.voided) { <span class="badge">Voided</span> }
             @else {
               <p class="panel-sub">Your share: <strong>{{ money(bill.personal_amount, bill.currency) }}</strong>
@@ -139,6 +193,7 @@
                 } @empty { <p>Nothing due</p> }
                 <button hlmButton (click)="friend(row)">Edit</button>
                 <button hlmButton (click)="archive(row)">{{ row.archived ? 'Restore' : 'Archive' }}</button>
+                <button hlmButton (click)="deleteFriend(row)">Delete</button>
               }
             </dd>
           </div>
@@ -148,6 +203,42 @@
   </div>
   <section class="panel section-gap">
     <h2>Settlement history</h2>
+    @if (!store.demo && settledGroups().length) {
+      <div class="settled-group-grid">
+        @for (group of settledGroups(); track group.id) {
+          <details class="split-group-card">
+            <summary class="split-group-summary">
+              <div>
+                <h3>{{ group.name }}</h3>
+                <p class="panel-sub">{{ group.member_ids.length }} member{{ group.member_ids.length === 1 ? '' : 's' }} · {{ group.bill_ids.length }} bill{{ group.bill_ids.length === 1 ? '' : 's' }}
+                  @if (group.settled_at) { · Settled {{ formatDate(group.settled_at) }} }
+                </p>
+              </div>
+              <div class="toolbar">
+                @for (entry of currencyEntries(group.total_gross); track entry[0]) {
+                  <strong>{{ money(entry[1], entry[0]) }}</strong>
+                }
+                <span class="badge">Settled</span>
+              </div>
+            </summary>
+            <div class="split-group-body">
+              <p class="panel-sub">Members: {{ memberNames(group) }}</p>
+              @for (bill of billsForGroup(group); track bill.id) {
+                <p class="panel-sub">{{ bill.description ?? 'Shared payment' }} · {{ money(bill.gross_amount, bill.currency) }}</p>
+              }
+              @for (event of eventsForGroup(group); track event.id) {
+                <div class="split-group-header">
+                  <span>{{ event.friend_id ? friendName(event.friend_id) : 'Merchant refund' }} · {{ money(event.amount, event.currency) }} · {{ formatDate(event.created_at) }}</span>
+                  @if (event.kind === 'RECEIPT' && !reversed().has(event.id)) {
+                    <button hlmButton (click)="reverse(event)" [disabled]="!canMutate()">Reverse receipt</button>
+                  }
+                </div>
+              }
+            </div>
+          </details>
+        }
+      </div>
+    }
     @if (store.demo ? store.data().settlements.length : request.value()?.history?.length) {
       <div class="table-scroll" role="region" aria-label="Settlement history table" tabindex="0"><table class="ledger">
         <thead><tr><th>Friend or merchant</th><th>Date</th><th class="amount">Amount</th></tr></thead>

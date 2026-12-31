@@ -8,7 +8,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom, forkJoin, Observable } from 'rxjs';
 import { FinanceApi, LedgerRow, Page, RealAccount } from '../../core/api/finance-api';
-import { Allocation, CashEvent, FriendBalance, SplitApi, SplitBill, SplitShare } from '../../core/api/split-api';
+import { Allocation, CashEvent, FriendBalance, SplitApi, SplitBill, SplitGroup, SplitShare } from '../../core/api/split-api';
 import { apiError, requestState } from '../../core/api/request-state';
 import { formatIstIsoDate } from '../../models/date';
 import { decimalCurrency, equalShares, inr, paise } from '../../models/money';
@@ -17,7 +17,9 @@ import { entities, openEditor } from '../../shared/editor';
 import { RequestStatus } from '../../shared/request-status';
 import { StateMessage } from '../../shared/state-message';
 
-type Workspace = { friends: FriendBalance[]; bills: SplitBill[]; history: CashEvent[]; accounts: RealAccount[] };
+type Workspace = {
+  friends: FriendBalance[]; groups: SplitGroup[]; bills: SplitBill[]; history: CashEvent[]; accounts: RealAccount[];
+};
 
 /** Allocate an existing payment and manage the resulting receivables. */
 @Component({
@@ -49,10 +51,22 @@ export class Splits {
     ...(!this.store.demo ? [{ value: 'Percentage', label: 'Percentages' } as const] : []),
   ] as const;
   readonly selected = signal('');
+  readonly selectedGroupId = signal('');
   readonly people = signal<string[]>([]);
   readonly custom = signal<Record<string, string>>({});
   readonly personalValue = signal('');
   readonly error = signal('');
+  readonly groupError = signal('');
+  readonly managingGroupId = signal<string | null>(null);
+  readonly groups = computed(() => this.store.demo ? [] : this.request.value()?.groups ?? []);
+  readonly activeGroups = computed(() => this.groups().filter(group => group.status !== 'settled'));
+  readonly settledGroups = computed(() => this.groups().filter(group => group.status === 'settled'));
+  readonly groupOptions = computed(() => [
+    { value: '', label: 'No group' },
+    ...this.groups()
+      .filter(group => !group.archived || this.editing()?.group_id === group.id)
+      .map(group => ({ value: group.id, label: group.name })),
+  ]);
   readonly eligible = computed<LedgerRow[]>(() => {
     if (this.store.demo) return this.store.posted().filter(row =>
       row.direction === 'Expense' && !this.store.splitFor(row.id));
@@ -69,8 +83,15 @@ export class Splits {
   readonly friends = computed(() => this.store.demo
     ? this.store.data().friends.map(row => ({ ...row, archived: false, balances: {} }))
     : this.request.value()?.friends ?? []);
-  readonly selectableFriends = computed(() => this.friends().filter(row =>
-    !row.archived || this.editing()?.shares.some(share => share.friend_id === row.id)));
+  readonly selectableFriends = computed(() => {
+    const groupId = this.selectedGroupId();
+    const group = groupId ? this.groups().find(row => row.id === groupId) : null;
+    return this.friends().filter(row => {
+      const allowedByGroup = !group || group.member_ids.includes(row.id);
+      const allowedByArchive = !row.archived || this.editing()?.shares.some(share => share.friend_id === row.id);
+      return allowedByGroup && allowedByArchive;
+    });
+  });
   readonly currency = computed(() => this.editing()?.currency ??
     this.payment()?.currency ?? 'INR');
   readonly demoAllocation = computed(() => {
@@ -95,7 +116,7 @@ export class Splits {
 
   private reload(): void {
     if (this.store.demo) return;
-    this.request.load(forkJoin({ friends: this.api.friends(), bills: this.api.bills(),
+    this.request.load(forkJoin({ friends: this.api.friends(), groups: this.api.groups(), bills: this.api.bills(),
       history: this.api.history(), accounts: this.finance.accounts() }));
   }
 
@@ -112,10 +133,20 @@ export class Splits {
     this.creating.set(true);
     if (!bill) { this.loadExpenses(1); return; }
     this.editing.set(bill);
+    this.selectedGroupId.set(bill.group_id ?? '');
     this.mode.set('Custom');
     this.personalValue.set(bill.personal_amount);
     this.people.set(bill.shares.map(share => share.friend_id));
     this.custom.set(Object.fromEntries(bill.shares.map(share => [share.friend_id, share.amount])));
+  }
+
+  /** Change the optional group and keep only friends belonging to it. */
+  selectGroup(groupId: string): void {
+    this.selectedGroupId.set(groupId);
+    if (!groupId) return;
+    const group = this.groups().find(row => row.id === groupId);
+    if (!group) return;
+    this.people.update(ids => ids.filter(id => group.member_ids.includes(id)));
   }
 
   /** Add or remove a selected friend. */
@@ -131,6 +162,7 @@ export class Splits {
     this.creating.set(false);
     this.editing.set(null);
     this.selected.set('');
+    this.selectedGroupId.set('');
     this.people.set([]);
     this.custom.set({});
     this.mode.set('Equal');
@@ -157,8 +189,9 @@ export class Splits {
       else {
         const bill = this.editing();
         const payment = this.payment();
-        if (bill) await firstValueFrom(this.api.edit(bill.id, bill.version, this.allocation()));
-        else if (payment?.version) await firstValueFrom(this.api.create(payment.id, payment.version, this.allocation()));
+        const groupId = this.selectedGroupId() ? this.selectedGroupId() : null;
+        if (bill) await firstValueFrom(this.api.edit(bill.id, bill.version, this.allocation(), groupId));
+        else if (payment?.version) await firstValueFrom(this.api.create(payment.id, payment.version, this.allocation(), groupId));
         else throw new Error('Select a posted expense.');
       }
       this.close();
@@ -171,9 +204,88 @@ export class Splits {
     }
   }
 
-  /** Display contact and payment names for historical demo and live rows. */
+  /** Display contact, group, and payment names for historical demo and live rows. */
   friendName(id: string): string { return this.friends().find(row => row.id === id)?.name ?? 'Friend'; }
+  groupName(id?: string | null): string | null {
+    return id ? (this.groups().find(row => row.id === id)?.name ?? 'Group') : null;
+  }
   paymentName(id: string): string { return this.store.transactions().find(row => row.id === id)?.name ?? 'Payment'; }
+  currencyEntries(map: Record<string, string>): [string, string][] { return Object.entries(map).sort(); }
+  billsForGroup(group: SplitGroup): SplitBill[] {
+    const ids = new Set(group.bill_ids);
+    return (this.request.value()?.bills ?? []).filter(bill => ids.has(bill.id));
+  }
+  eventsForGroup(group: SplitGroup): CashEvent[] {
+    const ids = new Set(group.bill_ids);
+    return (this.request.value()?.history ?? []).filter(event => ids.has(event.split_id)).slice().reverse();
+  }
+  memberNames(group: SplitGroup): string {
+    return group.member_ids.map(id => this.friendName(id)).join(', ') || 'No members yet';
+  }
+  groupStatusLabel(group: SplitGroup): string {
+    if (group.archived) return 'Archived';
+    if (group.status === 'settled') return 'Settled';
+    if (group.status === 'active') return 'Active';
+    return 'Empty';
+  }
+  toggleManageGroup(groupId: string): void {
+    this.groupError.set('');
+    this.managingGroupId.update(current => current === groupId ? null : groupId);
+  }
+  groupForm(row?: SplitGroup): void {
+    openEditor(this.dialog, {
+      title: row ? 'Edit group' : 'New split group',
+      fields: [
+        { key: 'name', label: 'Group name', value: row?.name },
+        { key: 'description', label: 'Description', value: row?.description ?? '', optional: true },
+      ],
+      save: async values => {
+        const name = values['name'] ?? '';
+        const description = values['description'] ? values['description'] : null;
+        await firstValueFrom(row
+          ? this.api.editGroup(row.id, { version: row.version, name, description })
+          : this.api.addGroup({ name, description }));
+        this.reload();
+      },
+    });
+  }
+  archiveGroup(row: SplitGroup): void {
+    const action = row.archived ? 'Restore' : 'Archive';
+    openEditor(this.dialog, {
+      title: action + ' ' + row.name,
+      action,
+      fields: [],
+      save: async () => {
+        await firstValueFrom(this.api.editGroup(row.id, { version: row.version, archived: !row.archived }));
+        this.reload();
+      },
+    });
+  }
+  deleteGroup(row: SplitGroup): void {
+    openEditor(this.dialog, {
+      title: 'Delete ' + row.name + '?',
+      action: 'Delete',
+      destructive: true,
+      message: 'Empty groups are deleted permanently without deleting friends. Groups with linked bills must be archived or unlinked first.',
+      fields: [],
+      save: async () => {
+        await firstValueFrom(this.api.deleteGroup(row.id));
+        this.reload();
+      },
+    });
+  }
+  async toggleGroupMember(group: SplitGroup, friendId: string): Promise<void> {
+    this.groupError.set('');
+    try {
+      const exists = group.member_ids.includes(friendId);
+      await firstValueFrom(exists
+        ? this.api.removeGroupMember(group.id, friendId)
+        : this.api.addGroupMember(group.id, friendId));
+      this.reload();
+    } catch (error) {
+      this.groupError.set(apiError(error));
+    }
+  }
 
   /** Format server currency without treating the decimal amount as minor units. */
   money(value: string, currency: string): string { return decimalCurrency(value, currency); }
@@ -205,6 +317,18 @@ export class Splits {
     openEditor(this.dialog, {
       title: action + ' ' + row.name, action, fields: [],
       save: async () => { await firstValueFrom(this.api.editFriend(row.id, { archived: !row.archived })); this.reload(); },
+    });
+  }
+
+  /** Permanently remove an unused friend after confirmation. */
+  deleteFriend(row: FriendBalance): void {
+    openEditor(this.dialog, {
+      title: 'Delete ' + row.name + '?',
+      action: 'Delete',
+      destructive: true,
+      message: 'Unused friends are removed permanently. Friends with group memberships or split history must be archived instead.',
+      fields: [],
+      save: async () => { await firstValueFrom(this.api.deleteFriend(row.id)); this.reload(); },
     });
   }
 

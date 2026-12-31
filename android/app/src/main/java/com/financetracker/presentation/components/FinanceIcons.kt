@@ -492,6 +492,145 @@ internal val CategoryOtherIncomeIcon: ImageVector by lazy {
     }
 }
 
+/** Down-left incoming arrow icon for the Owed to you bento tile. */
+internal val ArrowDownLeftIcon: ImageVector by lazy {
+    buildLineIcon("ArrowDownLeftIcon") {
+        moveTo(17f, 7f)
+        lineTo(7f, 17f)
+        moveTo(7f, 9f)
+        lineTo(7f, 17f)
+        lineTo(15f, 17f)
+    }
+}
+
+/** Up-right outgoing arrow icon for the You owe bento tile. */
+internal val ArrowUpRightIcon: ImageVector by lazy {
+    buildLineIcon("ArrowUpRightIcon") {
+        moveTo(7f, 17f)
+        lineTo(17f, 7f)
+        moveTo(9f, 7f)
+        lineTo(17f, 7f)
+        lineTo(17f, 15f)
+    }
+}
+
+/** Two-person group icon for split group cards. */
+internal val UsersGroupIcon: ImageVector by lazy {
+    buildLineIcon("UsersGroupIcon") {
+        moveTo(9.5f, 6.5f)
+        arcTo(3f, 3f, 0f, isMoreThanHalf = true, isPositiveArc = false, 9.5f, 12.5f)
+        arcTo(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = false, 9.5f, 6.5f)
+        moveTo(4f, 18.5f)
+        quadTo(4f, 14.8f, 9.5f, 14.8f)
+        quadTo(15f, 14.8f, 15f, 18.5f)
+        moveTo(15.5f, 7.2f)
+        arcTo(2.4f, 2.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 15.5f, 12f)
+        moveTo(16.8f, 14.9f)
+        quadTo(20f, 15.3f, 20f, 18.5f)
+    }
+}
+
+/** Single person with plus icon for adding group members. */
+internal val PersonAddIcon: ImageVector by lazy {
+    buildLineIcon("PersonAddIcon") {
+        moveTo(10f, 6.5f)
+        arcTo(3f, 3f, 0f, isMoreThanHalf = true, isPositiveArc = false, 10f, 12.5f)
+        arcTo(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = false, 10f, 6.5f)
+        moveTo(4.5f, 18.5f)
+        quadTo(4.5f, 14.8f, 10f, 14.8f)
+        quadTo(15.5f, 14.8f, 15.5f, 18.5f)
+        moveTo(19f, 8.5f)
+        lineTo(19f, 13.5f)
+        moveTo(16.5f, 11f)
+        lineTo(21.5f, 11f)
+    }
+}
+
+/** Circular checkmark icon for empty settlement history. */
+internal val CheckCircleOutlineIcon: ImageVector by lazy {
+    buildLineIcon("CheckCircleOutlineIcon") {
+        moveTo(12f, 4f)
+        arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 20f, 12f)
+        arcTo(8f, 8f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12f, 4f)
+        moveTo(8.5f, 12.2f)
+        lineTo(10.8f, 14.5f)
+        lineTo(15.5f, 9.8f)
+    }
+}
+
+/** Three horizontal dots icon matching the app's line-icon style. */
+internal val MoreHorizontalIcon: ImageVector by lazy {
+    buildLineIcon("MoreHorizontalIcon") {
+        moveTo(6f, 12f)
+        lineTo(6.1f, 12f)
+        moveTo(12f, 12f)
+        lineTo(12.1f, 12f)
+        moveTo(18f, 12f)
+        lineTo(18.1f, 12f)
+    }
+}
+
+/** Edit pencil outline icon for Friend/Group quick actions. */
+internal val EditPencilIcon: ImageVector by lazy {
+    buildLineIcon("EditPencilIcon") {
+        moveTo(4f, 20f)
+        lineTo(8.5f, 19f)
+        lineTo(19f, 8.5f)
+        lineTo(15.5f, 5f)
+        lineTo(5f, 15.5f)
+        close()
+        moveTo(13.5f, 7f)
+        lineTo(17f, 10.5f)
+    }
+}
+
+/** Archive box outline icon for Friend/Group quick actions. */
+internal val ArchiveBoxIcon: ImageVector by lazy {
+    buildLineIcon("ArchiveBoxIcon") {
+        roundedBox(3.5f, 4.5f, 20.5f, 8.5f, 1.2f)
+        moveTo(5f, 8.5f)
+        lineTo(5f, 18.5f)
+        quadTo(5f, 20f, 6.5f, 20f)
+        lineTo(17.5f, 20f)
+        quadTo(19f, 20f, 19f, 18.5f)
+        lineTo(19f, 8.5f)
+        moveTo(9.5f, 13f)
+        lineTo(14.5f, 13f)
+    }
+}
+
+/** Destructive trash bin outline icon for Delete actions. */
+internal val TrashDeleteIcon: ImageVector by lazy {
+    buildLineIcon("TrashDeleteIcon") {
+        moveTo(4.5f, 7f)
+        lineTo(19.5f, 7f)
+        moveTo(9f, 7f)
+        lineTo(9f, 4.5f)
+        lineTo(15f, 4.5f)
+        lineTo(15f, 7f)
+        moveTo(6.5f, 7f)
+        lineTo(7.5f, 19f)
+        quadTo(7.7f, 20.2f, 9f, 20.2f)
+        lineTo(15f, 20.2f)
+        quadTo(16.3f, 20.2f, 16.5f, 19f)
+        lineTo(17.5f, 7f)
+        moveTo(10f, 11f)
+        lineTo(10f, 16.5f)
+        moveTo(14f, 11f)
+        lineTo(14f, 16.5f)
+    }
+}
+
+/** Compact X icon for removing group members. */
+internal val CloseSmallIcon: ImageVector by lazy {
+    buildLineIcon("CloseSmallIcon") {
+        moveTo(7f, 7f)
+        lineTo(17f, 17f)
+        moveTo(17f, 7f)
+        lineTo(7f, 17f)
+    }
+}
+
 private fun PathBuilder.roundedBox(left: Float, top: Float, right: Float, bottom: Float, r: Float) {
     moveTo(left + r, top)
     lineTo(right - r, top)

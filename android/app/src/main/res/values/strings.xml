@@ -239,6 +239,7 @@
     <string name="budgets_tab_total">Total</string>
     <string name="budgets_tab_categories">Categories</string>
     <string name="budgets_goals_short">Goals</string>
+    <string name="budgets_goals_card_subtitle">Track targets &amp; history</string>
     <string name="budgets_total_label">Total budget</string>
     <string name="budgets_total_empty_title">No total budget set</string>
     <string name="budgets_total_empty_hint">Set one monthly spending cap that persists until you edit it.</string>

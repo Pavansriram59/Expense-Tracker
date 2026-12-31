@@ -65,7 +65,10 @@ private val Tabs = listOf(
 internal fun FinanceNavigation(
     ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, (() -> Unit)?, (String) -> Unit) -> Unit,
     accountsContent: @Composable (() -> Unit) -> Unit,
-    splitsContent: @Composable (String?, () -> Unit, (() -> Unit)?) -> Unit = { _, _, _ -> },
+    splitsContent: @Composable (String?, () -> Unit, (() -> Unit)?, (String) -> Unit, (String) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    friendDetailContent: @Composable (String, () -> Unit) -> Unit = { _, _ -> },
+    groupChatContent: @Composable (String, () -> Unit, () -> Unit) -> Unit = { _, _, _ -> },
+    groupDetailsContent: @Composable (String, () -> Unit, () -> Unit) -> Unit = { _, _, _ -> },
     dashboardContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit, (String?) -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit =
         { pending, splits, _, _, _, _, profile, search, _ ->
             DashboardScreen(onPending = pending, onSplits = splits, onProfile = profile, onSearch = search)
@@ -176,7 +179,27 @@ internal fun FinanceNavigation(
             }
             composable<SplitExpenses> {
                 val txId = it.toRoute<SplitExpenses>().transactionId
-                splitsContent(txId, onAccounts, back.takeIf { txId != null })
+                splitsContent(
+                    txId,
+                    onAccounts,
+                    back.takeIf { txId != null },
+                    { friendId -> nav.navigate(FriendDetail(friendId)) { launchSingleTop = true } },
+                    { groupId -> nav.navigate(GroupChat(groupId)) { launchSingleTop = true } },
+                )
+            }
+            composable<FriendDetail> {
+                val id = it.toRoute<FriendDetail>().friendId
+                friendDetailContent(id, back)
+            }
+            composable<GroupChat> {
+                val id = it.toRoute<GroupChat>().groupId
+                groupChatContent(id, back) { nav.navigate(GroupDetails(id)) { launchSingleTop = true } }
+            }
+            composable<GroupDetails> {
+                val id = it.toRoute<GroupDetails>().groupId
+                groupDetailsContent(id, back) {
+                    nav.popBackStack<SplitExpenses>(inclusive = false)
+                }
             }
             composable<Transactions> {
                 val txBack: (() -> Unit)? = if (transactionsFromDashboard) {

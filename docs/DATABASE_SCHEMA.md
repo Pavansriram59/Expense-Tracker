@@ -492,6 +492,18 @@ All stored money uses `NUMERIC(14,2)`; allocation and apportionment use integer 
 
 Android uses the existing encrypted, owner-keyed Room ledger cache for confirmed split snapshots; no Room schema change is needed.
 
+### Split groups extension (revision `0018_split_groups`)
+
+Revision `0018_split_groups` adds optional group organization for split bills without altering existing ungrouped split rows or historical ledger semantics.
+
+| Table / Column | Persisted fields and invariants |
+| --- | --- |
+| `split_groups` | UUID PK, `user_id` FK (`users.id`, cascade delete, indexed), `name` (`VARCHAR(150)`, not null), nullable `description` (`VARCHAR(500)`), `archived` (`BOOLEAN`, default `false`), `version` (`INTEGER`, default `1`), and UTC timestamps. |
+| `split_group_members` | Composite PK (`group_id`, `friend_id`) referencing `split_groups.id` (cascade delete) and `friends.id` (indexed). All members must belong to the group owner. |
+| `split_bills.group_id` | Additive nullable UUID FK referencing `split_groups.id` (indexed). Existing ungrouped bills remain `NULL`. |
+
+Group status (`empty`, `active`, `settled`), per-currency gross and outstanding totals, and `settled_at` are computed dynamically on the server from non-voided linked `split_bills` and active `settlements` (excluding reversed receipts). Removing a friend from a group is blocked while that friend has outstanding debt on a non-voided bill in that group. A downgrade migration refuses to drop group tables if any split bill references a group.
+
 ## 9. Phase 07A ingestion progress
 
 Revision `0011_gmail_import_batches` creates `gmail_import_batches`, keyed by owner UUID and client batch UUID. It stores the server-only mailbox digest, immutable UTC delivery dates, provider pagination checkpoint, unprocessed opaque IDs for one page, retry state, counters and timestamps. No OAuth credentials or message bodies are stored there. Existing `transaction_candidates` retains its owner/source/namespace/delivery uniqueness and first-import UUID; its JSON facts add optional `kind` (legacy default `payment`) and permit unknown imported timestamp/direction. Existing ledger tables are unchanged.

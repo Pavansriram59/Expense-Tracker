@@ -6,14 +6,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 internal object FinanceSpacing {
     val small = 8.dp
@@ -90,14 +89,6 @@ internal val DarkColors = darkColorScheme(
     onErrorContainer = Color(0xFFFFC3C3),
 )
 
-private val DefaultType = Typography()
-private val FinanceType = Typography(
-    displaySmall = DefaultType.displaySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
-    headlineMedium = DefaultType.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-    titleLarge = DefaultType.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-    titleMedium = DefaultType.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-)
-
 private val FinanceShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(8.dp),
@@ -108,10 +99,12 @@ private val FinanceShapes = Shapes(
 
 @Composable
 internal fun FinanceTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val typography = remember(screenWidthDp) { financeTypography(screenWidthDp) }
     CompositionLocalProvider(LocalFinanceColors provides if (darkTheme) DarkFinance else LightFinance) {
         MaterialTheme(
             colorScheme = if (darkTheme) DarkColors else LightColors,
-            typography = FinanceType,
+            typography = typography,
             shapes = FinanceShapes,
             content = content,
         )

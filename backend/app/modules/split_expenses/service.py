@@ -75,11 +75,18 @@ class SplitExpenseService:
         exists = await db.scalar(select(SplitBill.id).where(SplitBill.transaction_id == posting.id))
         if exists is not None:
             raise ConflictException("This payment already has a split.", code="ALREADY_SPLIT")
-        bill = SplitBill(user_id=owner, transaction_id=posting.id, gross_amount=posting.amount,
-                         refunded_amount=Decimal(0), personal_amount=posting.amount, strategy=request.allocation.strategy)
+        bill = SplitBill(
+            user_id=owner,
+            transaction_id=posting.id,
+            group_id=request.group_id,
+            gross_amount=posting.amount,
+            refunded_amount=Decimal(0),
+            personal_amount=posting.amount,
+            strategy=request.allocation.strategy,
+        )
         db.add(bill)
         await db.flush()
-        return await self._allocate(db, bill, posting, request, {})
+        return await self._allocate(db, bill, posting, request, {}, existing_group_id=None)
 
     async def edit(self, db: AsyncSession, owner: UUID, split_id: UUID, request: SplitEdit) -> SplitView:
         """Correct an allocation against the latest refundable amount."""
@@ -87,16 +94,34 @@ class SplitExpenseService:
         bill, posting = await owned_split(db, owner, split_id)
         require_active(posting)
         require_version(request.version, bill.version)
+        previous_group_id = bill.group_id
+        if "group_id" in request.model_fields_set:
+            bill.group_id = request.group_id
         bill.version += 1
-        return await self._allocate(db, bill, posting, request, await bill_members(db, bill.id))
+        return await self._allocate(
+            db, bill, posting, request, await bill_members(db, bill.id), existing_group_id=previous_group_id,
+        )
 
     async def _allocate(
-        self, db: AsyncSession, bill: SplitBill, posting: Transaction, request: SplitEdit,
+        self,
+        db: AsyncSession,
+        bill: SplitBill,
+        posting: Transaction,
+        request: SplitEdit,
         members: dict[UUID, SplitMember],
+        *,
+        existing_group_id: UUID | None = None,
     ) -> SplitView:
         shares = allocate(bill.gross_amount - bill.refunded_amount, request.allocation)
-        new_ids = {friend for friend in shares if friend is not None and friend not in members}
+        friend_ids = {friend for friend in shares if friend is not None}
+        new_ids = friend_ids - set(members)
         await validate_friends(db, bill.user_id, new_ids)
+        if bill.group_id is not None:
+            from app.modules.split_expenses.groups import validate_group_for_split
+
+            await validate_group_for_split(
+                db, bill.user_id, bill.group_id, friend_ids, existing_group_id=existing_group_id,
+            )
         bill.strategy = request.allocation.strategy
         changed = await apply_allocation(db, bill, shares, members)
         view = split_view(bill, posting, changed)

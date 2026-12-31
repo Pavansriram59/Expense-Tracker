@@ -6,3 +6,10 @@
 .split-participants > div + div, .split-payment { border-top: 1px solid var(--line); }
 .split-payment { margin-top: var(--space-field); padding-top: var(--space-field); }
 .split-payment li { padding-block: var(--space-xs); }
+.split-group-card { border: 1px solid var(--line); border-radius: var(--control-radius); padding: var(--space-field); margin-top: var(--space-sm); }
+.split-group-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs); }
+.split-group-summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); list-style: none; }
+.split-group-summary::-webkit-details-marker { display: none; }
+.split-group-body { margin-top: var(--space-sm); padding-top: var(--space-sm); border-top: 1px solid var(--line); }
+.split-group-members { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-xs); }
+.settled-group-grid { display: grid; gap: var(--space-sm); margin-bottom: var(--space-field); }
