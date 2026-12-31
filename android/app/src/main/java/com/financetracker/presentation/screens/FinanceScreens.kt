@@ -215,6 +215,7 @@ internal fun RecentTransactionsCard(
     postings: List<Posting>,
     onViewAll: () -> Unit,
     onSelectPosting: (Posting) -> Unit,
+    onSelectCategory: ((Posting) -> Unit)? = null,
     onAdd: () -> Unit = {},
 ) {
     FinanceCard {
@@ -252,7 +253,12 @@ internal fun RecentTransactionsCard(
             val preview = postings.take(4)
             Column(Modifier.fillMaxWidth()) {
                 preview.forEachIndexed { index, posting ->
-                    CompactTransactionRow(posting = posting) { onSelectPosting(posting) }
+                    val canChangeCategory = onSelectCategory != null && !posting.voided && posting.kind != LedgerKind.TRANSFER
+                    CompactTransactionRow(
+                        posting = posting,
+                        onCategoryClick = if (canChangeCategory) ({ onSelectCategory?.invoke(posting) }) else null,
+                        onClick = { onSelectPosting(posting) },
+                    )
                     if (index < preview.lastIndex) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                     }

@@ -7,6 +7,8 @@ import com.financetracker.presentation.screens.formatCompactDate
 import com.financetracker.presentation.screens.splitDisplayAmount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -134,5 +136,111 @@ class SpendingChartsTest {
         assertEquals("INR 100" to "", splitDisplayAmount("INR 100"))
         assertEquals("Dec 29", formatCompactDate("2026-12-29T10:15:00Z"))
         assertEquals("2026-12-29", formatCompactDate("2026-12-29"))
+    }
+
+    @Test
+    fun computesBudgetBasedAndFallbackCategoryBreakdown() {
+        val withBudget = buildCategoryBudgetBreakdown(
+            categories = listOf(
+                CategoryTotal("Food & dining", "272.00"),
+                CategoryTotal("Uncategorized", "35.00"),
+            ),
+            totalSpent = "307.00",
+            budgets = listOf(
+                Budget("b1", "2026-12", "Food & dining", "INR", "1000.00", 80, "272.00", "728.00", "0.00", "27.2", false, false),
+            ),
+        )
+        assertTrue(withBudget.hasBudget)
+        assertEquals(1000.0, withBudget.totalBudget, 0.001)
+        assertEquals(27.2, withBudget.slices[0].percent, 0.01)
+        assertEquals(3.5, withBudget.slices[1].percent, 0.01)
+        assertEquals(693.0, withBudget.remainingAmount, 0.001)
+        assertEquals(69.3, withBudget.remainingPercent, 0.01)
+
+        val overspent = buildCategoryBudgetBreakdown(
+            categories = listOf(CategoryTotal("Food & dining", "1200.00")),
+            totalSpent = "1200.00",
+            budgets = listOf(
+                Budget("b1", "2026-12", "Food & dining", "INR", "1000.00", 80, "1200.00", "0.00", "200.00", "120.0", true, true),
+            ),
+        )
+        assertTrue(overspent.hasBudget)
+        assertEquals(0.0, overspent.remainingAmount, 0.001)
+        assertEquals(120.0, overspent.slices.single().percent, 0.01)
+
+        val noBudget = buildCategoryBudgetBreakdown(
+            categories = listOf(
+                CategoryTotal("Food & dining", "272.00"),
+                CategoryTotal("Uncategorized", "35.00"),
+            ),
+            totalSpent = "307.00",
+            budgets = emptyList(),
+        )
+        assertFalse(noBudget.hasBudget)
+        assertEquals(88.6, noBudget.slices[0].percent, 0.1)
+        assertEquals(11.4, noBudget.slices[1].percent, 0.1)
+
+        val empty = buildCategoryBudgetBreakdown(emptyList(), "0.00", emptyList())
+        assertTrue(empty.slices.isEmpty())
+    }
+
+    @Test
+    fun hitTestsDonutSlicesWithinRingBoundsOnly() {
+        val slices = listOf(
+            SpendingSlice("Food & dining", "250.00", 250.0, 0.25f, 25.0),
+            SpendingSlice("Uncategorized", "250.00", 250.0, 0.25f, 25.0),
+        )
+        // Inside hole
+        assertNull(hitTestDonutSlice(dx = 10f, dy = 0f, innerRadius = 50f, outerRadius = 80f, slices = slices))
+        // Outside ring
+        assertNull(hitTestDonutSlice(dx = 95f, dy = 0f, innerRadius = 50f, outerRadius = 80f, slices = slices))
+        // Top-right (0..90 deg from 12 o'clock) -> first slice
+        assertEquals("Food & dining", hitTestDonutSlice(dx = 45f, dy = -45f, innerRadius = 50f, outerRadius = 80f, slices = slices)?.name)
+        // Bottom-right (90..180 deg) -> second slice
+        assertEquals("Uncategorized", hitTestDonutSlice(dx = 45f, dy = 45f, innerRadius = 50f, outerRadius = 80f, slices = slices)?.name)
+        // Left half (unspent budget remainder) -> null
+        assertNull(hitTestDonutSlice(dx = -65f, dy = 0f, innerRadius = 50f, outerRadius = 80f, slices = slices))
+    }
+
+    @Test
+    fun assignsDeterministicDistinctCategoryColors() {
+        assertEquals(categoryChartColor("Food & dining", 0), categoryChartColor("Food & drinks", 3))
+        assertNotEquals(categoryChartColor("Food & dining", 0), categoryChartColor("Uncategorized", 1))
+        assertNotEquals(categoryChartColor("Food & dining", 0), categoryChartColor("Groceries", 0))
+        assertEquals("uncategorized", categoryColorKey(""))
+    }
+
+    @Test
+    fun usesExplicitTotalBudgetWithoutDoubleCountingCategoryLimits() {
+        val total = Budget(
+            "t1", "2026-12", "Total budget", "INR", "15000.00", 80,
+            "307.00", "14693.00", "0.00", "2.05", false, false, isStanding = true, isTotal = true,
+        )
+        val food = Budget(
+            "c1", "2026-12", "Food & dining", "INR", "4000.00", 80,
+            "272.00", "3728.00", "0.00", "6.80", false, false, isStanding = true, isTotal = false,
+        )
+        val groceries = Budget(
+            "c2", "2026-12", "Groceries", "INR", "5000.00", 80,
+            "0.00", "5000.00", "0.00", "0.00", false, false, isStanding = true, isTotal = false,
+        )
+        assertEquals(15000.0, authoritativeTotalBudget(listOf(total, food, groceries)), 0.001)
+        assertEquals(9000.0, authoritativeTotalBudget(listOf(food, groceries)), 0.001)
+
+        val progress = computeOverallBudgetProgress("INR", "307.00", listOf(total, food, groceries))
+        assertEquals(15000.0, progress.totalLimit, 0.001)
+
+        val allocation = computeBudgetAllocation(total, listOf(food, groceries))
+        assertTrue(allocation.hasTotalBudget)
+        assertEquals(9000.0, allocation.allocated, 0.001)
+        assertEquals(6000.0, allocation.unallocated, 0.001)
+        assertFalse(allocation.isOverAllocated)
+
+        val overAlloc = computeBudgetAllocation(
+            total.copy(limit = "8000.00"),
+            listOf(food, groceries),
+        )
+        assertTrue(overAlloc.isOverAllocated)
+        assertEquals(-1000.0, overAlloc.unallocated, 0.001)
     }
 }

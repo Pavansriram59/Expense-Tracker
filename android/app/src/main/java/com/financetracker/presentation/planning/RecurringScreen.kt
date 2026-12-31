@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.financetracker.domain.planning.PlanningChange
@@ -30,6 +31,7 @@ import com.financetracker.domain.planning.ReminderPreferences
 import com.financetracker.presentation.components.FinanceAmount
 import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
+import com.financetracker.presentation.components.FinanceDateField
 import com.financetracker.presentation.components.FinanceMenuAction
 import com.financetracker.presentation.components.FinanceOverflowMenu
 import com.financetracker.presentation.components.FinanceSection
@@ -238,8 +240,19 @@ private fun ScheduleEditor(
                 .map { it to it.lowercase() }) { frequency = it }
             FinanceTextField(amount, { amount = it }, "Expected amount")
             FinanceTextField(category, { category = it }, "Category (optional)")
-            FinanceTextField(start, { start = it }, "Start (YYYY-MM-DD)")
-            FinanceTextField(end, { end = it }, "End (optional)")
+            FinanceDateField(
+                value = start,
+                label = stringResource(R.string.recurring_start_label),
+                onDateSelected = { start = it.toString() },
+                enabled = !state.saving,
+            )
+            FinanceDateField(
+                value = end,
+                label = stringResource(R.string.recurring_end_label),
+                onDateSelected = { end = it.toString() },
+                onClear = { end = "" },
+                enabled = !state.saving,
+            )
             FinanceTextField(lead, { lead = it }, "Reminder lead days (optional)")
         }
     }
@@ -263,7 +276,14 @@ private fun PaymentEditor(
         Text("Record a real payment, or link an existing transaction.")
         LedgerSelect("Existing payment", existing, !state.saving, listOf("" to "Record a payment") +
             matches.map { it.id to it.label }) { existing = it }
-        if (existing.isBlank()) FinanceTextField(date, { date = it }, "Actual payment date")
+        if (existing.isBlank()) {
+            FinanceDateField(
+                value = date,
+                label = stringResource(R.string.recurring_actual_date_label),
+                onDateSelected = { date = it.toString() },
+                enabled = !state.saving,
+            )
+        }
     }
 }
 

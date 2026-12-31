@@ -158,6 +158,55 @@ class LedgerViewModelTest {
         }
     }
 
+    @Test
+    fun clearsNoticeUpdatesCategoryInPlaceAndAutoCategorizesImports() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = RecordingLedger().apply { failFirstSave = false }
+        val model = LedgerViewModel(repository, ReadAccounts, NoSms)
+        try {
+            model.bind(AccountSession("owner", "synthetic"))
+            advanceUntilIdle()
+            val posting = model.state.value.postings.single()
+
+            // Updating category from Details keeps Details open with updated category and shows notice.
+            model.details(posting)
+            model.updateCategory(posting, "Refund")
+            advanceUntilIdle()
+            val updatedDetails = model.state.value.panel as LedgerPanel.Details
+            assertEquals("Refund", updatedDetails.posting.category)
+            assertEquals("Category updated.", model.state.value.notice)
+            assertEquals("edit:tx:1", repository.operations.single())
+
+            // Voided or transfer postings ignore category updates.
+            model.updateCategory(posting.copy(voided = true), "Salary")
+            model.updateCategory(posting.copy(kind = LedgerKind.TRANSFER), "Salary")
+            advanceUntilIdle()
+            assertEquals(1, repository.operations.size)
+
+            // clearNotice clears only the transient notice.
+            model.clearNotice()
+            assertEquals(null, model.state.value.notice)
+
+            // Opening an imported candidate auto-categorizes recognized payees only.
+            val swiggyCandidate = Candidate(
+                "imp-1", 1, "GMAIL", "PENDING",
+                PostingDraft(LedgerKind.EXPENSE, "bank", amount = "250.00", currency = "INR", description = "Swiggy Order"),
+            )
+            model.openCandidate(swiggyCandidate)
+            assertEquals("Food & dining", (model.state.value.panel as LedgerPanel.Editor).draft.category)
+
+            val unknownCandidate = Candidate(
+                "imp-2", 1, "GMAIL", "PENDING",
+                PostingDraft(LedgerKind.EXPENSE, "bank", amount = "272.00", currency = "INR", description = "HDFC Bank"),
+            )
+            model.openCandidate(unknownCandidate)
+            assertEquals("", (model.state.value.panel as LedgerPanel.Editor).draft.category)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     private class RecordingLedger : LedgerRepository {
         val keys = mutableListOf<String>()
         val operations = mutableListOf<String>()

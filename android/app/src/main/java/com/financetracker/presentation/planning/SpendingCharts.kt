@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +44,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +58,8 @@ import com.financetracker.R
 import com.financetracker.domain.planning.Budget
 import com.financetracker.domain.planning.CategoryTotal
 import com.financetracker.domain.planning.MonthTotal
+import com.financetracker.domain.transactions.CategoryCatalog
+import com.financetracker.domain.transactions.LedgerKind
 import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.components.formatCurrencyAmount
@@ -60,6 +67,8 @@ import com.financetracker.presentation.theme.financeColors
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 internal data class DashboardTrendPoint(
     val monthKey: String,
@@ -435,8 +444,23 @@ internal data class OverallBudgetProgress(
 )
 
 /**
+ * Returns the authoritative total budget limit from an explicit `isTotal` budget when present
+ * (avoiding double-counting with category caps), otherwise sums category budgets only.
+ */
+internal fun authoritativeTotalBudget(budgets: List<Budget>): Double {
+    val explicitTotal = budgets
+        .filter { it.isTotal }
+        .mapNotNull { row -> row.limit.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } }
+        .maxOrNull()
+    if (explicitTotal != null && explicitTotal > 0.0) return explicitTotal
+    return budgets
+        .filterNot { it.isTotal }
+        .sumOf { row -> row.limit.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0 }
+}
+
+/**
  * Aggregates the selected month's budgets into a single overall circular progress model.
- * Uses the sum of configured [Budget.limit] values for the month and ignores invalid/zero limits.
+ * Uses an explicit `isTotal` budget when present; otherwise sums configured category limits.
  */
 internal fun computeOverallBudgetProgress(
     currency: String,
@@ -444,9 +468,7 @@ internal fun computeOverallBudgetProgress(
     budgets: List<Budget>,
 ): OverallBudgetProgress {
     val spentValue = spent.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
-    val totalLimit = budgets.sumOf { row ->
-        row.limit.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
-    }
+    val totalLimit = authoritativeTotalBudget(budgets)
     if (totalLimit <= 0.0) {
         return OverallBudgetProgress(
             hasBudget = false,
@@ -607,55 +629,185 @@ internal data class SpendingSlice(
     val amount: String,
     val value: Double,
     val fraction: Float,
+    val percent: Double = (fraction * 100.0),
 )
 
+internal data class CategoryBudgetBreakdown(
+    val slices: List<SpendingSlice>,
+    val hasBudget: Boolean,
+    val totalSpent: Double,
+    val totalBudget: Double,
+    val spentPercent: Double,
+    val remainingAmount: Double,
+    val remainingPercent: Double,
+)
+
+private val FallbackCategoryPalette = listOf(
+    Color(0xFF4F46E5), // Indigo
+    Color(0xFF059669), // Emerald
+    Color(0xFF7C3AED), // Violet
+    Color(0xFFD97706), // Amber
+    Color(0xFF0891B2), // Cyan
+    Color(0xFFEA580C), // Orange
+    Color(0xFFDB2777), // Rose
+    Color(0xFF0284C7), // Sky
+)
+
+/** Returns a deterministic key for a category name so colors match across donut, legend, bars, and drill-down. */
+internal fun categoryColorKey(categoryName: String): String {
+    if (CategoryCatalog.isBlankOrUncategorized(categoryName)) return "uncategorized"
+    return CategoryCatalog.resolveCategory(LedgerKind.EXPENSE, categoryName)?.id
+        ?: categoryName.trim().lowercase(Locale.ROOT)
+}
+
+/** Deterministic high-contrast color per expense category (shared across donut, legend, bars, and details). */
+internal fun categoryChartColor(categoryName: String, fallbackIndex: Int = 0): Color =
+    when (categoryColorKey(categoryName)) {
+        "food" -> Color(0xFF4F46E5) // Indigo
+        "groceries" -> Color(0xFF059669) // Emerald
+        "shopping" -> Color(0xFF7C3AED) // Violet
+        "transport" -> Color(0xFFD97706) // Amber
+        "travel" -> Color(0xFF0891B2) // Cyan
+        "housing" -> Color(0xFF0D9488) // Teal
+        "bills" -> Color(0xFFEA580C) // Coral/Orange
+        "subscriptions" -> Color(0xFF2563EB) // Royal Blue
+        "health" -> Color(0xFFDB2777) // Rose
+        "entertainment" -> Color(0xFF9333EA) // Purple
+        "education" -> Color(0xFF0284C7) // Sky
+        "other" -> Color(0xFF64748B) // Slate
+        "uncategorized" -> Color(0xFFDC2626) // Red
+        else -> FallbackCategoryPalette[fallbackIndex.mod(FallbackCategoryPalette.size).let { if (it < 0) -it else it }]
+    }
+
 /** Builds normalized donut segments for spending by category (largest first). */
-internal fun buildSpendingSlices(categories: List<CategoryTotal>): List<SpendingSlice> {
+internal fun buildSpendingSlices(categories: List<CategoryTotal>): List<SpendingSlice> =
+    buildCategoryBudgetBreakdown(
+        categories = categories,
+        totalSpent = categories.sumOf { it.amount.toDoubleOrNull()?.takeIf { v -> v.isFinite() && v > 0.0 } ?: 0.0 }.toString(),
+        budgets = emptyList(),
+    ).slices
+
+/**
+ * Computes per-category donut fractions and percentages against total budget when configured,
+ * falling back to share of total spending when no positive budgets exist.
+ */
+internal fun buildCategoryBudgetBreakdown(
+    categories: List<CategoryTotal>,
+    totalSpent: String,
+    budgets: List<Budget>,
+): CategoryBudgetBreakdown {
     val parsed = categories.mapNotNull { row ->
         val value = row.amount.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: return@mapNotNull null
         row to value
     }.sortedByDescending { it.second }
-    val total = parsed.sumOf { it.second }
-    if (total <= 0.0) return emptyList()
-    return parsed.map { (row, value) ->
+
+    val sumSpent = parsed.sumOf { it.second }
+    val spentValue = totalSpent.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: sumSpent
+    val effectiveSpent = if (spentValue > 0.0) spentValue else sumSpent
+    val totalBudget = authoritativeTotalBudget(budgets)
+    val hasBudget = totalBudget > 0.0
+    val denominator = if (hasBudget) totalBudget else sumSpent
+
+    if (denominator <= 0.0 || parsed.isEmpty()) {
+        val rem = if (hasBudget) (totalBudget - effectiveSpent).coerceAtLeast(0.0) else 0.0
+        val remPct = if (hasBudget && totalBudget > 0.0) (rem / totalBudget) * 100.0 else 0.0
+        val usedPct = if (hasBudget && totalBudget > 0.0) (effectiveSpent / totalBudget) * 100.0 else 0.0
+        return CategoryBudgetBreakdown(
+            slices = emptyList(),
+            hasBudget = hasBudget,
+            totalSpent = effectiveSpent,
+            totalBudget = totalBudget,
+            spentPercent = usedPct,
+            remainingAmount = rem,
+            remainingPercent = remPct,
+        )
+    }
+
+    val slices = parsed.map { (row, value) ->
+        val ratio = value / denominator
         SpendingSlice(
             name = row.name,
             amount = row.amount,
             value = value,
-            fraction = (value / total).coerceIn(0.0, 1.0).toFloat(),
+            fraction = ratio.coerceIn(0.0, 1.0).toFloat(),
+            percent = ratio * 100.0,
         )
     }
+    val remaining = if (hasBudget) (totalBudget - effectiveSpent).coerceAtLeast(0.0) else 0.0
+    val remainingPercent = if (hasBudget) (remaining / totalBudget) * 100.0 else 0.0
+    val spentPercent = if (hasBudget) (effectiveSpent / totalBudget) * 100.0 else 100.0
+    return CategoryBudgetBreakdown(
+        slices = slices,
+        hasBudget = hasBudget,
+        totalSpent = effectiveSpent,
+        totalBudget = totalBudget,
+        spentPercent = spentPercent,
+        remainingAmount = remaining,
+        remainingPercent = remainingPercent,
+    )
 }
 
+/** Hit-tests a tap offset relative to the donut center against rendered slice arcs. */
+internal fun hitTestDonutSlice(
+    dx: Float,
+    dy: Float,
+    innerRadius: Float,
+    outerRadius: Float,
+    slices: List<SpendingSlice>,
+): SpendingSlice? {
+    if (slices.isEmpty()) return null
+    val dist = hypot(dx, dy)
+    if (dist < innerRadius || dist > outerRadius) return null
+
+    var angleDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 90.0
+    if (angleDeg < 0.0) angleDeg += 360.0
+
+    val fractionSum = slices.sumOf { it.fraction.toDouble() }
+    val scale = if (fractionSum > 1.0) 1.0 / fractionSum else 1.0
+    var cursor = 0.0
+    slices.forEach { slice ->
+        val sweep = slice.fraction.toDouble() * scale * 360.0
+        if (angleDeg >= cursor && angleDeg < cursor + sweep) return slice
+        cursor += sweep
+    }
+    return null
+}
+
+private fun formatPercentOneDecimal(value: Double): String =
+    String.format(Locale.US, "%.1f%%", value.coerceAtLeast(0.0))
+
 /**
- * Clean spending donut ring displaying the month's total spent money in the center,
- * with accessible category legend rows and static reduced-motion rendering.
+ * Clean spending donut ring displaying total spent in the center, consistent per-category
+ * colors, budget-based (or spending-based fallback) percentage legend pills, and tap hit-testing.
  */
 @Composable
 internal fun SpendingDonutChart(
     currency: String,
     totalSpent: String,
     categories: List<CategoryTotal>,
+    budgets: List<Budget> = emptyList(),
     showLegend: Boolean = true,
+    onCategoryClick: ((String) -> Unit)? = null,
 ) {
-    val slices = buildSpendingSlices(categories)
-    val palette = listOf(
-        financeColors.expense,
-        financeColors.savings,
-        financeColors.warning,
-        financeColors.settlement,
-        financeColors.income,
-    )
+    val breakdown = buildCategoryBudgetBreakdown(categories, totalSpent, budgets)
+    val slices = breakdown.slices
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val formattedSpent = formatCurrencyAmount(currency, totalSpent)
-    val spentLabel = stringResource(R.string.spending_circle_label)
-    val accessibilityText = if (slices.isEmpty()) {
-        "$spentLabel $formattedSpent. ${stringResource(R.string.spending_circle_empty)}"
+    val centerTopLabel = if (breakdown.hasBudget) {
+        stringResource(R.string.donut_used_label, formatPercentOneDecimal(breakdown.spentPercent))
     } else {
-        "$spentLabel $formattedSpent. " + slices.joinToString(", ") {
-            "${it.name} ${formatCurrencyAmount(currency, it.amount)}"
+        stringResource(R.string.spending_circle_label)
+    }
+    val accessibilityText = if (slices.isEmpty()) {
+        "$centerTopLabel $formattedSpent. ${stringResource(R.string.spending_circle_empty)}"
+    } else {
+        "$centerTopLabel $formattedSpent. " + slices.joinToString(", ") {
+            "${it.name} ${formatPercentOneDecimal(it.percent)}"
         }
     }
+
+    val fractionSum = slices.sumOf { it.fraction.toDouble() }
+    val arcScale = if (fractionSum > 1.0) 1.0 / fractionSum else 1.0
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -664,11 +816,28 @@ internal fun SpendingDonutChart(
     ) {
         Box(
             modifier = Modifier
-                .size(164.dp)
+                .size(168.dp)
                 .semantics { contentDescription = accessibilityText },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.size(164.dp)) {
+            val tapModifier = if (onCategoryClick != null && slices.isNotEmpty()) {
+                Modifier
+                    .size(168.dp)
+                    .pointerInput(slices) {
+                        detectTapGestures { offset ->
+                            val strokePx = 18.dp.toPx()
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val outer = minOf(cx, cy) + 6.dp.toPx()
+                            val inner = (minOf(cx, cy) - strokePx - 8.dp.toPx()).coerceAtLeast(0f)
+                            val hit = hitTestDonutSlice(offset.x - cx, offset.y - cy, inner, outer, slices)
+                            if (hit != null) onCategoryClick(hit.name)
+                        }
+                    }
+            } else {
+                Modifier.size(168.dp)
+            }
+            Canvas(tapModifier) {
                 val strokeWidth = 18.dp.toPx()
                 val inset = strokeWidth / 2f
                 val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
@@ -685,9 +854,9 @@ internal fun SpendingDonutChart(
                     style = stroke,
                 )
 
-                if (slices.size == 1) {
+                if (slices.size == 1 && (!breakdown.hasBudget || slices.first().fraction * arcScale >= 0.999)) {
                     drawArc(
-                        color = palette.first(),
+                        color = categoryChartColor(slices.first().name, 0),
                         startAngle = -90f,
                         sweepAngle = 360f,
                         useCenter = false,
@@ -697,12 +866,12 @@ internal fun SpendingDonutChart(
                     )
                 } else if (slices.isNotEmpty()) {
                     var startAngle = -90f
-                    val gapDegrees = 2.5f
+                    val gapDegrees = if (slices.size > 1) 2.5f else 0f
                     slices.forEachIndexed { index, slice ->
-                        val rawSweep = slice.fraction * 360f
+                        val rawSweep = (slice.fraction.toDouble() * arcScale * 360.0).toFloat()
                         val sweep = (rawSweep - gapDegrees).coerceAtLeast(1.5f)
                         drawArc(
-                            color = palette[index % palette.size],
+                            color = categoryChartColor(slice.name, index),
                             startAngle = startAngle,
                             sweepAngle = sweep,
                             useCenter = false,
@@ -720,7 +889,7 @@ internal fun SpendingDonutChart(
                 modifier = Modifier.padding(horizontal = 24.dp),
             ) {
                 Text(
-                    spentLabel,
+                    centerTopLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -745,17 +914,72 @@ internal fun SpendingDonutChart(
                     textAlign = TextAlign.Center,
                 )
             } else {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    slices.take(4).forEachIndexed { index, slice ->
-                        LegendDotLabel(
-                            "${slice.name} · ${formatCurrencyAmount(currency, slice.amount)}",
-                            palette[index % palette.size],
-                        )
+                    slices.chunked(2).forEachIndexed { rowIndex, rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowItems.forEachIndexed { colIndex, slice ->
+                                val colorIndex = rowIndex * 2 + colIndex
+                                DonutLegendPill(
+                                    name = slice.name,
+                                    percentText = formatPercentOneDecimal(slice.percent),
+                                    color = categoryChartColor(slice.name, colorIndex),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = onCategoryClick?.let { handler -> { handler(slice.name) } },
+                                )
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
+                    if (breakdown.hasBudget) {
+                        val remText = "${formatChartMoney(currency, breakdown.remainingAmount)} (${formatPercentOneDecimal(breakdown.remainingPercent)})"
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant))
+                                    Text(
+                                        stringResource(R.string.donut_remaining_budget),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    remText,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = if (breakdown.hasBudget) {
+                            stringResource(R.string.donut_budget_basis, formatChartMoney(currency, breakdown.totalBudget))
+                        } else {
+                            stringResource(R.string.donut_no_budget_basis)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -763,54 +987,172 @@ internal fun SpendingDonutChart(
 }
 
 @Composable
-internal fun CategoryBars(
-    currency: String,
-    categories: List<CategoryTotal>,
-    title: String = "Spending by category",
-    emptyText: String = "No category spending for this period.",
+private fun DonutLegendPill(
+    name: String,
+    percentText: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)?,
 ) {
-    FinanceCard {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        if (categories.isEmpty()) {
-            Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            return@FinanceCard
-        }
-        val scale = categories.maxOf { it.amount.toDoubleOrNull() ?: 0.0 }
-        categories.forEach { category ->
-            AmountBar(category.name, currency, category.amount, scale, financeColors.savings)
+    val shape = RoundedCornerShape(10.dp)
+    val base = modifier
+        .heightIn(min = 42.dp)
+        .clip(shape)
+    val finalModifier = if (onClick != null) {
+        base.clickable(role = Role.Button, onClick = onClick)
+    } else {
+        base
+    }
+    Surface(
+        modifier = finalModifier,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = percentText,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
         }
     }
 }
 
+/**
+ * Color-matched horizontal category breakdown rows WITHOUT percentages
+ * (percentages live strictly in the donut legend above). Each row is tappable when
+ * [onCategoryClick] is provided.
+ */
 @Composable
-private fun AmountBar(label: String, currency: String, amount: String, scale: Double, color: Color) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(
-            Modifier.fillMaxWidth(),
+internal fun CategoryBars(
+    currency: String,
+    categories: List<CategoryTotal>,
+    budgets: List<Budget> = emptyList(),
+    title: String = "Spending by category",
+    emptyText: String = "No category spending for this period.",
+    onCategoryClick: ((String) -> Unit)? = null,
+) {
+    FinanceCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(
-                formatCurrencyAmount(currency, amount),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (onCategoryClick != null && categories.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.category_tap_to_view),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(MaterialTheme.shapes.small)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            Box(
+        if (categories.isEmpty()) {
+            Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@FinanceCard
+        }
+        val sorted = categories.sortedByDescending { it.amount.toDoubleOrNull() ?: 0.0 }
+        val totalBudget = authoritativeTotalBudget(budgets)
+        val maxCategory = sorted.maxOf { it.amount.toDoubleOrNull() ?: 0.0 }
+        val scale = if (totalBudget > 0.0) totalBudget else maxCategory
+
+        sorted.forEachIndexed { index, category ->
+            val color = categoryChartColor(category.name, index)
+            val rowModifier = if (onCategoryClick != null) {
+                val cd = stringResource(R.string.category_view_transactions_cd, category.name)
                 Modifier
-                    .fillMaxWidth(chartFraction(amount, scale))
-                    .height(8.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(color),
-            )
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button) { onCategoryClick(category.name) }
+                    .semantics { contentDescription = cd }
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
+            } else {
+                Modifier.fillMaxWidth().padding(vertical = 2.dp)
+            }
+            Column(modifier = rowModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+                        Text(
+                            text = category.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = formatCurrencyAmount(currency, category.amount),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        if (onCategoryClick != null) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(chartFraction(category.amount, scale))
+                            .height(8.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(color),
+                    )
+                }
+            }
         }
     }
 }

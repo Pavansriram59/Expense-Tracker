@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable internal data object Dashboard
 @Serializable internal data class Insights(val month: String? = null)
+@Serializable internal data class CategoryTransactions(val category: String, val start: String, val end: String)
 @Serializable internal data object ManualTransaction
 @Serializable internal data object Transactions
 @Serializable internal data object Accounts

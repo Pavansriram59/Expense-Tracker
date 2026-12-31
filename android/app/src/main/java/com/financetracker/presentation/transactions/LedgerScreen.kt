@@ -14,13 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -39,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,7 +52,6 @@ import com.financetracker.presentation.components.FinanceAmount
 import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.components.FinanceEmptyState
-import com.financetracker.presentation.components.FinanceGlyph
 import com.financetracker.presentation.components.FinanceLoadingState
 import com.financetracker.presentation.components.FinanceMenuAction
 import com.financetracker.presentation.components.FinanceMessage
@@ -76,7 +67,7 @@ import com.financetracker.presentation.screens.SettingsLink
 import com.financetracker.presentation.theme.financeColors
 import com.financetracker.presentation.theme.FinanceSpacing
 import com.financetracker.R
-import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** Compact count-only pill badge for the Dashboard Activity & Insights Import review row. */
 @Composable
@@ -187,6 +178,14 @@ internal fun LedgerRoute(
     var adding by remember { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
     var confirmDeletePosting by remember { mutableStateOf<Posting?>(null) }
+    var categoryTarget by remember { mutableStateOf<Posting?>(null) }
+    val notice = state.notice
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(NoticeAutoDismissMs)
+            model.clearNotice()
+        }
+    }
     val back = when {
         panel != LedgerPanel.List -> model::closePanel
         else -> onBack
@@ -282,7 +281,16 @@ internal fun LedgerRoute(
         }) else null,
     ) {
         state.error?.let { FinanceMessage(it, error = true) }
-        state.notice?.let { FinanceMessage(it) }
+        state.notice?.let { message ->
+            val dismissLabel = stringResource(R.string.dismiss_notice_cd)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClickLabel = dismissLabel) { model.clearNotice() },
+            ) {
+                FinanceMessage(message)
+            }
+        }
         if (state.busy) FinanceLoadingState("Working…")
         when {
             !state.signedIn -> {
@@ -292,9 +300,31 @@ internal fun LedgerRoute(
             state.pending != pending || (state.refreshing && !state.loaded && panel == LedgerPanel.List) ->
                 FinanceSkeleton("Loading transactions…")
             panel is LedgerPanel.Editor -> LedgerEditor(state, panel, model)
-            panel is LedgerPanel.Details -> PostingDetails(state, panel.posting, onSplit)
-            else -> LedgerList(state, model)
+            panel is LedgerPanel.Details -> PostingDetails(
+                state = state,
+                posting = panel.posting,
+                onSplit = onSplit,
+                onCategoryClick = if (!panel.posting.voided && panel.posting.kind != LedgerKind.TRANSFER) {
+                    { categoryTarget = panel.posting }
+                } else null,
+            )
+            else -> LedgerList(
+                state = state,
+                model = model,
+                onCategoryClick = { posting -> categoryTarget = posting },
+            )
         }
+    }
+    categoryTarget?.let { target ->
+        CategoryPickerSheet(
+            kind = target.kind,
+            selectedCategory = target.category,
+            onDismiss = { categoryTarget = null },
+            onSelect = { chosen ->
+                categoryTarget = null
+                model.updateCategory(target, chosen.name)
+            },
+        )
     }
     confirmDeletePosting?.let { target ->
         LedgerConfirmation(
@@ -334,8 +364,14 @@ internal fun ledgerTitle(pending: Boolean, panel: LedgerPanel): String = when (p
     }
 }
 
+private const val NoticeAutoDismissMs = 3500L
+
 @Composable
-private fun LedgerList(state: LedgerState, model: LedgerViewModel) {
+private fun LedgerList(
+    state: LedgerState,
+    model: LedgerViewModel,
+    onCategoryClick: (Posting) -> Unit,
+) {
     if (!state.pending) {
         state.localChanges.forEach { LocalChangeCard(state, it, model) }
         val pendingIds = state.localChanges.mapNotNull { it.serverId }.toSet()
@@ -344,10 +380,12 @@ private fun LedgerList(state: LedgerState, model: LedgerViewModel) {
             FinanceCard {
                 Column(Modifier.fillMaxWidth()) {
                     visiblePostings.forEachIndexed { index, posting ->
+                        val canChangeCategory = !posting.voided && posting.kind != LedgerKind.TRANSFER
                         CompactTransactionRow(
                             posting = posting,
                             enabled = !state.busy,
                             onClick = { model.details(posting) },
+                            onCategoryClick = if (canChangeCategory) ({ onCategoryClick(posting) }) else null,
                         )
                         if (index < visiblePostings.lastIndex) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
@@ -468,7 +506,8 @@ internal fun PostingSummary(state: LedgerState, posting: Posting) {
     val from = state.accounts.firstOrNull { it.id == posting.accountId }?.name ?: "Account"
     val to = state.accounts.firstOrNull { it.id == posting.destinationId }?.name ?: "Destination account"
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        FinanceGlyph { Icon(categoryIcon(posting), contentDescription = null) }
+        val label = posting.description?.takeIf(String::isNotBlank) ?: posting.kind.label
+        CategoryGlyphBadge(kind = posting.kind, category = posting.category, labelForA11y = label)
         Column(Modifier.weight(1f)) {
             Text(posting.description ?: posting.kind.label, style = MaterialTheme.typography.titleMedium)
             val account = if (posting.kind == LedgerKind.TRANSFER) "$from → $to" else from
@@ -494,6 +533,7 @@ internal fun PostingSummary(state: LedgerState, posting: Posting) {
 internal fun CompactTransactionRow(
     posting: Posting,
     enabled: Boolean = true,
+    onCategoryClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val accent = when (posting.kind) {
@@ -517,7 +557,13 @@ internal fun CompactTransactionRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FinanceGlyph { Icon(categoryIcon(posting), contentDescription = null) }
+        CategoryGlyphBadge(
+            kind = posting.kind,
+            category = posting.category,
+            labelForA11y = payee,
+            onClick = onCategoryClick,
+            enabled = enabled,
+        )
         Text(
             text = payee,
             modifier = Modifier.weight(1f),
@@ -557,21 +603,13 @@ internal fun CompactTransactionRow(
     }
 }
 
-private fun categoryIcon(posting: Posting): ImageVector = when (posting.category?.trim()?.lowercase(Locale.ROOT)) {
-    "groceries", "shopping" -> Icons.Default.ShoppingCart
-    "housing", "rent", "utilities" -> Icons.Default.Home
-    "travel", "transport", "fuel" -> Icons.Default.Place
-    "health", "healthcare" -> Icons.Default.Favorite
-    "bills", "subscriptions" -> Icons.Default.DateRange
-    else -> when (posting.kind) {
-        LedgerKind.INCOME -> Icons.Default.Add
-        LedgerKind.EXPENSE -> Icons.Default.Star
-        LedgerKind.TRANSFER -> Icons.Default.ArrowDropDown
-    }
-}
-
 @Composable
-private fun PostingDetails(state: LedgerState, posting: Posting, onSplit: (String) -> Unit) {
+private fun PostingDetails(
+    state: LedgerState,
+    posting: Posting,
+    onSplit: (String) -> Unit,
+    onCategoryClick: (() -> Unit)? = null,
+) {
     val accent = when (posting.kind) {
         LedgerKind.INCOME -> financeColors.income
         LedgerKind.EXPENSE -> financeColors.expense
@@ -599,7 +637,13 @@ private fun PostingDetails(state: LedgerState, posting: Posting, onSplit: (Strin
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FinanceGlyph { Icon(categoryIcon(posting), contentDescription = null) }
+            CategoryGlyphBadge(
+                kind = posting.kind,
+                category = posting.category,
+                labelForA11y = payee,
+                onClick = onCategoryClick,
+                enabled = !state.busy,
+            )
             Text(
                 text = payee,
                 modifier = Modifier.weight(1f),
@@ -629,8 +673,22 @@ private fun PostingDetails(state: LedgerState, posting: Posting, onSplit: (Strin
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        categoryLabel?.let {
-            Text("Category: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (posting.kind != LedgerKind.TRANSFER) {
+            val visual = categoryVisual(posting.kind, posting.category)
+            val displayCategory = when {
+                visual.needsCategory -> stringResource(R.string.category_uncategorized_label)
+                categoryLabel != null -> categoryLabel
+                !posting.category.isNullOrBlank() -> posting.category
+                else -> stringResource(R.string.category_uncategorized_label)
+            }
+            Text(
+                text = "Category: $displayCategory",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (visual.needsCategory) financeColors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (onCategoryClick != null && !state.busy) {
+                    Modifier.clickable(onClick = onCategoryClick)
+                } else Modifier,
+            )
         }
         accountLabel?.let {
             Text("Account: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

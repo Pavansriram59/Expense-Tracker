@@ -195,6 +195,303 @@ internal val TransferArrowIcon: ImageVector by lazy {
     }
 }
 
+/** Exclamation mark inside a circle for uncategorized debit or credit transactions. */
+internal val UncategorizedAlertIcon: ImageVector by lazy {
+    buildLineIcon("UncategorizedAlertIcon") {
+        moveTo(12f, 3.5f)
+        arcTo(8.5f, 8.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 20.5f)
+        arcTo(8.5f, 8.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 3.5f)
+        moveTo(12f, 8f)
+        lineTo(12f, 13f)
+        moveTo(12f, 16.2f)
+        lineTo(12f, 16.5f)
+    }
+}
+
+/** Utensils icon for Food & dining. */
+internal val CategoryFoodIcon: ImageVector by lazy {
+    buildLineIcon("CategoryFoodIcon") {
+        moveTo(6.5f, 3.5f)
+        lineTo(6.5f, 10.5f)
+        quadTo(6.5f, 12f, 8f, 12f)
+        quadTo(9.5f, 12f, 9.5f, 10.5f)
+        lineTo(9.5f, 3.5f)
+        moveTo(8f, 3.5f)
+        lineTo(8f, 20.5f)
+        moveTo(16.5f, 20.5f)
+        lineTo(16.5f, 3.5f)
+        quadTo(19.5f, 5.5f, 19.5f, 10f)
+        quadTo(19.5f, 12.5f, 16.5f, 12.5f)
+    }
+}
+
+/** Shopping cart icon for Groceries. */
+internal val CategoryGroceriesIcon: ImageVector by lazy {
+    buildLineIcon("CategoryGroceriesIcon") {
+        moveTo(3.5f, 5f)
+        lineTo(6f, 5f)
+        lineTo(8.2f, 15.5f)
+        lineTo(18.5f, 15.5f)
+        lineTo(20.5f, 8f)
+        lineTo(6.8f, 8f)
+        moveTo(9.5f, 19.2f)
+        arcTo(1.2f, 1.2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 9.5f, 19.19f)
+        moveTo(17f, 19.2f)
+        arcTo(1.2f, 1.2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 17f, 19.19f)
+    }
+}
+
+/** Shopping bag icon for Shopping. */
+internal val CategoryShoppingIcon: ImageVector by lazy {
+    buildLineIcon("CategoryShoppingIcon") {
+        roundedBox(5f, 8f, 19f, 20.5f, 2f)
+        moveTo(8.5f, 8f)
+        lineTo(8.5f, 6.5f)
+        quadTo(8.5f, 3.5f, 12f, 3.5f)
+        quadTo(15.5f, 3.5f, 15.5f, 6.5f)
+        lineTo(15.5f, 8f)
+    }
+}
+
+/** Car silhouette icon for Transport. */
+internal val CategoryTransportIcon: ImageVector by lazy {
+    buildLineIcon("CategoryTransportIcon") {
+        moveTo(5f, 11f)
+        lineTo(6.8f, 6.2f)
+        quadTo(7.4f, 5f, 9f, 5f)
+        lineTo(15f, 5f)
+        quadTo(16.6f, 5f, 17.2f, 6.2f)
+        lineTo(19f, 11f)
+        moveTo(4f, 11f)
+        lineTo(20f, 11f)
+        quadTo(21f, 11f, 21f, 12.2f)
+        lineTo(21f, 16.5f)
+        lineTo(3f, 16.5f)
+        lineTo(3f, 12.2f)
+        quadTo(3f, 11f, 4f, 11f)
+        close()
+        moveTo(6.5f, 16.5f)
+        lineTo(6.5f, 19f)
+        moveTo(17.5f, 16.5f)
+        lineTo(17.5f, 19f)
+        moveTo(7f, 13.8f)
+        lineTo(7.3f, 13.8f)
+        moveTo(16.7f, 13.8f)
+        lineTo(17f, 13.8f)
+    }
+}
+
+/** Map pin icon for Travel. */
+internal val CategoryTravelIcon: ImageVector by lazy {
+    buildLineIcon("CategoryTravelIcon") {
+        moveTo(12f, 21f)
+        quadTo(5.5f, 15f, 5.5f, 9.8f)
+        arcTo(6.5f, 6.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 18.5f, 9.8f)
+        quadTo(18.5f, 15f, 12f, 21f)
+        close()
+        moveTo(12f, 7.5f)
+        arcTo(2.3f, 2.3f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 12.1f)
+        arcTo(2.3f, 2.3f, 0f, isMoreThanHalf = true, isPositiveArc = false, 12f, 7.5f)
+    }
+}
+
+/** House icon for Housing. */
+internal val CategoryHousingIcon: ImageVector by lazy {
+    buildLineIcon("CategoryHousingIcon") {
+        moveTo(3.5f, 11f)
+        lineTo(12f, 4f)
+        lineTo(20.5f, 11f)
+        moveTo(6f, 9.5f)
+        lineTo(6f, 20f)
+        lineTo(18f, 20f)
+        lineTo(18f, 9.5f)
+        moveTo(10f, 20f)
+        lineTo(10f, 14f)
+        lineTo(14f, 14f)
+        lineTo(14f, 20f)
+    }
+}
+
+/** Lightning bolt icon for Bills & utilities. */
+internal val CategoryBillsIcon: ImageVector by lazy {
+    buildLineIcon("CategoryBillsIcon") {
+        moveTo(13.2f, 3f)
+        lineTo(5.5f, 13.5f)
+        lineTo(11.5f, 13.5f)
+        lineTo(10.8f, 21f)
+        lineTo(18.5f, 10.5f)
+        lineTo(12.5f, 10.5f)
+        close()
+    }
+}
+
+/** Calendar-card icon for Subscriptions. */
+internal val CategorySubscriptionsIcon: ImageVector by lazy {
+    buildLineIcon("CategorySubscriptionsIcon") {
+        roundedBox(4f, 5.5f, 20f, 20f, 2f)
+        moveTo(4f, 10f)
+        lineTo(20f, 10f)
+        moveTo(8.5f, 3.5f)
+        lineTo(8.5f, 7f)
+        moveTo(15.5f, 3.5f)
+        lineTo(15.5f, 7f)
+        moveTo(9f, 14.8f)
+        lineTo(15f, 14.8f)
+    }
+}
+
+/** Heart icon for Health. */
+internal val CategoryHealthIcon: ImageVector by lazy {
+    buildLineIcon("CategoryHealthIcon") {
+        moveTo(12f, 19.5f)
+        lineTo(5f, 12.6f)
+        quadTo(2.8f, 10.2f, 4.6f, 7.2f)
+        quadTo(6.6f, 4.2f, 9.8f, 5.8f)
+        lineTo(12f, 7.6f)
+        lineTo(14.2f, 5.8f)
+        quadTo(17.4f, 4.2f, 19.4f, 7.2f)
+        quadTo(21.2f, 10.2f, 19f, 12.6f)
+        close()
+    }
+}
+
+/** Ticket/play icon for Entertainment. */
+internal val CategoryEntertainmentIcon: ImageVector by lazy {
+    buildLineIcon("CategoryEntertainmentIcon") {
+        roundedBox(3.5f, 6f, 20.5f, 18f, 2f)
+        moveTo(10f, 9.2f)
+        lineTo(15.5f, 12f)
+        lineTo(10f, 14.8f)
+        close()
+    }
+}
+
+/** Open book icon for Education. */
+internal val CategoryEducationIcon: ImageVector by lazy {
+    buildLineIcon("CategoryEducationIcon") {
+        moveTo(12f, 6.5f)
+        quadTo(8f, 4.5f, 3.5f, 6f)
+        lineTo(3.5f, 18.5f)
+        quadTo(8f, 17f, 12f, 19f)
+        quadTo(16f, 17f, 20.5f, 18.5f)
+        lineTo(20.5f, 6f)
+        quadTo(16f, 4.5f, 12f, 6.5f)
+        moveTo(12f, 6.5f)
+        lineTo(12f, 19f)
+    }
+}
+
+/** Tag icon for Other expense category. */
+internal val CategoryOtherIcon: ImageVector by lazy {
+    buildLineIcon("CategoryOtherIcon") {
+        moveTo(4f, 12.5f)
+        lineTo(12.2f, 4.3f)
+        lineTo(19.5f, 4.3f)
+        lineTo(19.5f, 11.6f)
+        lineTo(11.3f, 19.8f)
+        close()
+        moveTo(15.5f, 8.2f)
+        lineTo(15.8f, 8.2f)
+    }
+}
+
+/** Briefcase icon for Salary. */
+internal val CategorySalaryIcon: ImageVector by lazy {
+    buildLineIcon("CategorySalaryIcon") {
+        roundedBox(3.5f, 7.5f, 20.5f, 19.5f, 2f)
+        moveTo(8.5f, 7.5f)
+        lineTo(8.5f, 5.5f)
+        quadTo(8.5f, 4f, 10f, 4f)
+        lineTo(14f, 4f)
+        quadTo(15.5f, 4f, 15.5f, 5.5f)
+        lineTo(15.5f, 7.5f)
+        moveTo(3.5f, 12.5f)
+        lineTo(20.5f, 12.5f)
+    }
+}
+
+/** Laptop icon for Freelance income. */
+internal val CategoryFreelanceIcon: ImageVector by lazy {
+    buildLineIcon("CategoryFreelanceIcon") {
+        roundedBox(5f, 5f, 19f, 15.5f, 1.8f)
+        moveTo(2.5f, 18.8f)
+        lineTo(21.5f, 18.8f)
+    }
+}
+
+/** Return arrow icon for Refund credits. */
+internal val CategoryRefundIcon: ImageVector by lazy {
+    buildLineIcon("CategoryRefundIcon") {
+        moveTo(9f, 5.5f)
+        lineTo(4.5f, 9.5f)
+        lineTo(9f, 13.5f)
+        moveTo(4.5f, 9.5f)
+        lineTo(14.5f, 9.5f)
+        quadTo(19.5f, 9.5f, 19.5f, 14f)
+        quadTo(19.5f, 18.5f, 14.5f, 18.5f)
+        lineTo(9f, 18.5f)
+    }
+}
+
+/** Gift box icon for Cashback & rewards. */
+internal val CategoryCashbackIcon: ImageVector by lazy {
+    buildLineIcon("CategoryCashbackIcon") {
+        roundedBox(4f, 9f, 20f, 19.5f, 1.5f)
+        moveTo(12f, 9f)
+        lineTo(12f, 19.5f)
+        moveTo(4f, 13f)
+        lineTo(20f, 13f)
+        moveTo(12f, 9f)
+        quadTo(9.5f, 4.5f, 7.5f, 6.2f)
+        quadTo(6.2f, 7.5f, 9.5f, 9f)
+        moveTo(12f, 9f)
+        quadTo(14.5f, 4.5f, 16.5f, 6.2f)
+        quadTo(17.8f, 7.5f, 14.5f, 9f)
+    }
+}
+
+/** Growth/interest arrow icon for Interest & dividends. */
+internal val CategoryInterestIcon: ImageVector by lazy {
+    buildLineIcon("CategoryInterestIcon") {
+        moveTo(3.5f, 17f)
+        lineTo(9f, 11.5f)
+        lineTo(13f, 15f)
+        lineTo(20f, 7.5f)
+        moveTo(15f, 7.5f)
+        lineTo(20f, 7.5f)
+        lineTo(20f, 12.5f)
+    }
+}
+
+/** Split/return-people arrow icon for Reimbursement. */
+internal val CategoryReimbursementIcon: ImageVector by lazy {
+    buildLineIcon("CategoryReimbursementIcon") {
+        moveTo(12f, 4.5f)
+        arcTo(7.5f, 7.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 19.5f, 12f)
+        moveTo(12f, 4.5f)
+        lineTo(12f, 8f)
+        moveTo(12f, 4.5f)
+        lineTo(8.5f, 5.5f)
+        moveTo(9f, 12.5f)
+        lineTo(11.3f, 14.8f)
+        lineTo(15.5f, 10.5f)
+    }
+}
+
+/** Wallet icon for Other income. */
+internal val CategoryOtherIncomeIcon: ImageVector by lazy {
+    buildLineIcon("CategoryOtherIncomeIcon") {
+        roundedBox(3.5f, 6f, 20.5f, 18.5f, 2f)
+        moveTo(15.5f, 11f)
+        lineTo(20.5f, 11f)
+        lineTo(20.5f, 14.5f)
+        lineTo(15.5f, 14.5f)
+        quadTo(14f, 14.5f, 14f, 12.75f)
+        quadTo(14f, 11f, 15.5f, 11f)
+        close()
+    }
+}
+
 private fun PathBuilder.roundedBox(left: Float, top: Float, right: Float, bottom: Float, r: Float) {
     moveTo(left + r, top)
     lineTo(right - r, top)

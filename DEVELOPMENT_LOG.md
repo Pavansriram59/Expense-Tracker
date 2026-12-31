@@ -5,6 +5,55 @@
 
 ---
 
+## 2026-12-31 — Standing Total & Category Budgets + Budgets Screen Redesign (Option 2)
+
+**Scope:** docs, backend, android
+
+- Updated `docs/DATABASE_SCHEMA.md` and `docs/API_CONTRACT.md` first for additive `is_standing` and `is_total` fields on `budgets`.
+- Added Alembic migration `backend/alembic/versions/0017_standing_budgets.py` (no dropped columns) and extended `Budget` model, `BudgetInput`/`BudgetView` schemas (backward-compatible `false` defaults), and `BudgetService` (`resolve_effective_budgets`, standing carry-forward from `month <= target`, exact monthly overrides, total spending aggregation across all categories, in-place standing updates, and `409 BUDGET_EXISTS` duplicate protection).
+- Extended Android `Budget`/`BudgetInput` (`Planning.kt`) and updated `SpendingCharts.kt` (`authoritativeTotalBudget`) so explicit `isTotal` budgets are used without double-counting category limits across the Dashboard ring, Insights donut, and category bar scaling.
+- Redesigned `BudgetsScreen.kt` to Option 2: removed the manual Month input box, added a compact `Goals ›` pill in the top bar, separated **Total** (circular progress ring, `Edit total budget`, `Allocated / Unallocated` summary) and **Categories** (color-matched category icon cards + `Add category budget`) into a 2-tab segmented control, and saved new budgets as standing limits without month pickers.
+- Added backend test in `backend/tests/test_finance_planning.py` and Android unit tests in `SpendingChartsTest.kt`.
+
+## 2026-12-31 — Matched category colors, budget-% donut legend, and Category Transactions drill-down
+
+**Scope:** android
+
+- Added deterministic per-category chart color mapping (`categoryColorKey`, `categoryChartColor`) in `SpendingCharts.kt` so each category shares the exact same color across donut slices, legend pills, horizontal bars, and the drill-down header.
+- Updated `SpendingDonutChart` with `buildCategoryBudgetBreakdown` to calculate percentages against total configured budget (showing a `Remaining budget` row and `used` center label), falling back cleanly to share of total spending when no budget is set.
+- Removed percentages from `CategoryBars` rows so percentages appear only in the donut legend section; added trailing chevrons and `onCategoryClick` on both rows and donut slices (`hitTestDonutSlice` polar tap testing) + legend pills.
+- Added `CategoryTransactions(category, start, end)` route (`Destinations.kt`, `FinanceNavigation.kt`, `MainActivity.kt`) and `CategoryTransactionsScreen.kt` filtering expense postings for the selected category and range (handling `Uncategorized` `NULL`/blank labels client-side and excluding voided/non-expense entries) without mutating the main `Transactions` tab filter.
+- Added unit tests in `SpendingChartsTest.kt` and `CategoryCatalogTest.kt` and localized strings in `strings.xml`.
+
+## 2026-12-31 — Replace manual date and month text inputs with pickers
+
+**Scope:** android
+
+- Created reusable UTC-safe Material 3 picker components in `android/app/src/main/java/com/financetracker/presentation/components/FinanceDatePickers.kt` (`FinanceDateField`, `FinanceMonthField`, `FinanceMonthPickerContent`, and pure conversion helpers) with no new dependencies.
+- Replaced all 3 `YYYY-MM` text inputs with the year-stepper + 4×3 month grid picker across Dashboard `Reporting month` (`AnalyticsScreen.kt`), Budgets month filter, and Create/Edit budget (`BudgetsScreen.kt`).
+- Replaced all 8 date/timestamp text inputs with `DatePickerDialog` across Insights custom UTC range (`AnalyticsScreen.kt`), Savings goals optional target date (`GoalsScreen.kt`, clearable), Recurring rule start/end dates (optional end clearable) and actual payment date (`RecurringScreen.kt`), Transaction editor date (`LedgerForm.kt`, preserving hidden timestamp via `replaceDateKeepingTime`), and Transaction filters `From`/`To` (`LedgerForm.kt`, clearable and emitting UTC start/end-of-day ISO timestamps).
+- Added localized strings in `strings.xml` and unit tests in `FinanceDatePickersTest.kt`.
+
+## 2026-12-31 — Recent transactions category picker and Option 3 Edit transaction redesign
+
+**Scope:** android
+
+- Enabled tappable category icons on the Dashboard **Recent transactions** card (`FinanceScreens.kt`, `MainActivity.kt`) opening `CategoryPickerSheet` directly on Dashboard and updating via `ledgerViewModel.updateCategory(...)`, overlaying pending local edits immediately without navigating away.
+- Redesigned `LedgerEditor` (`LedgerForm.kt`) to Option 3: live `EditorPreviewBanner` mirroring a transaction row, 1-tap `Quick category` chip strip (`CategoryCatalog.quickCategoriesFor`) with `All categories ›` sheet trigger (removing the duplicate category text input and standalone currency label), grouped `FinanceCard` with side-by-side `Amount` (inline currency prefix) and `Date` (stacking on narrow/large-font layouts), full-width `Account` dropdown, collapsible `Method & notes`, and full-width `Cancel` / `Save changes` actions.
+- Added `hideNavigationBar` / `shouldShowNavigation` in `FinanceNavigation.kt` and wired `ledgerState.panel is LedgerPanel.Editor` from `MainActivity.kt` so both bottom navigation bar and navigation rail hide while editing a transaction.
+- Added unit tests in `CategoryCatalogTest.kt` and `FinanceNavigationSelectionTest.kt`.
+
+## 2026-12-31 — Transaction category icons, auto-categorization, picker sheet, and notice auto-dismiss
+
+**Scope:** android
+
+- Added `clearNotice()` to `LedgerViewModel.kt` and a cancellable `LaunchedEffect(state.notice)` auto-dismiss timer (`3.5s`) plus tap-to-dismiss in `LedgerScreen.kt` so transient notices like `"Transaction saved."` disappear automatically while error messages remain persistent.
+- Added `CategoryCatalog` and deterministic on-device `TransactionCategorizer` in `android/app/src/main/java/com/financetracker/domain/transactions/CategoryCatalog.kt` covering built-in debit/expense categories (Food & dining, Groceries, Shopping, Transport, Travel, Housing, Bills & utilities, Subscriptions, Health, Entertainment, Education, Other) and credit/income categories (Salary, Freelance, Refund, Cashback & rewards, Interest & dividends, Reimbursement, Other income), aligned with backend defaults.
+- Added custom rounded line-stroke icons for every debit/credit category and a red exclamation `UncategorizedAlertIcon` in `FinanceIcons.kt` (reusing `material-icons-core` without new dependencies). Blank or `"Uncategorized"` debit/credit rows display the red exclamation alert; transfers remain uncategorized with `TransferArrowIcon`.
+- Prefilled imported candidate categories on review open via `TransactionCategorizer.applyIfUncategorized` without overriding user-entered categories.
+- Added `CategoryGlyphBadge` and `CategoryPickerSheet` in `CategoryUi.kt`, wired tappable category icons (48dp touch target, `Role.Button`) on both `Transactions` rows and `PostingDetails` plus a quick picker trigger in `LedgerForm.kt`. Selecting a category persists via `LedgerViewModel.updateCategory` and the existing `ledger.edit` / `PATCH /api/v1/transactions/{id}` flow.
+- Added unit tests in `CategoryCatalogTest.kt` and expanded `LedgerViewModelTest.kt`.
+
 ## 2026-12-31 — Unify Android Trends, Categories, and Analytics into Insights
 
 **Scope:** android

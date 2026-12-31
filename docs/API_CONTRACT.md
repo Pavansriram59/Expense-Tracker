@@ -491,10 +491,10 @@ and fixed-point strings on output. IDs are UUIDs; foreign and unknown IDs return
 
 | Method and path | Contract |
 | --- | --- |
-| `GET /budgets?month=YYYY-MM` | List owned budgets for the selected IST month (current if omitted; `00:00–23:59 IST`), including budgets in previously used base currencies. |
-| `POST /budgets` | Create (`201`) with `month`, `category` (trimmed ledger category label, 1–80 characters), `limit_amount`, and optional `threshold_percent` (integer 1–100, default 80; null disables the warning). Currency is the owner's base currency at creation. |
+| `GET /budgets?month=YYYY-MM` | List owned active budgets for the selected IST month (current if omitted; `00:00–23:59 IST`), including standing budgets carried forward from `month <= target` (with exact non-standing monthly rows taking precedence) and budgets in previously used base currencies. |
+| `POST /budgets` | Create (`201`) with `month`, `category` (trimmed ledger category label, 1–80 characters; normalized to `"Total budget"` when `is_total = true`), `limit_amount`, optional `threshold_percent` (integer 1–100, default 80; null disables the warning), optional `is_standing` (boolean, default `false`), and optional `is_total` (boolean, default `false`). Currency is the owner's base currency at creation. Duplicate active standing budgets for the same `(owner, currency, is_total, category)` return `409`. |
 | `GET /budgets/{id}` | Read an owned budget and current progress. |
-| `PUT /budgets/{id}` | Replace month, category, limit and threshold, retaining currency. Duplicate owner/currency/month/category returns `409`. |
+| `PUT /budgets/{id}` | Replace month, category, limit, threshold, `is_standing`, and `is_total`, retaining currency. Updates standing budgets in place without creating duplicate month rows. Duplicate owner/currency/month/category or standing budget returns `409`. |
 | `DELETE /budgets/{id}` | Delete the limit (`204`), never affecting the ledger. |
 | `GET /savings-goals` | List owned goals with current progress across goal currencies. |
 | `POST /savings-goals` | Create (`201`) with `name` (trimmed, 1–100 characters), `target_amount` and optional `target_date` (`YYYY-MM-DD` or null). Currency is fixed at creation from the owner's base currency. |
@@ -505,7 +505,11 @@ and fixed-point strings on output. IDs are UUIDs; foreign and unknown IDs return
 | `POST /savings-goals/{id}/contributions` | Record `{amount}` (`201`); requires `Idempotency-Key` of length 1–128. An identical key and normalized amount within the same goal replay the contribution; changed amounts return `409`. |
 
 Budget views add `id`, `currency`, `spent`, `remaining`, `overspent_amount`, `utilization_percent` (fixed-point percentage string),
-`threshold_reached` and `overspent`. Remaining never goes below zero; spending equal to the limit is not overspending.
+`threshold_reached` and `overspent`, plus `is_standing` and `is_total` (both defaulting to `false` for legacy records).
+When `is_total` is `true`, `spent` equals total confirmed personal expenses across all categories in the period.
+When `is_standing` is `true`, the budget carries forward automatically into subsequent months (`effective month <= target month`)
+until edited or deleted; an exact non-standing monthly row overrides a standing budget for that single month only.
+Remaining never goes below zero; spending equal to the limit is not overspending.
 Threshold comparisons use exact amounts before percentage rounding. Alerts are in-app status, not push notifications.
 Budget categories match the exact historical ledger label; renaming catalog entries does not rewrite prior postings or budgets.
 Goal views add `id`, `currency`, `contributed`, `remaining`, `progress_percent` (fixed-point percentage string) and `completed`.

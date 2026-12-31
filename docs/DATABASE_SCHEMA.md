@@ -262,12 +262,13 @@ Immutable ledger records of money returned by or paid to friends.
 
 ### 3.9 `budgets`
 
-**Phase 08A physical schema (revision `0013_financial_planning`):** UUID, owner FK,
-UTC calendar month (`YYYY-MM`), historical ledger category label, fixed currency, positive
-`NUMERIC(14,2)` limit, nullable integer threshold (1–100), and UTC timestamps. An owner can
-hold at most one budget for a given month, currency, and category label. Progress and overspending
-are computed from canonical entries on read; neither is persisted. The blueprint below includes
-future budget types and fields not implemented in Phase 08A.
+**Phase 08A physical schema (revision `0013_financial_planning`, extended in `0017_standing_budgets`):** UUID, owner FK,
+UTC calendar month (`YYYY-MM`, acting as the effective start month for standing budgets), historical ledger category label,
+fixed currency, positive `NUMERIC(14,2)` limit, nullable integer threshold (1–100), additive `is_standing`
+(`BOOLEAN NOT NULL DEFAULT false`) and `is_total` (`BOOLEAN NOT NULL DEFAULT false`) flags, and UTC timestamps. An owner can
+hold at most one budget for a given month, currency, and category label, and at most one standing total budget per currency
+(and one standing budget per currency/category). Progress and overspending are computed from canonical entries on read;
+neither is persisted. The blueprint below includes future budget types and fields not implemented in Phase 08A.
 Spending ceiling targets evaluated against personal expenses.
 
 | Column | Type | Constraints | Description |

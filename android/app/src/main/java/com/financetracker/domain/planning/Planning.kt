@@ -59,6 +59,8 @@ internal data class Budget(
     @SerialName("utilization_percent") val utilization: String,
     @SerialName("threshold_reached") val thresholdReached: Boolean,
     val overspent: Boolean,
+    @SerialName("is_standing") val isStanding: Boolean = false,
+    @SerialName("is_total") val isTotal: Boolean = false,
 )
 
 @Serializable
@@ -85,6 +87,8 @@ internal data class BudgetInput(
     val month: String, val category: String,
     @SerialName("limit_amount") val amount: String,
     @SerialName("threshold_percent") val threshold: Int?,
+    @SerialName("is_standing") val isStanding: Boolean = false,
+    @SerialName("is_total") val isTotal: Boolean = false,
 )
 
 @Serializable

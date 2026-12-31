@@ -1,6 +1,8 @@
 package com.financetracker.presentation.navigation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FinanceNavigationSelectionTest {
@@ -18,5 +20,14 @@ class FinanceNavigationSelectionTest {
     @Test
     fun selectsNoTabForUnmatchedSecondaryDestinations() {
         assertEquals(-1, resolveSelectedTabIndex(matchedIndex = -1, hasDestination = true))
+    }
+
+    @Test
+    fun hidesNavigationWhenEditorRequestsFullFocus() {
+        assertTrue(shouldShowNavigation(hideNavigationBar = false, matchedIndex = 1, hasDestination = true))
+        assertTrue(shouldShowNavigation(hideNavigationBar = false, matchedIndex = -1, hasDestination = false))
+        assertFalse(shouldShowNavigation(hideNavigationBar = false, matchedIndex = -1, hasDestination = true))
+        assertFalse(shouldShowNavigation(hideNavigationBar = true, matchedIndex = 1, hasDestination = true))
+        assertFalse(shouldShowNavigation(hideNavigationBar = true, matchedIndex = -1, hasDestination = false))
     }
 }

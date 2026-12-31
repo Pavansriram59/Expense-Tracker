@@ -22,6 +22,7 @@ import com.financetracker.domain.transactions.formatTransactionDate
 import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceButton
 import com.financetracker.presentation.components.FinanceCard
+import com.financetracker.presentation.components.FinanceDateField
 import com.financetracker.presentation.components.FinanceProgress
 import com.financetracker.presentation.components.FinanceTextField
 import com.financetracker.presentation.components.currencySymbol
@@ -119,7 +120,13 @@ private fun GoalEditor(goal: Goal?, state: PlanningState, onDismiss: () -> Unit,
         state, onDismiss, onSave = { onSave(GoalInput(name.trim(), target.trim(), date.trim().ifBlank { null })) }) {
         FinanceTextField(name, { name = it }, stringResource(R.string.planning_goal_name))
         FinanceTextField(target, { target = it }, stringResource(R.string.planning_goal_target))
-        FinanceTextField(date, { date = it }, stringResource(R.string.planning_optional_date))
+        FinanceDateField(
+            value = date,
+            label = stringResource(R.string.planning_optional_date),
+            onDateSelected = { date = it.toString() },
+            onClear = { date = "" },
+            enabled = !state.saving,
+        )
     }
 }
 

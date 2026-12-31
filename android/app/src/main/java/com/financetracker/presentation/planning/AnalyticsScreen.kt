@@ -61,8 +61,9 @@ import com.financetracker.presentation.components.BudgetsPieIcon
 import com.financetracker.presentation.components.DashboardGridIcon
 import com.financetracker.presentation.components.FinanceAmount
 import com.financetracker.presentation.components.FinanceCard
+import com.financetracker.presentation.components.FinanceDateField
+import com.financetracker.presentation.components.FinanceMonthPickerContent
 import com.financetracker.presentation.components.FinanceSheet
-import com.financetracker.presentation.components.FinanceTextField
 import com.financetracker.presentation.components.TrendsLineIcon
 import com.financetracker.presentation.components.formatCurrencyAmount
 import com.financetracker.presentation.screens.ActivityAndInsightsCard
@@ -246,7 +247,10 @@ internal fun PlanningDashboardRoute(
                 monthPicker = false
             },
         ) {
-            FinanceTextField(draft, { draft = it }, stringResource(R.string.planning_month))
+            FinanceMonthPickerContent(
+                selectedMonth = draft,
+                onSelect = { draft = it },
+            )
         }
     }
 }
@@ -296,6 +300,7 @@ internal fun InsightsRoute(
     reportViewModel: PlanningViewModel,
     onAccounts: () -> Unit,
     onOpenBudgets: () -> Unit,
+    onOpenCategory: (category: String, start: String, end: String) -> Unit = { _, _, _ -> },
     onBack: () -> Unit,
 ) {
     val anchorMonth = runCatching { month?.let(YearMonth::parse) }.getOrNull() ?: YearMonth.parse(currentMonth())
@@ -401,14 +406,18 @@ internal fun InsightsRoute(
                             currency = report.currency,
                             totalSpent = report.expenses,
                             categories = report.categories,
-                            showLegend = false,
+                            budgets = report.budgets,
+                            showLegend = true,
+                            onCategoryClick = { cat -> onOpenCategory(cat, report.start, report.end) },
                         )
                     }
                     CategoryBars(
                         currency = report.currency,
                         categories = report.categories,
+                        budgets = report.budgets,
                         title = stringResource(R.string.planning_spending_categories),
                         emptyText = stringResource(R.string.insights_category_empty),
+                        onCategoryClick = { cat -> onOpenCategory(cat, report.start, report.end) },
                     )
                 }
             }
@@ -456,8 +465,18 @@ internal fun InsightsRoute(
                 }
             }
             if (draftPreset == InsightsRangePreset.CUSTOM) {
-                FinanceTextField(draftStart, { draftStart = it }, stringResource(R.string.planning_start_date))
-                FinanceTextField(draftEnd, { draftEnd = it }, stringResource(R.string.planning_end_date))
+                FinanceDateField(
+                    value = draftStart,
+                    label = stringResource(R.string.planning_start_date),
+                    onDateSelected = { draftStart = it.toString() },
+                    enabled = true,
+                )
+                FinanceDateField(
+                    value = draftEnd,
+                    label = stringResource(R.string.planning_end_date),
+                    onDateSelected = { draftEnd = it.toString() },
+                    enabled = true,
+                )
                 if (!customValid) {
                     Text(
                         stringResource(R.string.planning_invalid_dates),

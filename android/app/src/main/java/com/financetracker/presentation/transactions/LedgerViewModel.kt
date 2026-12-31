@@ -19,6 +19,7 @@ import com.financetracker.domain.transactions.LocalTransactionChange
 import com.financetracker.domain.transactions.Posting
 import com.financetracker.domain.transactions.PostingDraft
 import com.financetracker.domain.transactions.ReviewAction
+import com.financetracker.domain.transactions.TransactionCategorizer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.util.UUID
@@ -112,6 +113,15 @@ internal class LedgerViewModel @Inject constructor(
 
     /** Observe the first default ledger page for the Dashboard preview without changing tab filters. */
     fun observeRecentPreview(owner: String) = ledger.observePostings(owner, LedgerFilter(), 1).catch { emit(null) }
+
+    /** Observe filtered postings for Insights category drill-down without mutating the Transactions tab filter. */
+    fun observeCategoryPostings(owner: String, filter: LedgerFilter, page: Int = 1) =
+        ledger.observePostings(owner, filter, page).catch { emit(null) }
+
+    /** Refresh filtered postings for Insights category drill-down without mutating the Transactions tab filter. */
+    suspend fun refreshCategoryPostings(active: AccountSession, filter: LedgerFilter, page: Int = 1) {
+        ledger.refreshPostings(active, filter, page)
+    }
 
     /** Refresh the pending preview independently from the active ledger screen. */
     suspend fun refreshPendingPreview(active: AccountSession): Boolean {
@@ -236,9 +246,11 @@ internal class LedgerViewModel @Inject constructor(
         }
     }
 
-    private fun candidateDraft(candidate: Candidate): PostingDraft =
-        if (candidate.draft.date.isBlank()) candidate.draft.copy(date = Instant.now().toString())
+    private fun candidateDraft(candidate: Candidate): PostingDraft {
+        val base = if (candidate.draft.date.isBlank()) candidate.draft.copy(date = Instant.now().toString())
         else candidate.draft
+        return TransactionCategorizer.applyIfUncategorized(base)
+    }
 
     fun openCandidate(candidate: Candidate) {
         mutable.update {
@@ -302,6 +314,32 @@ internal class LedgerViewModel @Inject constructor(
     }
 
     fun consumeSplitTarget() { mutable.update { it.copy(splitTarget = null) } }
+
+    fun clearNotice() {
+        if (state.value.notice != null) mutable.update { it.copy(notice = null) }
+    }
+
+    /** Updates only the category on a non-transfer, non-voided posting via the existing edit path. */
+    fun updateCategory(posting: Posting, category: String) {
+        val trimmed = category.trim()
+        if (posting.voided || posting.kind == LedgerKind.TRANSFER || trimmed.isEmpty()) return
+        val draft = TransactionCategorizer.draftWithCategory(posting, trimmed)
+        val validationError = draft.validate()
+        if (validationError != null) {
+            mutable.update { it.copy(error = validationError) }
+            return
+        }
+        val stayInDetails = state.value.panel is LedgerPanel.Details
+        runOperation("Could not save the change on this device.") { active ->
+            ledger.edit(active, posting, draft)
+            val nextPanel = if (stayInDetails) {
+                LedgerPanel.Details(posting.copy(category = trimmed))
+            } else {
+                LedgerPanel.List
+            }
+            mutable.update { it.copy(panel = nextPanel, notice = "Category updated.") }
+        }
+    }
 
     fun closePanel() {
         if (!state.value.busy) mutable.update { it.copy(panel = LedgerPanel.List, error = null) }

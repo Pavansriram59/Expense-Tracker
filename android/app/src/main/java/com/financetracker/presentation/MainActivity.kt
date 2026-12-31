@@ -27,6 +27,7 @@ import com.financetracker.presentation.ingestion.GmailSyncRoute
 import com.financetracker.presentation.ingestion.GmailSyncViewModel
 import com.financetracker.presentation.navigation.FinanceNavigation
 import com.financetracker.presentation.planning.BudgetsRoute
+import com.financetracker.presentation.planning.CategoryTransactionsRoute
 import com.financetracker.presentation.planning.GoalsRoute
 import com.financetracker.presentation.planning.HistoryRoute
 import com.financetracker.presentation.planning.InsightsRoute
@@ -40,8 +41,11 @@ import com.financetracker.presentation.screens.RecentTransactionsCard
 import com.financetracker.presentation.splits.SplitsRoute
 import com.financetracker.presentation.splits.SplitsViewModel
 import com.financetracker.presentation.theme.FinanceTheme
+import com.financetracker.domain.transactions.Posting
+import com.financetracker.presentation.transactions.CategoryPickerSheet
 import com.financetracker.presentation.transactions.ImportSearchRoute
 import com.financetracker.presentation.transactions.ImportSearchViewModel
+import com.financetracker.presentation.transactions.LedgerPanel
 import com.financetracker.presentation.transactions.LedgerRoute
 import com.financetracker.presentation.transactions.LedgerViewModel
 import com.financetracker.presentation.transactions.ManualTransactionRoute
@@ -104,6 +108,7 @@ class MainActivity : ComponentActivity() {
                         onRegister = accountsViewModel::register,
                     )
                     else -> key(session?.owner) {
+                        val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
                         FinanceNavigation(
                             ledgerContent = { pending, onPending, onAccounts, onBack, onSplit ->
                                 LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit)
@@ -119,15 +124,36 @@ class MainActivity : ComponentActivity() {
                                         if (owner != null) {
                                             val recentFeed = remember(owner) { ledgerViewModel.observeRecentPreview(owner) }
                                             val recentPage by recentFeed.collectAsStateWithLifecycle(initialValue = null)
+                                            var categoryTarget by remember { mutableStateOf<Posting?>(null) }
+                                            val localById = ledgerState.localChanges
+                                                .filter { it.serverId != null }
+                                                .associateBy { it.serverId }
+                                            val previewPostings = recentPage?.items.orEmpty().map { item ->
+                                                localById[item.id]?.posting ?: item
+                                            }
                                             RecentTransactionsCard(
-                                                postings = recentPage?.items.orEmpty(),
+                                                postings = previewPostings,
                                                 onViewAll = transactions,
                                                 onSelectPosting = { posting ->
                                                     ledgerViewModel.openPostingFromSearch(posting)
                                                     transactions()
                                                 },
+                                                onSelectCategory = { posting ->
+                                                    categoryTarget = posting
+                                                },
                                                 onAdd = onAdd,
                                             )
+                                            categoryTarget?.let { target ->
+                                                CategoryPickerSheet(
+                                                    kind = target.kind,
+                                                    selectedCategory = target.category,
+                                                    onDismiss = { categoryTarget = null },
+                                                    onSelect = { chosen ->
+                                                        categoryTarget = null
+                                                        ledgerViewModel.updateCategory(target, chosen.name)
+                                                    },
+                                                )
+                                            }
                                         }
                                     },
                                     accountsPreview = {
@@ -147,8 +173,23 @@ class MainActivity : ComponentActivity() {
                                     reviewPreview = { PendingReviewCountBadge(ledgerViewModel, session) },
                                 )
                             },
-                            insightsContent = { month, accounts, openBudgets, back ->
-                                InsightsRoute(month, planningViewModel, dashboardBreakdown, accounts, openBudgets, back)
+                            insightsContent = { month, accounts, openBudgets, openCategory, back ->
+                                InsightsRoute(month, planningViewModel, dashboardBreakdown, accounts, openBudgets, openCategory, back)
+                            },
+                            categoryTransactionsContent = { category, start, end, openTransactions, accounts, back ->
+                                CategoryTransactionsRoute(
+                                    category = category,
+                                    start = start,
+                                    end = end,
+                                    session = session,
+                                    ledgerViewModel = ledgerViewModel,
+                                    onOpenPosting = { posting ->
+                                        ledgerViewModel.openPostingFromSearch(posting)
+                                        openTransactions()
+                                    },
+                                    onAccounts = accounts,
+                                    onBack = back,
+                                )
                             },
                             manualTransactionContent = { accounts, back ->
                                 ManualTransactionRoute(ledgerViewModel, accounts, back)
@@ -178,7 +219,6 @@ class MainActivity : ComponentActivity() {
                             },
                             recurringContent = { accounts, back -> RecurringRoute(planningViewModel, accounts, back) },
                             syncContent = { transactions, back ->
-                                val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
                                 TransactionSyncStatus(ledgerState, transactions, back)
                             },
                             profileContent = { onAccounts ->
@@ -192,6 +232,7 @@ class MainActivity : ComponentActivity() {
                             },
                             returnToDashboard = gmailState.navigateToDashboard,
                             onReturnedToDashboard = gmailViewModel::consumedDashboardNavigation,
+                            hideNavigationBar = ledgerState.panel is LedgerPanel.Editor,
                             splitsContent = { transactionId, onAccounts, onBack ->
                                 SplitsRoute(
                                     splitsViewModel,

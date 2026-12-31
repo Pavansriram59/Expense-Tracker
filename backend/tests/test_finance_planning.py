@@ -171,3 +171,59 @@ async def test_report_filters_deduplicated_confirmed_payments(gmail: tuple[Async
     params["date_from"] = "2026-02-02"
     assert (await client.get(REPORT, headers=auth, params=params)).json()["expenses"] == "0.00"
     assert (await client.get(REPORT, headers=auth, params={"date_from": "2026-02-01"})).status_code == 422
+
+
+async def test_standing_total_and_category_budgets_carry_forward_and_override(client: AsyncClient) -> None:
+    """Standing budgets persist into future months, total caps sum all expenses, and monthly rows override once."""
+    from tests.test_transactions import account
+
+    auth = await login(client, "standing-budget-owner")
+    bank = await account(client, auth, "Standing bank", "50000")
+    await post(client, auth, draft(bank, "EXPENSE", "200", category="Food", transaction_date="2026-12-10T10:00:00Z"), "dec-food")
+    await post(client, auth, draft(bank, "EXPENSE", "150", category="Travel", transaction_date="2026-12-15T10:00:00Z"), "dec-travel")
+    await post(client, auth, draft(bank, "EXPENSE", "500", category="Food", transaction_date="2027-01-12T10:00:00Z"), "jan-food")
+
+    # Create standing total cap and standing Food cap in 2026-12
+    total_resp = await client.post(BUDGETS, headers=auth, json={
+        "month": "2026-12", "limit_amount": "1000", "is_standing": True, "is_total": True,
+    })
+    assert total_resp.status_code == 201, total_resp.text
+    total_budget = total_resp.json()
+    assert total_budget["is_standing"] and total_budget["is_total"] and total_budget["spent"] == "350.00"
+
+    # Duplicate standing total cap rejected
+    dup = await client.post(BUDGETS, headers=auth, json={
+        "month": "2027-01", "limit_amount": "1500", "is_standing": True, "is_total": True,
+    })
+    assert dup.status_code == 409
+
+    cat_resp = await client.post(BUDGETS, headers=auth, json={
+        "month": "2026-12", "category": "Food", "limit_amount": "400", "is_standing": True,
+    })
+    assert cat_resp.status_code == 201, cat_resp.text
+
+    # Carry forward into 2027-01 with 2027-01 spending
+    jan = (await client.get(BUDGETS, headers=auth, params={"month": "2027-01"})).json()
+    jan_by_kind = {(b["is_total"], b["category"]): b for b in jan}
+    assert jan_by_kind[(True, "Total budget")]["spent"] == "500.00"
+    assert jan_by_kind[(False, "Food")]["spent"] == "500.00"
+    assert jan_by_kind[(False, "Food")]["overspent"] is True
+
+    # Monthly override for Food in 2027-01 does not remove the standing budget in 2027-02
+    override = await client.post(BUDGETS, headers=auth, json={
+        "month": "2027-01", "category": "Food", "limit_amount": "900", "is_standing": False,
+    })
+    assert override.status_code == 201
+    jan_after = (await client.get(BUDGETS, headers=auth, params={"month": "2027-01"})).json()
+    jan_food = next(b for b in jan_after if not b["is_total"])
+    assert jan_food["limit_amount"] == "900.00" and not jan_food["overspent"]
+
+    feb = (await client.get(BUDGETS, headers=auth, params={"month": "2027-02"})).json()
+    feb_food = next(b for b in feb if not b["is_total"])
+    assert feb_food["limit_amount"] == "400.00" and feb_food["is_standing"]
+
+    # Editing standing total budget updates it in place
+    edited = (await client.put(f"{BUDGETS}/{total_budget['id']}", headers=auth, json={
+        "month": "2026-12", "limit_amount": "1200", "is_standing": True, "is_total": True,
+    })).json()
+    assert edited["id"] == total_budget["id"] and edited["limit_amount"] == "1200.00"

@@ -70,7 +70,8 @@ internal fun FinanceNavigation(
         { pending, splits, _, _, _, _, profile, search, _ ->
             DashboardScreen(onPending = pending, onSplits = splits, onProfile = profile, onSearch = search)
         },
-    insightsContent: @Composable (String?, () -> Unit, () -> Unit, () -> Unit) -> Unit = { _, _, _, _ -> },
+    insightsContent: @Composable (String?, () -> Unit, () -> Unit, (String, String, String) -> Unit, () -> Unit) -> Unit = { _, _, _, _, _ -> },
+    categoryTransactionsContent: @Composable (String, String, String, () -> Unit, () -> Unit, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
     manualTransactionContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
     searchContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit = { _, _, _, _, _ -> },
     budgetsContent: @Composable (() -> Unit, () -> Unit) -> Unit =
@@ -87,6 +88,7 @@ internal fun FinanceNavigation(
         },
     returnToDashboard: Boolean = false,
     onReturnedToDashboard: () -> Unit = {},
+    hideNavigationBar: Boolean = false,
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -123,7 +125,7 @@ internal fun FinanceNavigation(
     val onSearch: () -> Unit = { nav.navigate(ImportSearch) { launchSingleTop = true } }
     val onSplit: (String) -> Unit = { nav.navigate(SplitExpenses(it)) }
     val back: () -> Unit = { nav.popBackStack() }
-    FinanceShell(destination, { selectTab(it.route) }) { contentModifier ->
+    FinanceShell(destination, { selectTab(it.route) }, hideNavigationBar) { contentModifier ->
         NavHost(
             navController = nav,
             startDestination = Dashboard,
@@ -149,6 +151,20 @@ internal fun FinanceNavigation(
                     it.toRoute<Insights>().month,
                     onAccounts,
                     { selectTab(Budgets) },
+                    { category, start, end ->
+                        nav.navigate(CategoryTransactions(category, start, end)) { launchSingleTop = true }
+                    },
+                    back,
+                )
+            }
+            composable<CategoryTransactions> {
+                val route = it.toRoute<CategoryTransactions>()
+                categoryTransactionsContent(
+                    route.category,
+                    route.start,
+                    route.end,
+                    onTransactionsFromDashboard,
+                    onAccounts,
                     back,
                 )
             }
@@ -212,7 +228,7 @@ internal fun FinanceNavigation(
 private fun matchedTabIndex(destination: NavDestination?): Int =
     when {
         destination == null -> -1
-        destination.hasRoute(Insights::class) -> 0
+        destination.hasRoute(Insights::class) || destination.hasRoute(CategoryTransactions::class) -> 0
         else -> Tabs.indexOfFirst { destination.hasRoute(it.route::class) }
     }
 
@@ -220,9 +236,14 @@ private fun matchedTabIndex(destination: NavDestination?): Int =
 private fun FinanceShell(
     destination: NavDestination?,
     onSelect: (Tab) -> Unit,
+    hideNavigationBar: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
-    val showNavigation = destination == null || matchedTabIndex(destination) >= 0
+    val showNavigation = shouldShowNavigation(
+        hideNavigationBar = hideNavigationBar,
+        matchedIndex = matchedTabIndex(destination),
+        hasDestination = destination != null,
+    )
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 840.dp
@@ -239,6 +260,13 @@ private fun FinanceShell(
         }
     }
 }
+
+/** Hides bottom nav/rail during focused editors or unmatched secondary routes. */
+internal fun shouldShowNavigation(
+    hideNavigationBar: Boolean,
+    matchedIndex: Int,
+    hasDestination: Boolean,
+): Boolean = !hideNavigationBar && (!hasDestination || matchedIndex >= 0)
 
 /** Resolves strictly at most one active tab index so two tabs can never highlight simultaneously. */
 internal fun resolveSelectedTabIndex(matchedIndex: Int, hasDestination: Boolean): Int =
