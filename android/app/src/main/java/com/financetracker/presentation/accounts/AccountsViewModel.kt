@@ -7,6 +7,7 @@ import com.financetracker.domain.accounts.AccountDraft
 import com.financetracker.domain.accounts.AccountRepository
 import com.financetracker.domain.accounts.AccountSession
 import com.financetracker.domain.accounts.AccountSessions
+import com.financetracker.domain.accounts.AccountType
 import com.financetracker.domain.accounts.SessionExpired
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -18,7 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal sealed interface AccountEditor {
-    data object Create : AccountEditor
+    data class Create(val initialType: AccountType = AccountType.BANK) : AccountEditor
     data class Edit(val account: Account) : AccountEditor
 }
 
@@ -99,13 +100,15 @@ internal class AccountsViewModel @Inject constructor(
         refreshAccounts(active)
     }
 
-    fun openCreate() {
+    fun openCreate() = openCreate(AccountType.BANK)
+
+    fun openCreate(initialType: AccountType) {
         if (session == null || state.value.busy) return
-        mutableState.update { it.copy(editor = AccountEditor.Create, error = null, notice = null) }
+        mutableState.update { it.copy(editor = AccountEditor.Create(initialType), error = null, notice = null) }
     }
 
     fun openEdit(id: String) {
-        if (session == null || state.value.busy) return
+        if (session == null || state.value.busy || state.value.editor != null) return
         val cached = state.value.accounts.firstOrNull { it.id == id } ?: return
         mutableState.update { it.copy(editor = AccountEditor.Edit(cached)) }
         withSession("Could not refresh account details. Showing the cached account.") { active ->
@@ -120,14 +123,14 @@ internal class AccountsViewModel @Inject constructor(
 
     fun save(draft: AccountDraft) {
         val editor = state.value.editor ?: return
-        val error = draft.validate(creating = editor == AccountEditor.Create)
+        val error = draft.validate(creating = editor is AccountEditor.Create)
         if (error != null) {
             mutableState.update { it.copy(error = error) }
             return
         }
         withSession("Could not confirm the save. Refresh the list before retrying.") { active ->
             when (editor) {
-                AccountEditor.Create -> repository.create(active, draft)
+                is AccountEditor.Create -> repository.create(active, draft)
                 is AccountEditor.Edit -> repository.update(active, editor.account.id, draft)
             }
             mutableState.update { it.copy(editor = null, notice = "Account saved.") }

@@ -64,4 +64,12 @@ class InsightsLogicTest {
         assertEquals("Jul–Dec 2026", formatRangeChipLabel(null, "2026-07-01", "2026-12-31"))
         assertEquals("6M", formatRangeChipLabel("6M", null, null))
     }
+
+    @Test
+    fun formatsMonthChipLabelAsThreeLetterMonthAndYear() {
+        assertEquals("Jan 2027", formatMonthChipLabel("2027-01"))
+        assertEquals("Dec 2026", formatMonthChipLabel("2026-12"))
+        assertEquals("Sep 2025", formatMonthChipLabel("2025-09"))
+        assertEquals("invalid-month", formatMonthChipLabel("invalid-month"))
+    }
 }

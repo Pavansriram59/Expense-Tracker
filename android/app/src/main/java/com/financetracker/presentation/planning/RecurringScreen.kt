@@ -1,12 +1,23 @@
 package com.financetracker.presentation.planning
 
 import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,8 +28,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.financetracker.domain.planning.PlanningChange
 import com.financetracker.domain.planning.PlanningQuery
@@ -33,9 +47,10 @@ import com.financetracker.presentation.components.FinanceBadge
 import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.components.FinanceDateField
 import com.financetracker.presentation.components.FinanceMenuAction
+import com.financetracker.presentation.components.FinanceMessage
 import com.financetracker.presentation.components.FinanceOverflowMenu
-import com.financetracker.presentation.components.FinanceSection
 import com.financetracker.presentation.components.FinanceTextField
+import com.financetracker.presentation.components.SlidersTuneIcon
 import com.financetracker.presentation.components.formatCurrencyAmount
 import com.financetracker.presentation.screens.FinanceScreen
 import com.financetracker.presentation.theme.financeColors
@@ -47,45 +62,81 @@ import java.util.UUID
 
 private val overview = PlanningQuery.Recurring
 
+private fun hasNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS,
+    ) == PackageManager.PERMISSION_GRANTED
+
 /** Show server-calculated expected dates and provide explicit payment confirmation. */
 @Composable
 internal fun RecurringRoute(model: PlanningViewModel, onAccounts: () -> Unit, onBack: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var notificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
     var historyRule by remember { mutableStateOf<RecurringRule?>(null) }
     var offset by remember { mutableStateOf(0) }
     var payment by remember { mutableStateOf<RecurringPayment?>(null) }
     var editingSchedule by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<RecurringRule?>(null) }
+    var selectedTemplate by remember { mutableStateOf<RecurringTemplate?>(null) }
+    var preferencesOpen by remember { mutableStateOf(false) }
     val query = payment?.let { PlanningQuery.RecurringMatches(it.id) }
         ?: historyRule?.let { PlanningQuery.RecurringHistory(it.id, offset) } ?: overview
     LaunchedEffect(query) { if (state.query != query || !state.loading) model.load(query) }
     val snapshot = state.snapshot.takeIf { state.query == query }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it) model.load(overview)
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsGranted = granted || hasNotificationPermission(context)
+        if (granted) model.load(overview)
     }
     val back = {
         if (query == overview) onBack() else { payment = null; historyRule = null }
     }
     BackHandler(query != overview, onBack = back)
     val recurringSnapshot = snapshot as? PlanningSnapshot.Recurring
+    val isEmpty = recurringSnapshot?.workspace?.let { it.schedules.isEmpty() && it.upcoming.isEmpty() } == true
+    val openCreateEditor: (RecurringTemplate?) -> Unit = { template ->
+        model.clearWriteFeedback()
+        editingRule = null
+        selectedTemplate = template
+        editingSchedule = true
+    }
+    val showFab = recurringSnapshot != null && !isEmpty && recurringSnapshot.accounts.isNotEmpty()
     FinanceScreen(
         title = R.string.recurring_title,
         onBack = back,
-        trailingAction = if (recurringSnapshot != null) ({
-            FinanceOverflowMenu(
-                listOf(
-                    FinanceMenuAction("Refresh", enabled = !state.loading, onClick = { model.load(overview) }),
-                    FinanceMenuAction(
-                        label = "Create schedule",
-                        enabled = recurringSnapshot.accounts.isNotEmpty(),
-                        onClick = {
-                            model.clearWriteFeedback()
-                            editingRule = null
-                            editingSchedule = true
-                        },
-                    ),
-                ),
+        floatingAction = if (showFab) ({
+            ExtendedFloatingActionButton(
+                onClick = { openCreateEditor(null) },
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text("New schedule") },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
             )
+        }) else null,
+        trailingAction = if (recurringSnapshot != null) ({
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isEmpty) {
+                    IconButton(onClick = { model.clearWriteFeedback(); preferencesOpen = true }) {
+                        Icon(SlidersTuneIcon, contentDescription = "Reminder preferences")
+                    }
+                } else {
+                    IconButton(onClick = { model.load(overview) }, enabled = !state.loading) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                    }
+                }
+                FinanceOverflowMenu(
+                    listOf(
+                        FinanceMenuAction("Refresh", enabled = !state.loading, onClick = { model.load(overview) }),
+                        FinanceMenuAction(
+                            label = "Create schedule",
+                            enabled = recurringSnapshot.accounts.isNotEmpty(),
+                            onClick = { openCreateEditor(null) },
+                        ),
+                    ),
+                )
+            }
         }) else null,
     ) {
         PlanningStatus(state, { model.load(query) }, onAccounts)
@@ -94,14 +145,24 @@ internal fun RecurringRoute(model: PlanningViewModel, onAccounts: () -> Unit, on
                 snapshot = snapshot,
                 state = state,
                 model = model,
+                notificationsGranted = notificationsGranted,
                 editing = editingSchedule,
                 rule = editingRule,
+                template = selectedTemplate,
+                preferencesOpen = preferencesOpen,
+                onOpenCreate = openCreateEditor,
                 onEditRule = { target ->
                     model.clearWriteFeedback()
                     editingRule = target
+                    selectedTemplate = null
                     editingSchedule = true
                 },
-                onCloseEditor = { editingSchedule = false },
+                onCloseEditor = {
+                    editingSchedule = false
+                    selectedTemplate = null
+                },
+                onOpenPreferences = { model.clearWriteFeedback(); preferencesOpen = true },
+                onClosePreferences = { preferencesOpen = false },
                 onHistory = { historyRule = it; offset = 0 },
                 onPay = { payment = it },
                 onPermission = {
@@ -125,51 +186,125 @@ private fun RecurringOverview(
     snapshot: PlanningSnapshot.Recurring,
     state: PlanningState,
     model: PlanningViewModel,
+    notificationsGranted: Boolean,
     editing: Boolean,
     rule: RecurringRule?,
+    template: RecurringTemplate?,
+    preferencesOpen: Boolean,
+    onOpenCreate: (RecurringTemplate?) -> Unit,
     onEditRule: (RecurringRule) -> Unit,
     onCloseEditor: () -> Unit,
+    onOpenPreferences: () -> Unit,
+    onClosePreferences: () -> Unit,
     onHistory: (RecurringRule) -> Unit,
     onPay: (RecurringPayment) -> Unit,
     onPermission: () -> Unit,
 ) {
     var cancel by remember { mutableStateOf<RecurringRule?>(null) }
-    var preferences by remember { mutableStateOf(false) }
+    var actionRule by remember { mutableStateOf<RecurringRule?>(null) }
     val workspace = snapshot.workspace
-    if (snapshot.accounts.isEmpty()) Text("An active account is required. Add one from Accounts.")
-    state.writeError?.let { if (!editing && cancel == null && !preferences) Text(it, color = MaterialTheme.colorScheme.error) }
-    FinanceCard {
-        Text("Bill reminders", style = MaterialTheme.typography.titleMedium)
-        FlowRow {
-            TextButton(onClick = { model.clearWriteFeedback(); preferences = true }) { Text("Preferences") }
-            TextButton(onClick = onPermission) { Text("Allow local notifications") }
+    val isEmpty = workspace.schedules.isEmpty() && workspace.upcoming.isEmpty()
+    val today = remember { LocalDate.now(IstZone) }
+    val visibleWriteError = state.writeError.takeIf { !editing && cancel == null && !preferencesOpen }
+    if (isEmpty) {
+        RecurringEmptyOverview(
+            hasAccounts = snapshot.accounts.isNotEmpty(),
+            notificationsGranted = notificationsGranted,
+            writeError = visibleWriteError,
+            onCreateSchedule = { onOpenCreate(null) },
+            onSelectTemplate = onOpenCreate,
+            onOpenPreferences = onOpenPreferences,
+            onRequestPermission = onPermission,
+        )
+    } else {
+        val summary = remember(workspace.upcoming, workspace.schedules) {
+            buildRecurringBentoSummary(workspace.upcoming, workspace.schedules)
         }
-        val reminders = workspace.upcoming.filter { it.reminderVisible }
-        if (reminders.isEmpty()) Text(if (workspace.preferences.enabled) "No bill reminders." else "Bill reminders are off.")
-        reminders.forEach { item ->
-            Text("${item.name} · ${item.due}")
-            TextButton(onClick = { model.change(PlanningChange.DismissReminder(item.id), overview) {} },
-                enabled = !state.saving) { Text("Dismiss reminder") }
+        val reminders = remember(workspace.upcoming) {
+            workspace.upcoming.filter { it.reminderVisible }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (snapshot.accounts.isEmpty()) {
+                FinanceMessage("An active account is required. Add one from Accounts.")
+            }
+            visibleWriteError?.let { FinanceMessage(it, error = true) }
+            RecurringRemindersBanner(
+                preferences = workspace.preferences,
+                notificationsGranted = notificationsGranted,
+                reminders = reminders,
+                saving = state.saving,
+                onOpenPreferences = onOpenPreferences,
+                onRequestPermission = onPermission,
+                onDismissReminder = { id ->
+                    model.change(PlanningChange.DismissReminder(id), overview) {}
+                },
+            )
+            RecurringBentoRow(summary = summary)
+            RecurringSectionHeader(
+                title = "Expected payments",
+                badgeText = "${workspace.upcoming.size}",
+            )
+            if (workspace.moreDue) {
+                FinanceMessage("Refresh to process more of the schedule backlog.")
+            }
+            if (workspace.upcoming.isEmpty()) {
+                PlanningEmpty("No expected payments")
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    workspace.upcoming.forEach { item ->
+                        RecurringExpectedPaymentCard(
+                            item = item,
+                            today = today,
+                            onConfirm = {
+                                model.clearWriteFeedback()
+                                onPay(item)
+                            },
+                        )
+                    }
+                }
+            }
+            RecurringSectionHeader(
+                title = "Schedules",
+                badgeText = "${workspace.schedules.size} total",
+            )
+            if (workspace.schedules.isEmpty()) {
+                PlanningEmpty("No recurring schedules")
+            } else {
+                RecurringSchedulesGroupCard(
+                    rules = workspace.schedules,
+                    onSelectRule = { rule -> actionRule = rule },
+                )
+            }
         }
     }
-    FinanceSection("Expected payments")
-    if (workspace.moreDue) Text("Refresh to process more of the schedule backlog.")
-    if (workspace.upcoming.isEmpty()) PlanningEmpty("No expected payments")
-    workspace.upcoming.forEach { item ->
-        FinanceCard {
-            PaymentSummary(item)
-            TextButton(onClick = { model.clearWriteFeedback(); onPay(item) }) { Text("Confirm payment") }
-        }
+    actionRule?.let { target ->
+        val accountLabel = snapshot.accounts.firstOrNull { it.id == target.accountId }?.label ?: "Account"
+        RecurringScheduleActionsSheet(
+            rule = target,
+            accountLabel = accountLabel,
+            preferences = workspace.preferences,
+            busy = state.saving,
+            onDismiss = { actionRule = null },
+            onHistory = {
+                actionRule = null
+                onHistory(target)
+            },
+            onEdit = {
+                actionRule = null
+                onEditRule(target)
+            },
+            onToggleStatus = { nextStatus ->
+                actionRule = null
+                model.change(PlanningChange.RuleStatus(target.id, nextStatus, target.version), overview) {}
+            },
+            onCancel = {
+                actionRule = null
+                model.clearWriteFeedback()
+                cancel = target
+            },
+        )
     }
-    FinanceSection("Schedules")
-    if (workspace.schedules.isEmpty()) PlanningEmpty("No recurring schedules")
-    workspace.schedules.forEach { item ->
-        ScheduleCard(item, state.saving, onHistory = { onHistory(item) },
-            onEdit = { onEditRule(item) },
-            onCancel = { model.clearWriteFeedback(); cancel = item },
-            onState = { model.change(PlanningChange.RuleStatus(item.id, it, item.version), overview) {} })
-    }
-    if (editing) ScheduleEditor(rule, snapshot.accounts, state, onCloseEditor) { input ->
+    if (editing) ScheduleEditor(rule, template, snapshot.accounts, state, onCloseEditor) { input ->
         model.change(PlanningChange.SaveRule(rule?.id, input), overview) { onCloseEditor() }
     }
     cancel?.let { row ->
@@ -177,51 +312,34 @@ private fun RecurringOverview(
             model.change(PlanningChange.RuleStatus(row.id, "CANCELLED", row.version), overview) { cancel = null }
         }, action = "Cancel schedule") { Text("Confirmed payments and history are retained.") }
     }
-    if (preferences) ReminderEditor(workspace.preferences, state, { preferences = false }) { updated ->
-        model.change(PlanningChange.SaveReminders(updated), overview) { preferences = false }
-    }
-}
-
-@Composable
-private fun ScheduleCard(
-    rule: RecurringRule, busy: Boolean, onHistory: () -> Unit, onEdit: () -> Unit, onCancel: () -> Unit,
-    onState: (String) -> Unit,
-) {
-    FinanceCard {
-        Text(rule.name, style = MaterialTheme.typography.titleMedium)
-        FinanceAmount(rule.frequency.lowercase().replaceFirstChar(Char::uppercaseChar),
-            formatCurrencyAmount(rule.currency, rule.amount))
-        FinanceBadge(rule.status.lowercase().replaceFirstChar(Char::uppercaseChar),
-            if (rule.status == "ACTIVE") financeColors.income else financeColors.warning)
-        rule.nextDue?.let { Text("Next due: $it") }
-        FlowRow {
-            TextButton(onClick = onHistory) { Text("History") }
-            if (rule.status != "CANCELLED") {
-                val active = rule.status == "ACTIVE"
-                TextButton(onClick = onEdit, enabled = !busy) { Text("Edit") }
-                TextButton(onClick = { onState(if (active) "PAUSED" else "ACTIVE") }, enabled = !busy) {
-                    Text(if (active) "Pause" else "Resume")
-                }
-                TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel schedule") }
-            }
-        }
+    if (preferencesOpen) ReminderEditor(workspace.preferences, state, onClosePreferences) { updated ->
+        model.change(PlanningChange.SaveReminders(updated), overview) { onClosePreferences() }
     }
 }
 
 @Composable
 private fun ScheduleEditor(
-    row: RecurringRule?, accounts: List<RecurringOption>, state: PlanningState, close: () -> Unit,
+    row: RecurringRule?,
+    template: RecurringTemplate?,
+    accounts: List<RecurringOption>,
+    state: PlanningState,
+    close: () -> Unit,
     save: (RecurringRuleInput) -> Unit,
 ) {
-    var name by rememberSaveable { mutableStateOf(row?.name.orEmpty()) }
-    var account by rememberSaveable { mutableStateOf(row?.accountId ?: accounts.firstOrNull()?.id.orEmpty()) }
-    var type by rememberSaveable { mutableStateOf(row?.type ?: "EXPENSE") }
-    var amount by rememberSaveable { mutableStateOf(row?.amount.orEmpty()) }
-    var frequency by rememberSaveable { mutableStateOf(row?.frequency ?: "MONTHLY") }
-    var start by rememberSaveable { mutableStateOf(row?.start ?: LocalDate.now(IstZone).toString()) }
-    var end by rememberSaveable { mutableStateOf(row?.end.orEmpty()) }
-    var category by rememberSaveable { mutableStateOf(row?.category.orEmpty()) }
-    var lead by rememberSaveable { mutableStateOf(row?.lead?.toString().orEmpty()) }
+    val defaults = remember(row?.id, template) { initialScheduleDefaults(template) }
+    var name by rememberSaveable(row?.id, template?.id) { mutableStateOf(row?.name ?: defaults.name) }
+    var account by rememberSaveable(row?.id, template?.id) {
+        mutableStateOf(row?.accountId ?: accounts.firstOrNull()?.id.orEmpty())
+    }
+    var type by rememberSaveable(row?.id, template?.id) { mutableStateOf(row?.type ?: defaults.type) }
+    var amount by rememberSaveable(row?.id, template?.id) { mutableStateOf(row?.amount.orEmpty()) }
+    var frequency by rememberSaveable(row?.id, template?.id) { mutableStateOf(row?.frequency ?: defaults.frequency) }
+    var start by rememberSaveable(row?.id, template?.id) {
+        mutableStateOf(row?.start ?: LocalDate.now(IstZone).toString())
+    }
+    var end by rememberSaveable(row?.id, template?.id) { mutableStateOf(row?.end.orEmpty()) }
+    var category by rememberSaveable(row?.id, template?.id) { mutableStateOf(row?.category ?: defaults.category) }
+    var lead by rememberSaveable(row?.id, template?.id) { mutableStateOf(row?.lead?.toString().orEmpty()) }
     var validation by remember { mutableStateOf<String?>(null) }
     PlanningEditor(if (row == null) "Create recurring schedule" else "Edit schedule", state, close, onSave = {
         val days = lead.trim().toIntOrNull()

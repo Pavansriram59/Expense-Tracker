@@ -104,9 +104,12 @@ internal fun DashboardScreen(
     liveBalance: String? = null,
     balanceHeaderAction: @Composable () -> Unit = {},
     heroBody: @Composable () -> Unit = {},
+    savingsDeck: (@Composable () -> Unit)? = null,
+    cashflowCard: (@Composable () -> Unit)? = null,
     quickActions: @Composable () -> Unit = {},
     recentTransactions: @Composable () -> Unit = {},
     activityInsights: (@Composable () -> Unit)? = null,
+    creditCardsDeck: (@Composable () -> Unit)? = null,
     reviewPreview: @Composable () -> Unit = {},
     overview: @Composable () -> Unit = {},
     details: @Composable () -> Unit = {},
@@ -156,44 +159,49 @@ internal fun DashboardScreen(
         },
     ) {
         overview()
-        FinanceCard {
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(FinanceSpacing.small),
-            ) {
-                Text(
-                    stringResource(R.string.balance),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                )
-                balanceHeaderAction()
-            }
-            val shownBalance = liveBalance ?: previewBalance ?: stringResource(R.string.balance_unavailable)
-            val (major, minor) = splitDisplayAmount(shownBalance)
-            val balanceText = buildAnnotatedString {
-                append(major)
-                if (minor.isNotEmpty()) {
-                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                        append(minor)
+        if (savingsDeck != null) {
+            savingsDeck()
+        } else {
+            FinanceCard {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(FinanceSpacing.small),
+                ) {
+                    Text(
+                        stringResource(R.string.balance),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
+                    balanceHeaderAction()
+                }
+                val shownBalance = liveBalance ?: previewBalance ?: stringResource(R.string.balance_unavailable)
+                val (major, minor) = splitDisplayAmount(shownBalance)
+                val balanceText = buildAnnotatedString {
+                    append(major)
+                    if (minor.isNotEmpty()) {
+                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                            append(minor)
+                        }
                     }
                 }
-            }
-            Text(
-                balanceText,
-                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (liveBalance == null) {
                 Text(
-                    stringResource(if (previewBalance == null) R.string.balance_description else R.string.preview_only),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    balanceText,
+                    style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
+                if (liveBalance == null) {
+                    Text(
+                        stringResource(if (previewBalance == null) R.string.balance_description else R.string.preview_only),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                heroBody()
             }
-            heroBody()
         }
+        if (cashflowCard != null) cashflowCard()
         quickActions()
         recentTransactions()
         if (activityInsights != null) {
@@ -205,6 +213,7 @@ internal fun DashboardScreen(
                 reviewBadge = reviewPreview,
             )
         }
+        if (creditCardsDeck != null) creditCardsDeck()
         details()
     }
 }
@@ -272,7 +281,7 @@ internal fun RecentTransactionsCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = onViewAll) {
-                Text(stringResource(R.string.view_all_transactions))
+                Text(stringResource(R.string.view_all_short))
             }
             IconButton(onClick = onViewAll) {
                 Icon(
@@ -285,7 +294,7 @@ internal fun RecentTransactionsCard(
     }
 }
 
-/** Grouped card consolidating Import review and Recurring payments. */
+/** Grouped card consolidating Import review and Recurring payments under "Pending & upcoming". */
 @Composable
 internal fun ActivityAndInsightsCard(
     onPending: () -> Unit,
@@ -293,11 +302,22 @@ internal fun ActivityAndInsightsCard(
     reviewBadge: @Composable () -> Unit = {},
 ) {
     FinanceCard {
-        Text(
-            stringResource(R.string.activity_and_insights),
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.pending_and_upcoming),
+                Modifier.semantics { heading() }.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                stringResource(R.string.action_needed),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Column(Modifier.fillMaxWidth()) {
             InsightMenuRow(
                 icon = ImportReviewIcon,
@@ -516,6 +536,7 @@ internal fun FinanceScreen(
     onBack: (() -> Unit)? = null,
     leadingAction: (@Composable () -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
+    floatingAction: (@Composable () -> Unit)? = null,
     centerTitle: Boolean = onBack == null && leadingAction != null,
     content: @Composable () -> Unit,
 ) {
@@ -524,6 +545,7 @@ internal fun FinanceScreen(
         onBack = onBack,
         leadingAction = leadingAction,
         trailingAction = trailingAction,
+        floatingAction = floatingAction,
         centerTitle = centerTitle,
     ) { content() }
 }

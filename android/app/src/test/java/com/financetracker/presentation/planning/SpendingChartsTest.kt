@@ -100,6 +100,7 @@ class SpendingChartsTest {
         assertFalse(underBudget.isWarning)
         assertFalse(underBudget.isOverspent)
         assertEquals("₹1000.00", underBudget.limitText)
+        assertEquals("₹750.00", underBudget.remainingText)
 
         val warning = computeOverallBudgetProgress(
             "INR",
@@ -108,6 +109,7 @@ class SpendingChartsTest {
         )
         assertTrue(warning.isWarning)
         assertFalse(warning.isOverspent)
+        assertEquals("₹150.00", warning.remainingText)
 
         val over = computeOverallBudgetProgress(
             "INR",
@@ -117,6 +119,7 @@ class SpendingChartsTest {
         assertTrue(over.isOverspent)
         assertEquals(1f, over.fraction, 0.001f)
         assertEquals("₹200.00", over.overageText)
+        assertEquals("₹0.00", over.remainingText)
     }
 
     @Test

@@ -5,6 +5,37 @@
 
 ---
 
+## 2027-01-01 — Accounts Click Bug Fix, Option A Account Sheets & Deck Header Action
+
+**Scope:** android
+
+- **Bug fix (all account cards flashing on single tap):** Root cause was `AccountsViewModel.openEdit(id)` setting global `state.busy = true` while refreshing account details, combined with `FinanceCard(..., enabled = !state.busy)` on every card in `AccountList` and no `key(account.id)`. Wrapped each card in `key(account.id)`, removed `enabled = !state.busy` on list cards, and guarded `openEdit` against duplicate taps when `state.value.editor != null`.
+- **Option A Account sheets (`AccountsScreen.kt`, `DashboardAccountsSummary.kt`, `FinanceIcons.kt`, `strings.xml`):** Added live gradient mini card preview (`Preview` / `Current`), 4-option icon type chips (`Bank`, `Cash`, `Card`, `Wallet`), paired `Account name` + `Last 4` and `Currency` + `Opening balance` with inline currency symbol prefix, amber `Credit card` negative-balance hint, full-width destructive `Archive account` button with `ArchiveBoxIcon`, balanced `Cancel` / `Save account` footer, and type-specific icons (`BankAccountIcon`, `CashNoteIcon`, `CreditCardIcon`, `WalletIcon`) in `AccountList`.
+- **Dashboard savings deck header (`DashboardAccountDecks.kt`, `MainActivity.kt`):** Replaced **`+ Add`** above `SavingsAccountsDeck` with **`View all`** navigating to `Accounts` (keeping `+ Add` on the empty-state card).
+- Verified `.\gradlew.bat :app:testDebugUnitTest --tests "com.financetracker.presentation.accounts.*" --tests "com.financetracker.presentation.screens.*" --tests "com.financetracker.presentation.planning.*" --offline "-Pkotlin.incremental=false"` (`BUILD SUCCESSFUL in 49s`).
+
+## 2027-01-01 — Simplify Dashboard Budget Card (Option 2) & Polish Labels
+
+**Scope:** android
+
+- Replaced `MonthlyCashflowCard` (inline ring + 4 duplicate cashflow rows) with ultra-minimal `MonthlyBudgetCard` in `AnalyticsScreen.kt`: `Spent of Budget`, right-aligned `%`, rounded horizontal progress bar, status caption (`remaining` / `Over by` / `No budget set`), and `View insights & trends` CTA.
+- Added `remainingText` to `OverallBudgetProgress` and removed unused `CompactBudgetProgressRing` in `SpendingCharts.kt`.
+- Added pure `formatMonthChipLabel(monthKey)` (`"2027-01"` → `"Jan 2027"`) for the Dashboard month picker chip while preserving `"YYYY-MM"` internally for queries and the picker sheet.
+- Removed `ManageAllAccountsCard` (and unused `onViewAllAccounts` parameter / `manage_all_accounts_prompt` string) from `DashboardAccountDecks.kt` and `MainActivity.kt`.
+- Shortened `RecentTransactionsCard` footer button text to **`View all`** in `FinanceScreens.kt` while keeping the descriptive chevron `contentDescription`.
+- Added unit tests in `SpendingChartsTest.kt` and `InsightsLogicTest.kt`; verified `.\gradlew.bat :app:testDebugUnitTest --tests "com.financetracker.presentation.screens.*" --tests "com.financetracker.presentation.accounts.*" --tests "com.financetracker.presentation.planning.*" --offline "-Pkotlin.incremental=false"` (`BUILD SUCCESSFUL in 54s`).
+
+## 2027-01-01 — Android Dashboard Redesign (Savings Deck, Cashflow Card, Pending & Upcoming, Credit Cards Deck)
+
+**Scope:** android
+
+- Added pure helper `DashboardAccountsSummary.kt` (`summarizeDashboardAccounts`, `formatCurrencyTotals`, `formatMaskedAccountSubtitle`) separating active liquid accounts (`BANK`, `CASH`, `UPI_WALLET`) from `CREDIT_CARD` accounts with currency-safe rollups, excluding archived accounts and ensuring positive card credit balances do not count as dues or offset other card debt.
+- Added modular `DashboardAccountDecks.kt` with `HorizontalPager` carousels and tappable indicator dots: `SavingsAccountsDeck` (Slide 0 `Total savings balance` excluding credit + individual liquid account cards) and `CreditCardsDeck` at the end of the Dashboard screen (empty-state card when none exist, card count pill, `Due` total, and `Manage all accounts & cards` footer). No credit limit, utilization bar, or due date fields were fabricated because the current `Account` model does not store them.
+- Added `CompactBudgetProgressRing` in `SpendingCharts.kt` and `MonthlyCashflowCard` in `AnalyticsScreen.kt` (month picker chip, inline `% used` ring with `Spent`/`Income`/`Expenses`/`Net savings`, responsive stacked fallback for narrow screens/large font scales, and `View insights & trends` CTA).
+- Reordered `DashboardScreen` in `FinanceScreens.kt` and wired in `MainActivity.kt`: **Savings accounts deck → Monthly cashflow → Recent transactions → Pending & upcoming (renamed from Activity & Insights) → Credit cards deck**.
+- Extended `AccountEditor.Create(initialType)` in `AccountsViewModel.kt` and `AccountsScreen.kt` so **+ Add card** pre-selects `Credit card`. Added localized strings/plurals in `strings.xml` and unit tests in `DashboardAccountsSummaryTest.kt`.
+- Verified `.\gradlew.bat :app:testDebugUnitTest --tests "com.financetracker.presentation.screens.*" --tests "com.financetracker.presentation.accounts.*" --tests "com.financetracker.presentation.planning.*" --offline "-Pkotlin.incremental=false"` (`BUILD SUCCESSFUL in 1m 26s`).
+
 ## 2027-01-01 — Combined Friends Rail + Polished Friends Sheet
 
 **Scope:** android
@@ -693,3 +724,11 @@ Phase 1 made no changes to the application, the design input, package manifests,
   - Android: switched `.take(10)` sites to `formatTransactionDate` in [RoomPlanningRepository.kt](android/app/src/main/java/com/financetracker/data/planning/RoomPlanningRepository.kt), [SplitsScreen.kt](android/app/src/main/java/com/financetracker/presentation/splits/SplitsScreen.kt), and [ImportSearchScreen.kt](android/app/src/main/java/com/financetracker/presentation/transactions/ImportSearchScreen.kt).
   - Backend: renamed `today_utc()` to `today_ist()` in [calendar.py](backend/app/modules/recurring/calendar.py) (updated `confirmation.py`, `service.py`), switched recurring confirmation/matching/review match dates to `ist_midnight()` and `IST`, and switched Gmail import default 7-day scan dates and `day_epoch()` to `IST` in [gmail_api.py](backend/app/modules/ingestion/gmail_api.py) and [gmail_import.py](backend/app/modules/ingestion/gmail_import.py).
 - Verified Web `typecheck`, `eslint`, production `ng build`, 37/37 Karma unit tests; Android `:app:compileDebugKotlin` and `LedgerRulesTest`; Backend [test_finance_periods.py](backend/tests/test_finance_periods.py) (4/4 passed) and `ruff check`. PostgreSQL integration suite (`TEST_POSTGRES=1`) was not run in this environment.
+
+## 2027-01-01 — Android Recurring Payments Hybrid UI Redesign
+
+- Redesigned the Android Recurring payments screen ([RecurringScreen.kt](android/app/src/main/java/com/financetracker/presentation/planning/RecurringScreen.kt)) in two focused stages with no backend, API contract, or domain model changes:
+  - **Part 1 — Empty state & quick templates**: Added [RecurringHybridComponents.kt](android/app/src/main/java/com/financetracker/presentation/planning/RecurringHybridComponents.kt) with a hero empty-state card (`+ Create schedule`, `Set reminder preferences`), three monthly starter templates (`Rent`, `Subscription`, `Utilities`) pre-filling `ScheduleEditor`, a top-bar reminder preferences button, an account-required guard, and a bottom `Bill reminders` setup card.
+  - **Part 2 — Populated overview, grouped schedules & actions bottom sheet**: Added [RecurringPopulatedComponents.kt](android/app/src/main/java/com/financetracker/presentation/planning/RecurringPopulatedComponents.kt) with a compact permission-aware `Bill reminders` banner (including visible-reminder dismiss actions), a 2-column Bento KPI row summing upcoming amounts per currency without mixing currencies, monogram `Expected payments` cards with `Due soon`/`Overdue` pills and tonal `Confirm payment` buttons, a single grouped `Schedules` card with hairline dividers, a `ModalBottomSheet` for `Payment history`, `Edit schedule`, `Pause`/`Resume`, and destructive `Cancel schedule`, and an extended `+ New schedule` FAB via an optional `floatingAction` parameter on `FinanceScreen` in [FinanceScreens.kt](android/app/src/main/java/com/financetracker/presentation/screens/FinanceScreens.kt).
+- Added matching line-stroke icons (`BellOutlineIcon`, `SlidersTuneIcon`, `CalendarRepeatIcon`, `HistoryClockIcon`, `PauseCircleOutlineIcon`, `PlayCircleOutlineIcon`, `CancelCircleOutlineIcon`) in [FinanceIcons.kt](android/app/src/main/java/com/financetracker/presentation/components/FinanceIcons.kt) without adding dependencies.
+- Added pure UI helper logic in [RecurringUiLogic.kt](android/app/src/main/java/com/financetracker/presentation/planning/RecurringUiLogic.kt) and unit tests in [RecurringUiLogicTest.kt](android/app/src/test/java/com/financetracker/presentation/planning/RecurringUiLogicTest.kt). Verified Android `:app:testDebugUnitTest --tests "com.financetracker.presentation.planning.*"` (offline with `android/.gradle/phase3b-verify`). Compose instrumentation UI tests were not run in this environment (no emulator/device attached).

@@ -441,6 +441,7 @@ internal data class OverallBudgetProgress(
     val isOverspent: Boolean,
     val limitText: String,
     val overageText: String,
+    val remainingText: String = "",
 )
 
 /**
@@ -487,6 +488,7 @@ internal fun computeOverallBudgetProgress(
     val overspent = spentValue > totalLimit
     val warning = !overspent && (ratio >= 0.8 || budgets.any { it.thresholdReached })
     val overage = (spentValue - totalLimit).coerceAtLeast(0.0)
+    val remaining = (totalLimit - spentValue).coerceAtLeast(0.0)
     return OverallBudgetProgress(
         hasBudget = true,
         totalLimit = totalLimit,
@@ -497,6 +499,7 @@ internal fun computeOverallBudgetProgress(
         isOverspent = overspent,
         limitText = formatChartMoney(currency, totalLimit),
         overageText = formatChartMoney(currency, overage),
+        remainingText = formatChartMoney(currency, remaining),
     )
 }
 

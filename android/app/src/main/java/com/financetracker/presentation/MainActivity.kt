@@ -34,10 +34,13 @@ import com.financetracker.presentation.planning.InsightsRoute
 import com.financetracker.presentation.planning.PlanningDashboardRoute
 import com.financetracker.presentation.planning.PlanningViewModel
 import com.financetracker.presentation.planning.RecurringRoute
-import com.financetracker.presentation.screens.AccountsSummaryCard
+import com.financetracker.domain.accounts.AccountType
 import com.financetracker.presentation.screens.Appearance
+import com.financetracker.presentation.screens.CreditCardsDeck
 import com.financetracker.presentation.screens.ProfilePreferences
 import com.financetracker.presentation.screens.RecentTransactionsCard
+import com.financetracker.presentation.screens.SavingsAccountsDeck
+import com.financetracker.presentation.screens.summarizeDashboardAccounts
 import com.financetracker.presentation.splits.FriendDetailRoute
 import com.financetracker.presentation.splits.GroupChatRoute
 import com.financetracker.presentation.splits.GroupDetailsRoute
@@ -117,10 +120,41 @@ class MainActivity : ComponentActivity() {
                             },
                             accountsContent = { back -> AccountsRoute(accountsViewModel, onBack = back) },
                             dashboardContent = { pending, splits, accounts, transactions, onInsights, recurring, profile, search, onAdd ->
+                                val dashboardAccountsSummary = remember(accountsState.accounts) {
+                                    summarizeDashboardAccounts(accountsState.accounts)
+                                }
                                 PlanningDashboardRoute(
                                     planningViewModel, pending, splits, accounts, onInsights, recurring, dashboardBreakdown,
                                     onProfile = profile,
                                     onSearch = search,
+                                    savingsDeck = { liveBalance ->
+                                        SavingsAccountsDeck(
+                                            summary = dashboardAccountsSummary,
+                                            fallbackBalance = liveBalance,
+                                            onSelectAccount = { account ->
+                                                accountsViewModel.openEdit(account.id)
+                                                accounts()
+                                            },
+                                            onViewAllAccounts = accounts,
+                                            onAddAccount = {
+                                                accountsViewModel.openCreate(AccountType.BANK)
+                                                accounts()
+                                            },
+                                        )
+                                    },
+                                    creditCardsDeck = {
+                                        CreditCardsDeck(
+                                            summary = dashboardAccountsSummary,
+                                            onSelectCard = { card ->
+                                                accountsViewModel.openEdit(card.id)
+                                                accounts()
+                                            },
+                                            onAddCard = {
+                                                accountsViewModel.openCreate(AccountType.CREDIT_CARD)
+                                                accounts()
+                                            },
+                                        )
+                                    },
                                     recentTransactions = {
                                         val owner = session?.owner
                                         if (owner != null) {
@@ -157,20 +191,6 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
                                         }
-                                    },
-                                    accountsPreview = {
-                                        AccountsSummaryCard(
-                                            accounts = accountsState.accounts,
-                                            onViewAll = accounts,
-                                            onSelectAccount = { account ->
-                                                accountsViewModel.openEdit(account.id)
-                                                accounts()
-                                            },
-                                            onAdd = {
-                                                accountsViewModel.openCreate()
-                                                accounts()
-                                            },
-                                        )
                                     },
                                     reviewPreview = { PendingReviewCountBadge(ledgerViewModel, session) },
                                 )

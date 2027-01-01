@@ -2,6 +2,7 @@ package com.financetracker.presentation.planning
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -48,6 +50,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -73,8 +76,15 @@ import com.financetracker.presentation.screens.splitDisplayAmount
 import com.financetracker.presentation.theme.financeColors
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+
+private val MonthChipFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
+
+/** Formats a `"YYYY-MM"` key into a 3-letter month and year label such as `"Jan 2027"`. */
+internal fun formatMonthChipLabel(monthKey: String): String =
+    runCatching { YearMonth.parse(monthKey).format(MonthChipFormatter) }.getOrDefault(monthKey)
 
 internal enum class InsightsTab {
     TRENDS,
@@ -155,6 +165,8 @@ internal fun PlanningDashboardRoute(
     breakdownModel: PlanningViewModel,
     onProfile: () -> Unit = {},
     onSearch: () -> Unit = {},
+    savingsDeck: (@Composable (liveBalance: String?) -> Unit)? = null,
+    creditCardsDeck: (@Composable () -> Unit)? = null,
     recentTransactions: @Composable () -> Unit = {},
     accountsPreview: @Composable () -> Unit = {},
     reviewPreview: @Composable () -> Unit,
@@ -170,51 +182,31 @@ internal fun PlanningDashboardRoute(
     LaunchedEffect(breakdownQuery) { breakdownModel.load(breakdownQuery) }
     val breakdown = breakdownState.snapshot.takeIf { breakdownState.query == breakdownQuery } as? PlanningSnapshot.Report
     val dashboard = state.snapshot.takeIf { state.query == query } as? PlanningSnapshot.Dashboard
-    val monthDescription = stringResource(R.string.reporting_month) + ": $month"
+    val liveBalance = dashboard?.let { formatCurrencyAmount(it.currency, it.balance) }
+    val monthLabel = formatMonthChipLabel(month)
+    val monthDescription = stringResource(R.string.reporting_month) + ": $monthLabel"
     DashboardScreen(
         onPending = onPending,
         onSplits = onSplits,
         onProfile = onProfile,
         onSearch = onSearch,
-        liveBalance = dashboard?.let { formatCurrencyAmount(it.currency, it.balance) },
-        balanceHeaderAction = {
-            if (state.signedIn) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable(role = Role.Button) { monthPicker = true }
-                        .semantics { contentDescription = monthDescription },
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Text(month, style = MaterialTheme.typography.labelMedium)
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-        },
-        heroBody = {
-            if (state.signedIn && dashboard != null) {
-                Spacer(Modifier.height(4.dp))
-                BudgetProgressRing(
+        liveBalance = liveBalance,
+        savingsDeck = if (state.signedIn && savingsDeck != null) {
+            { savingsDeck(liveBalance) }
+        } else null,
+        cashflowCard = if (state.signedIn && dashboard != null) {
+            {
+                MonthlyBudgetCard(
+                    monthLabel = monthLabel,
+                    monthDescription = monthDescription,
                     currency = dashboard.currency,
-                    totalSpent = dashboard.expenses,
+                    expenses = dashboard.expenses,
                     budgets = breakdown?.budgets.orEmpty(),
+                    onOpenMonthPicker = { monthPicker = true },
+                    onOpenInsights = { onInsights(month) },
                 )
-                Spacer(Modifier.height(6.dp))
-                SummarySubCard(dashboard.currency, dashboard.income, dashboard.expenses, dashboard.savings)
-                Spacer(Modifier.height(4.dp))
-                DashboardInsightsActionButton(onClick = { onInsights(month) })
             }
-        },
+        } else null,
         recentTransactions = {
             if (state.signedIn) recentTransactions()
         },
@@ -225,13 +217,16 @@ internal fun PlanningDashboardRoute(
                 reviewBadge = reviewPreview,
             )
         },
+        creditCardsDeck = if (state.signedIn && creditCardsDeck != null) creditCardsDeck else null,
         reviewPreview = reviewPreview,
         overview = {
             PlanningStatus(state, { viewModel.load(query) }, onAccounts)
+            if (state.signedIn && breakdownState.readError != null) {
+                PlanningStatus(breakdownState, { breakdownModel.load(breakdownQuery) }, onAccounts)
+            }
         },
     ) {
-        if (state.signedIn) {
-            if (breakdownState.readError != null) PlanningStatus(breakdownState, { breakdownModel.load(breakdownQuery) }, onAccounts)
+        if (state.signedIn && creditCardsDeck == null) {
             accountsPreview()
         }
     }
@@ -255,7 +250,162 @@ internal fun PlanningDashboardRoute(
     }
 }
 
-/** Single honest navigation row inside the Dashboard hero card opening the unified Insights screen. */
+/** Ultra-minimal Option 2 monthly budget card separated from the cumulative savings balance deck. */
+@Composable
+private fun MonthlyBudgetCard(
+    monthLabel: String,
+    monthDescription: String,
+    currency: String,
+    expenses: String,
+    budgets: List<Budget>,
+    onOpenMonthPicker: () -> Unit,
+    onOpenInsights: () -> Unit,
+) {
+    val progress = computeOverallBudgetProgress(currency, expenses, budgets)
+    val spentFormatted = formatCurrencyAmount(currency, expenses)
+    val barColor = when {
+        !progress.hasBudget -> MaterialTheme.colorScheme.outlineVariant
+        progress.isOverspent -> financeColors.expense
+        progress.isWarning -> financeColors.warning
+        else -> financeColors.savings
+    }
+    val statusText = when {
+        !progress.hasBudget -> stringResource(R.string.budget_no_limit)
+        progress.isOverspent -> stringResource(R.string.budget_over_limit, progress.overageText)
+        else -> stringResource(R.string.budget_remaining_label, progress.remainingText)
+    }
+    val statusColor = when {
+        progress.isOverspent -> financeColors.expense
+        progress.isWarning -> financeColors.warning
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val barDescription = buildString {
+        append(stringResource(R.string.monthly_budget_title))
+        append(": ")
+        append(spentFormatted)
+        if (progress.hasBudget) {
+            append(" ")
+            append(stringResource(R.string.budget_of_limit_short, progress.limitText))
+            append(", ${progress.percent}%")
+        }
+        append(". ")
+        append(statusText)
+    }
+
+    FinanceCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.monthly_budget_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            MonthPickerChip(monthLabel, monthDescription, onOpenMonthPicker)
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = spentFormatted,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (progress.hasBudget) {
+                        Text(
+                            text = stringResource(R.string.budget_of_limit_short, progress.limitText),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+                    }
+                }
+                if (progress.hasBudget) {
+                    Text(
+                        text = "${progress.percent}%",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = if (progress.isOverspent || progress.isWarning) barColor else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .semantics { contentDescription = barDescription },
+            ) {
+                if (progress.hasBudget && progress.fraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.fraction.coerceIn(0.02f, 1f))
+                            .height(10.dp)
+                            .clip(CircleShape)
+                            .background(barColor),
+                    )
+                }
+            }
+
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = statusColor,
+            )
+        }
+
+        Spacer(Modifier.height(2.dp))
+        DashboardInsightsActionButton(onClick = onOpenInsights)
+    }
+}
+
+@Composable
+private fun MonthPickerChip(monthLabel: String, contentDesc: String, onClick: () -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = contentDesc },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text(monthLabel, style = MaterialTheme.typography.labelMedium)
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+/** Single honest navigation row inside the Monthly Budget card opening the unified Insights screen. */
 @Composable
 private fun DashboardInsightsActionButton(onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
@@ -274,14 +424,25 @@ private fun DashboardInsightsActionButton(onClick: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.view_trends_and_analytics),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f),
-            )
+            ) {
+                Icon(
+                    imageVector = TrendsLineIcon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(R.string.view_insights_and_trends),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,

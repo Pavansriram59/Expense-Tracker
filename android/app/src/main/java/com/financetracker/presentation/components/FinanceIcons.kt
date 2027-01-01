@@ -738,6 +738,176 @@ internal val CheckSmallIcon: ImageVector by lazy {
     }
 }
 
+/** Crisp banknote outline icon for cash accounts. */
+internal val CashNoteIcon: ImageVector by lazy {
+    buildLineIcon("CashNoteIcon") {
+        roundedBox(3f, 6.5f, 21f, 17.5f, 2f)
+        moveTo(14.5f, 12f)
+        arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 9.5f, 12f)
+        arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, 14.5f, 12f)
+        moveTo(6.5f, 12f)
+        lineTo(6.5f, 12.01f)
+        moveTo(17.5f, 12f)
+        lineTo(17.5f, 12.01f)
+    }
+}
+
+/** Crisp card outline icon for credit card accounts. */
+internal val CreditCardIcon: ImageVector by lazy {
+    buildLineIcon("CreditCardIcon") {
+        roundedBox(3f, 5.5f, 21f, 18.5f, 2f)
+        moveTo(3f, 10f)
+        lineTo(21f, 10f)
+        moveTo(7f, 14.5f)
+        lineTo(11f, 14.5f)
+    }
+}
+
+/** Crisp wallet outline icon for digital/UPI wallet accounts. */
+internal val WalletIcon: ImageVector by lazy {
+    buildLineIcon("WalletIcon") {
+        moveTo(4f, 7f)
+        quadTo(4f, 5f, 6f, 5f)
+        lineTo(18f, 5f)
+        quadTo(20f, 5f, 20f, 7f)
+        lineTo(20f, 17f)
+        quadTo(20f, 19f, 18f, 19f)
+        lineTo(6f, 19f)
+        quadTo(4f, 19f, 4f, 17f)
+        close()
+        moveTo(15f, 12f)
+        quadTo(15f, 10.5f, 16.5f, 10.5f)
+        lineTo(20f, 10.5f)
+        lineTo(20f, 13.5f)
+        lineTo(16.5f, 13.5f)
+        quadTo(15f, 13.5f, 15f, 12f)
+    }
+}
+
+/** Notification bell outline icon for bill reminders. */
+internal val BellOutlineIcon: ImageVector by lazy {
+    buildLineIcon("BellOutlineIcon") {
+        moveTo(18f, 9f)
+        arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = false, 6f, 9f)
+        curveTo(6f, 14f, 4f, 16f, 4f, 16f)
+        lineTo(20f, 16f)
+        curveTo(20f, 16f, 18f, 14f, 18f, 9f)
+        moveTo(10f, 19f)
+        arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 14f, 19f)
+    }
+}
+
+/** Horizontal tuning sliders icon for reminder preferences. */
+internal val SlidersTuneIcon: ImageVector by lazy {
+    buildLineIcon("SlidersTuneIcon") {
+        moveTo(4f, 7f)
+        lineTo(13f, 7f)
+        moveTo(17f, 7f)
+        lineTo(20f, 7f)
+        moveTo(15f, 5f)
+        arcTo(2f, 2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 15f, 9f)
+        arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 15f, 5f)
+        moveTo(4f, 12f)
+        lineTo(7f, 12f)
+        moveTo(11f, 12f)
+        lineTo(20f, 12f)
+        moveTo(9f, 10f)
+        arcTo(2f, 2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 9f, 14f)
+        arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 9f, 10f)
+        moveTo(4f, 17f)
+        lineTo(13f, 17f)
+        moveTo(17f, 17f)
+        lineTo(20f, 17f)
+        moveTo(15f, 15f)
+        arcTo(2f, 2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 15f, 19f)
+        arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 15f, 15f)
+    }
+}
+
+/** Calendar with corner repeat arrows for the recurring empty state. */
+internal val CalendarRepeatIcon: ImageVector by lazy {
+    buildLineIcon("CalendarRepeatIcon") {
+        moveTo(4f, 8f)
+        quadTo(4f, 6f, 6f, 6f)
+        lineTo(16f, 6f)
+        quadTo(18f, 6f, 18f, 8f)
+        lineTo(18f, 11.5f)
+        moveTo(4f, 8f)
+        lineTo(4f, 17.5f)
+        quadTo(4f, 19.5f, 6f, 19.5f)
+        lineTo(11f, 19.5f)
+        moveTo(4f, 10.5f)
+        lineTo(18f, 10.5f)
+        moveTo(8f, 4f)
+        lineTo(8f, 7f)
+        moveTo(14f, 4f)
+        lineTo(14f, 7f)
+        moveTo(14f, 16.5f)
+        arcTo(3.5f, 3.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 20f, 14.3f)
+        moveTo(18.5f, 12.8f)
+        lineTo(20.2f, 14.4f)
+        lineTo(18.2f, 15.2f)
+        moveTo(20.5f, 16.5f)
+        arcTo(3.5f, 3.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 14.5f, 18.7f)
+        moveTo(16f, 20.2f)
+        lineTo(14.3f, 18.6f)
+        lineTo(16.3f, 17.8f)
+    }
+}
+
+/** Counter-clockwise clock arrow icon for payment history. */
+internal val HistoryClockIcon: ImageVector by lazy {
+    buildLineIcon("HistoryClockIcon") {
+        moveTo(4.2f, 12f)
+        arcTo(7.8f, 7.8f, 0f, isMoreThanHalf = true, isPositiveArc = false, 6.8f, 6.2f)
+        moveTo(4f, 6.5f)
+        lineTo(4f, 10f)
+        lineTo(7.5f, 10f)
+        moveTo(12f, 8f)
+        lineTo(12f, 12.2f)
+        lineTo(15f, 14f)
+    }
+}
+
+/** Pause symbol inside a circle for pausing a recurring schedule. */
+internal val PauseCircleOutlineIcon: ImageVector by lazy {
+    buildLineIcon("PauseCircleOutlineIcon") {
+        moveTo(12f, 3.8f)
+        arcTo(8.2f, 8.2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 20.2f, 12f)
+        arcTo(8.2f, 8.2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12f, 3.8f)
+        moveTo(10f, 9f)
+        lineTo(10f, 15f)
+        moveTo(14f, 9f)
+        lineTo(14f, 15f)
+    }
+}
+
+/** Play triangle inside a circle for resuming a paused schedule. */
+internal val PlayCircleOutlineIcon: ImageVector by lazy {
+    buildLineIcon("PlayCircleOutlineIcon") {
+        moveTo(12f, 3.8f)
+        arcTo(8.2f, 8.2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 20.2f, 12f)
+        arcTo(8.2f, 8.2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12f, 3.8f)
+        moveTo(10.2f, 8.8f)
+        lineTo(15.2f, 12f)
+        lineTo(10.2f, 15.2f)
+        close()
+    }
+}
+
+/** Cross inside a circle for destructive schedule cancellation. */
+internal val CancelCircleOutlineIcon: ImageVector by lazy {
+    buildLineIcon("CancelCircleOutlineIcon") {
+        moveTo(12f, 3.8f)
+        arcTo(8.2f, 8.2f, 0f, isMoreThanHalf = true, isPositiveArc = false, 20.2f, 12f)
+        arcTo(8.2f, 8.2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12f, 3.8f)
+        moveTo(9.2f, 9.2f)
+        lineTo(14.8f, 14.8f)
+        moveTo(14.8f, 9.2f)
+        lineTo(9.2f, 14.8f)
+    }
+}
+
 private fun PathBuilder.roundedBox(left: Float, top: Float, right: Float, bottom: Float, r: Float) {
     moveTo(left + r, top)
     lineTo(right - r, top)
