@@ -376,6 +376,28 @@ internal class LedgerViewModel @Inject constructor(
         ledger.decide(it, candidate.id, CandidateDecision(candidate.version, ReviewAction.REJECT))
     }
 
+    /**
+     * Quickly approves a pending candidate when all required ledger fields are valid;
+     * otherwise opens the candidate review editor so the user completes missing details first.
+     */
+    fun quickConfirm(candidate: Candidate) {
+        val draft = candidateDraft(candidate)
+        val validationError = draft.validate()
+        if (validationError != null) {
+            mutable.update {
+                it.copy(
+                    panel = LedgerPanel.Editor(draft, candidate = candidate),
+                    candidateMatches = null,
+                    error = "Review required before posting: $validationError",
+                )
+            }
+            return
+        }
+        mutate("Transaction saved.") { active ->
+            ledger.decide(active, candidate.id, CandidateDecision(candidate.version, ReviewAction.CONFIRM, draft))
+        }
+    }
+
     fun void(posting: Posting) = mutate("Transaction voided.") {
         if (state.value.localChanges.any { it.serverId == posting.id }) {
             throw LedgerFailure("Wait for this transaction's saved changes to synchronize before voiding it.")

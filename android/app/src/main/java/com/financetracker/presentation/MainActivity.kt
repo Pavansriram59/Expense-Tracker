@@ -53,7 +53,6 @@ import com.financetracker.presentation.transactions.LedgerRoute
 import com.financetracker.presentation.transactions.LedgerViewModel
 import com.financetracker.presentation.transactions.ManualTransactionRoute
 import com.financetracker.presentation.transactions.PendingReviewCountBadge
-import com.financetracker.presentation.transactions.TransactionSyncStatus
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -221,17 +220,29 @@ class MainActivity : ComponentActivity() {
                                 HistoryRoute(planningViewModel, id, currency, accounts, back)
                             },
                             recurringContent = { accounts, back -> RecurringRoute(planningViewModel, accounts, back) },
-                            syncContent = { transactions, back ->
-                                TransactionSyncStatus(ledgerState, transactions, back)
+                            profileContent = { onAccounts, onGmail, onPending, onOpenTransactions ->
+                                LaunchedEffect(session) {
+                                    if (session != null && gmailState.status == null && !gmailState.busy) {
+                                        gmailViewModel.refresh()
+                                    }
+                                }
+                                ProfilePreferences(
+                                    model = accountsViewModel,
+                                    appearance = appearance,
+                                    onAppearance = { theme ->
+                                        preferences.edit().putString("theme", theme.name).apply()
+                                        appearance = theme
+                                    },
+                                    onAccounts = onAccounts,
+                                    onGmail = onGmail,
+                                    onPending = onPending,
+                                    onOpenTransactions = onOpenTransactions,
+                                    gmailStatus = gmailState.status?.status,
+                                    pendingSyncCount = ledgerState.localChanges.size,
+                                )
                             },
-                            profileContent = { onAccounts ->
-                                ProfilePreferences(accountsViewModel, appearance, { theme ->
-                                    preferences.edit().putString("theme", theme.name).apply()
-                                    appearance = theme
-                                }, onAccounts)
-                            },
-                            gmailContent = { pending, accounts, sync, back ->
-                                GmailSyncRoute(gmailViewModel, pending, accounts, sync, back)
+                            gmailContent = { accounts, back ->
+                                GmailSyncRoute(gmailViewModel, accounts, back)
                             },
                             returnToDashboard = gmailState.navigateToDashboard,
                             onReturnedToDashboard = gmailViewModel::consumedDashboardNavigation,

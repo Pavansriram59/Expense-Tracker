@@ -45,11 +45,11 @@ import com.financetracker.presentation.components.BudgetsPieIcon
 import com.financetracker.presentation.components.DashboardGridIcon
 import com.financetracker.presentation.components.SplitBranchIcon
 import com.financetracker.presentation.components.TransactionsReceiptIcon
+import com.financetracker.presentation.screens.Appearance
 import com.financetracker.presentation.screens.DashboardScreen
 import com.financetracker.presentation.screens.FinanceScreen
 import com.financetracker.presentation.screens.PlaceholderScreen
-import com.financetracker.presentation.screens.SettingsLink
-import com.financetracker.presentation.screens.SettingsScreen
+import com.financetracker.presentation.screens.SettingsContent
 import com.financetracker.R
 
 private data class Tab(val route: Any, @StringRes val label: Int, val icon: ImageVector)
@@ -82,12 +82,28 @@ internal fun FinanceNavigation(
     goalsContent: @Composable (() -> Unit, () -> Unit, (String, String) -> Unit) -> Unit = { _, _, _ -> },
     historyContent: @Composable (String, String, () -> Unit, () -> Unit) -> Unit = { _, _, _, _ -> },
     recurringContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
-    syncContent: @Composable (() -> Unit, () -> Unit) -> Unit,
-    profileContent: @Composable (() -> Unit) -> Unit = {},
-    gmailContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit =
-        { _, _, sync, back ->
+    profileContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit =
+        { onAccounts, onGmail, onPending, onOpenTransactions ->
+            SettingsContent(
+                signedIn = true,
+                restoring = false,
+                busy = false,
+                error = null,
+                appearance = Appearance.SYSTEM,
+                gmailStatus = null,
+                pendingSyncCount = 0,
+                onAppearance = {},
+                onAccounts = onAccounts,
+                onGmail = onGmail,
+                onPending = onPending,
+                onOpenTransactions = onOpenTransactions,
+                onSignOut = {},
+            )
+        },
+    gmailContent: @Composable (() -> Unit, () -> Unit) -> Unit =
+        { _, back ->
             PlaceholderScreen(R.string.gmail_connection, R.string.gmail_disconnected, R.string.gmail_description,
-                action = R.string.synchronization, onAction = sync, onBack = back)
+                onBack = back)
         },
     returnToDashboard: Boolean = false,
     onReturnedToDashboard: () -> Unit = {},
@@ -224,24 +240,16 @@ internal fun FinanceNavigation(
             composable<RecurringPayments> { recurringContent(onAccounts, back) }
             composable<Profile> {
                 FinanceScreen(R.string.settings, onBack = back) {
-                    profileContent(onAccounts)
-                    SettingsLink(stringResource(R.string.connected_accounts), stringResource(R.string.connected_accounts_hint)) {
-                        nav.navigate(ConnectedAccounts)
-                    }
-                    SettingsLink(stringResource(R.string.synchronization), stringResource(R.string.sync_settings_hint)) {
-                        nav.navigate(Synchronization)
-                    }
+                    profileContent(
+                        onAccounts,
+                        { nav.navigate(GmailConnection) { launchSingleTop = true } },
+                        onPending,
+                        { selectTab(Transactions) },
+                    )
                 }
             }
-            composable<ConnectedAccounts> {
-                SettingsScreen(R.string.connected_accounts, R.string.gmail_connection, R.string.gmail_hint,
-                    onAction = { nav.navigate(GmailConnection) }, onBack = back)
-            }
             composable<GmailConnection> {
-                gmailContent(onPending, onAccounts, { nav.navigate(Synchronization) }, back)
-            }
-            composable<Synchronization> {
-                syncContent({ nav.navigate(Transactions) { launchSingleTop = true } }, back)
+                gmailContent(onAccounts, back)
             }
             composable<PendingTransactions> { ledgerContent(true, onPending, onAccounts, back, onSplit) }
         }

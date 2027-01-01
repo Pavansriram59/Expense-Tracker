@@ -159,6 +159,40 @@ class LedgerViewModelTest {
     }
 
     @Test
+    fun quickConfirmPostsValidDraftAndOpensEditorWhenFieldsAreMissing() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = RecordingLedger()
+        val model = LedgerViewModel(repository, ReadAccounts, NoSms)
+        try {
+            model.bind(AccountSession("owner", "synthetic"))
+            model.showQueue(true)
+            advanceUntilIdle()
+
+            // Incomplete candidate (missing accountId) must open the review editor instead of posting.
+            val missingAccount = Candidate(
+                "missing-acc", 2, "GMAIL", "PENDING",
+                PostingDraft(LedgerKind.EXPENSE, accountId = "", amount = "500.00", currency = "INR"),
+            )
+            model.quickConfirm(missingAccount)
+            advanceUntilIdle()
+            assertTrue(model.state.value.panel is LedgerPanel.Editor)
+            assertTrue(model.state.value.error.orEmpty().contains("Select an account"))
+            assertTrue(repository.operations.isEmpty())
+
+            // Complete candidate confirms directly without opening the editor.
+            model.closePanel()
+            val validCandidate = model.state.value.candidates.single()
+            model.quickConfirm(validCandidate)
+            advanceUntilIdle()
+            assertTrue(model.state.value.panel is LedgerPanel.List)
+            assertEquals(listOf("CONFIRM:pending:3"), repository.operations)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun clearsNoticeUpdatesCategoryInPlaceAndAutoCategorizesImports() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repository = RecordingLedger().apply { failFirstSave = false }

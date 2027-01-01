@@ -32,4 +32,25 @@ class GmailSyncTest {
         assertNull(gmailConsentUrl("https://accounts.google.com.evil/o/oauth2/v2/auth"))
         assertFalse(gmailFlowIsCurrent(id, "another", "2026-12-18T00:00:00Z", id, "owner", Instant.parse("2026-12-17T00:00:00Z")))
     }
+
+    @Test
+    fun formatsHistoricalImportRangesAndBatchStats() {
+        assertEquals("Dec 1 – Dec 25, 2026", formatImportRange("2026-12-01", "2026-12-25"))
+        assertEquals("Dec 28, 2026 – Jan 2, 2027", formatImportRange("2026-12-28", "2027-01-02"))
+        assertEquals("bad to dates", formatImportRange("bad", "dates"))
+
+        val withAll = GmailBatch("1", "completed_with_errors", "historical", "historical", "2026-12-01", "2026-12-25",
+            pages = 12, staged = 27, duplicates = 15, skipped = 1, failed = 13)
+        assertEquals("Dec 1 – Dec 25, 2026", formatBatchTitle(withAll))
+        assertEquals("27 new · 15 dup · 1 skipped · 13 failed", formatBatchStats(withAll))
+
+        val sparse = GmailBatch("2", "completed_with_errors", "historical", "history", "2026-12-18", "2026-12-25",
+            pages = 4, staged = 15, duplicates = 0, skipped = 0, failed = 4)
+        assertEquals("New messages", formatBatchTitle(sparse))
+        assertEquals("15 new · 4 failed", formatBatchStats(sparse))
+
+        val empty = GmailBatch("3", "completed", "incremental", "history", "2026-12-25", "2026-12-25",
+            pages = 1, staged = 0, duplicates = 0, skipped = 0, failed = 0)
+        assertEquals("0 new · 0 failed", formatBatchStats(empty))
+    }
 }

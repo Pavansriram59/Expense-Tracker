@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -245,36 +246,55 @@ internal fun LedgerRoute(
         }
         else -> emptyList()
     }
+    val isPendingList = pending && state.pending == pending && panel == LedgerPanel.List
     FinancePage(
         title = ledgerTitle(pending, panel),
         onBack = back,
         backEnabled = !state.busy,
         scrollState = scroll,
-        trailingAction = if (menuActions.isNotEmpty()) ({
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!pending && panel == LedgerPanel.List) {
-                    IconButton(onClick = { showFilters = true }, enabled = !state.busy) {
-                        Box {
-                            Icon(
-                                imageVector = FilterFunnelIcon,
-                                contentDescription = stringResource(R.string.filter_transactions),
-                                tint = if (hasActiveFilter) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (hasActiveFilter) {
-                                Box(
-                                    Modifier
-                                        .size(8.dp)
-                                        .align(Alignment.TopEnd)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary),
+        trailingAction = when {
+            isPendingList && state.signedIn -> ({
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    ImportSmsHeaderPill(enabled = !state.busy, onClick = model::importSms)
+                    IconButton(onClick = model::reload, enabled = !state.busy && !state.refreshing) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.pending_refresh),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            })
+            menuActions.isNotEmpty() -> ({
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!pending && panel == LedgerPanel.List) {
+                        IconButton(onClick = { showFilters = true }, enabled = !state.busy) {
+                            Box {
+                                Icon(
+                                    imageVector = FilterFunnelIcon,
+                                    contentDescription = stringResource(R.string.filter_transactions),
+                                    tint = if (hasActiveFilter) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 )
+                                if (hasActiveFilter) {
+                                    Box(
+                                        Modifier
+                                            .size(8.dp)
+                                            .align(Alignment.TopEnd)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary),
+                                    )
+                                }
                             }
                         }
                     }
+                    FinanceOverflowMenu(menuActions)
                 }
-                FinanceOverflowMenu(menuActions)
-            }
-        }) else null,
+            })
+            else -> null
+        },
         floatingAction = if (canAdd && !state.busy) ({
             ExtendedFloatingActionButton(onClick = { model.create(LedgerKind.EXPENSE) },
                 icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add expense") })
@@ -347,7 +367,7 @@ internal fun LedgerRoute(
 }
 
 internal fun ledgerTitle(pending: Boolean, panel: LedgerPanel): String = when (panel) {
-    LedgerPanel.List -> if (pending) "Pending Transactions" else "Transactions"
+    LedgerPanel.List -> if (pending) "Pending" else "Transactions"
     is LedgerPanel.Details -> when (panel.posting.kind) {
         LedgerKind.EXPENSE -> "Debit transaction"
         LedgerKind.INCOME -> "Credit transaction"
@@ -395,29 +415,16 @@ private fun LedgerList(
             }
         }
     } else {
-        LedgerSelect(
-            label = "Review state", selected = state.status, enabled = !state.busy,
-            options = listOf("PENDING", "CONFIRMED", "REJECTED", "DUPLICATE").map { it to it.lowercase() },
-            onSelect = model::selectStatus,
+        PendingReviewContent(
+            selectedStatus = state.status,
+            candidates = state.candidates,
+            hasMore = state.hasMore,
+            busy = state.busy,
+            onSelectStatus = model::selectStatus,
+            onOpenCandidate = model::openCandidate,
+            onApprove = model::quickConfirm,
+            onReject = model::reject,
         )
-        state.candidates.forEach { candidate ->
-            FinanceCard(onClick = { model.openCandidate(candidate) }, enabled = !state.busy) {
-                Text(candidate.draft.description.ifBlank { "Imported transaction" }, style = MaterialTheme.typography.titleMedium)
-                FinanceAmount("Original amount", formatCurrencyAmount(candidate.originalCurrency, candidate.originalAmount))
-                if (candidate.draft.date.isNotBlank()) {
-                    Text(
-                        formatTransactionDateTime(candidate.draft.date),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SourceBadges(candidate.sources)
-                    FinanceBadge(candidate.status.lowercase().replaceFirstChar(Char::uppercaseChar),
-                        if (candidate.status == "PENDING") financeColors.warning else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
     }
     val empty = if (state.pending) state.candidates.isEmpty() else state.postings.isEmpty() && state.localChanges.isEmpty()
     if (state.loaded && empty && !state.busy) {
@@ -474,23 +481,6 @@ private fun syncError(code: String): String = when (code) {
     "POTENTIAL_DUPLICATE" -> "The payment may match a recurring occurrence. Review it before posting."
     "IDEMPOTENCY_CONFLICT" -> "The server already used this request key. This draft was not resubmitted."
     else -> "The transaction could not synchronize. Your draft is still saved on this device."
-}
-
-/** Uses the existing synchronization destination to summarize the durable transaction queue. */
-@Composable
-internal fun TransactionSyncStatus(state: LedgerState, openTransactions: () -> Unit, onBack: () -> Unit) {
-    FinanceScreen(R.string.synchronization, onBack) {
-        FinanceCard {
-            when {
-                !state.signedIn -> Text("Paused. Sign in to synchronize your saved changes.")
-                state.localChanges.isEmpty() -> Text("No transactions waiting to sync.")
-                else -> state.localChanges.groupingBy { it.state }.eachCount().forEach { (status, count) ->
-                    Text("${status.label}: $count")
-                }
-            }
-            TextButton(onClick = openTransactions) { Text("Open transactions") }
-        }
-    }
 }
 
 @Composable

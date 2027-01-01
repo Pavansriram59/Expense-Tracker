@@ -631,6 +631,113 @@ internal val CloseSmallIcon: ImageVector by lazy {
     }
 }
 
+/** Envelope outline icon for Gmail and email connections. */
+internal val MailOutlineIcon: ImageVector by lazy {
+    buildLineIcon("MailOutlineIcon") {
+        roundedBox(3.5f, 5.5f, 20.5f, 18.5f, 2f)
+        moveTo(4f, 7f)
+        lineTo(12f, 13f)
+        lineTo(20f, 7f)
+    }
+}
+
+/** Inbox tray outline icon for pending transaction reviews. */
+internal val InboxTrayIcon: ImageVector by lazy {
+    buildLineIcon("InboxTrayIcon") {
+        moveTo(4f, 13f)
+        lineTo(6.2f, 5.8f)
+        quadTo(6.6f, 4.5f, 8f, 4.5f)
+        lineTo(16f, 4.5f)
+        quadTo(17.4f, 4.5f, 17.8f, 5.8f)
+        lineTo(20f, 13f)
+        lineTo(20f, 18f)
+        quadTo(20f, 19.5f, 18.5f, 19.5f)
+        lineTo(5.5f, 19.5f)
+        quadTo(4f, 19.5f, 4f, 18f)
+        close()
+        moveTo(4f, 13f)
+        lineTo(8.5f, 13f)
+        lineTo(10f, 15.5f)
+        lineTo(14f, 15.5f)
+        lineTo(15.5f, 13f)
+        lineTo(20f, 13f)
+    }
+}
+
+/** Cloud outline icon for synchronization status rows. */
+internal val CloudSyncIcon: ImageVector by lazy {
+    buildLineIcon("CloudSyncIcon") {
+        moveTo(7f, 18f)
+        lineTo(17.5f, 18f)
+        arcTo(3.5f, 3.5f, 0f, isMoreThanHalf = false, isPositiveArc = false, 18f, 11.05f)
+        arcTo(5.2f, 5.2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 7.9f, 9.6f)
+        arcTo(4.2f, 4.2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 7f, 18f)
+        close()
+    }
+}
+
+/** Slashed link icon for disconnecting an external account. */
+internal val UnlinkIcon: ImageVector by lazy {
+    buildLineIcon("UnlinkIcon") {
+        moveTo(9.5f, 14.5f)
+        lineTo(14.5f, 9.5f)
+        moveTo(11f, 6.5f)
+        lineTo(12.5f, 5f)
+        arcTo(3.5f, 3.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 17.5f, 10f)
+        lineTo(16f, 11.5f)
+        moveTo(13f, 17.5f)
+        lineTo(11.5f, 19f)
+        arcTo(3.5f, 3.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 6.5f, 14f)
+        lineTo(8f, 12.5f)
+        moveTo(4f, 4f)
+        lineTo(20f, 20f)
+    }
+}
+
+/** Exit door arrow icon for signing out of the app. */
+internal val SignOutIcon: ImageVector by lazy {
+    buildLineIcon("SignOutIcon") {
+        moveTo(10f, 4.5f)
+        lineTo(6f, 4.5f)
+        quadTo(4.5f, 4.5f, 4.5f, 6f)
+        lineTo(4.5f, 18f)
+        quadTo(4.5f, 19.5f, 6f, 19.5f)
+        lineTo(10f, 19.5f)
+        moveTo(10f, 12f)
+        lineTo(20f, 12f)
+        moveTo(16f, 8f)
+        lineTo(20f, 12f)
+        lineTo(16f, 16f)
+    }
+}
+
+/** Compact SMS message outline icon for the Import SMS header pill. */
+internal val MessageImportIcon: ImageVector by lazy {
+    buildLineIcon("MessageImportIcon") {
+        moveTo(5.5f, 5f)
+        lineTo(18.5f, 5f)
+        quadTo(20f, 5f, 20f, 6.5f)
+        lineTo(20f, 15f)
+        quadTo(20f, 16.5f, 18.5f, 16.5f)
+        lineTo(9.5f, 16.5f)
+        lineTo(5.5f, 19.5f)
+        lineTo(5.5f, 16.5f)
+        quadTo(4f, 16.5f, 4f, 15f)
+        lineTo(4f, 6.5f)
+        quadTo(4f, 5f, 5.5f, 5f)
+        close()
+    }
+}
+
+/** Clean checkmark icon for inline quick-approve buttons. */
+internal val CheckSmallIcon: ImageVector by lazy {
+    buildLineIcon("CheckSmallIcon") {
+        moveTo(5.5f, 12.5f)
+        lineTo(10f, 17f)
+        lineTo(18.5f, 7.5f)
+    }
+}
+
 private fun PathBuilder.roundedBox(left: Float, top: Float, right: Float, bottom: Float, r: Float) {
     moveTo(left + r, top)
     lineTo(right - r, top)

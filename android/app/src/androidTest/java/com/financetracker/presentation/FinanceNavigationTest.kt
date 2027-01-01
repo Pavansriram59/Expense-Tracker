@@ -18,8 +18,6 @@ import androidx.compose.ui.test.performClick
 import com.financetracker.presentation.navigation.FinanceNavigation
 import com.financetracker.presentation.screens.PlaceholderScreen
 import com.financetracker.presentation.theme.FinanceTheme
-import com.financetracker.presentation.transactions.LedgerState
-import com.financetracker.presentation.transactions.TransactionSyncStatus
 import com.financetracker.R
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
@@ -48,7 +46,9 @@ class FinanceNavigationTest {
         selectTab("Budgets", "No budgets yet")
         selectTab("Dashboard", "Total balance")
         compose.onNodeWithContentDescription("Open profile and settings").performClick()
-        compose.onNodeWithText("View the status of optional connections used to import transactions.").assertIsDisplayed()
+        compose.onNodeWithText("Gmail connection").assertIsDisplayed()
+        compose.onNodeWithText("Pending transactions").assertIsDisplayed()
+        compose.onNodeWithText("Synchronization status").assertDoesNotExist()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Total balance").assertIsDisplayed()
         click("Pending Transactions")
@@ -56,21 +56,21 @@ class FinanceNavigationTest {
     }
 
     @Test
-    fun followsConnectedAccountsFlowAndRestoresProfile() {
+    fun followsDirectGmailConnectionAndPendingFlowFromSettings() {
         compose.setContent { FinanceTheme(darkTheme = true) { TestNavigation() } }
 
         compose.onNodeWithContentDescription("Open profile and settings").performClick()
-        click("Connected Accounts")
         click("Gmail connection")
         compose.onNodeWithText("Not connected").assertIsDisplayed()
-        click("Synchronization status")
-        compose.onNodeWithText("No transactions waiting to sync.").assertIsDisplayed()
+        compose.onNodeWithText("Review pending transactions").assertDoesNotExist()
+        compose.onNodeWithText("Synchronization status").assertDoesNotExist()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("Not connected").assertIsDisplayed()
+        compose.onNodeWithText("Optional email import").assertIsDisplayed()
+        compose.onNodeWithText("All changes synced on this device").assertIsDisplayed()
+        click("Pending transactions")
+        compose.onNodeWithText("Nothing to review").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("View Gmail connection and import status.").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("View the status of optional connections used to import transactions.").assertIsDisplayed()
+        compose.onNodeWithText("Optional email import").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Total balance").assertIsDisplayed()
     }
@@ -118,9 +118,6 @@ private fun TestNavigation() {
             }
         },
         accountsContent = { _ -> Text("Accounts test route") },
-        splitsContent = { _, _, _ -> Text("Splits test route") },
-        syncContent = { transactions, back ->
-            TransactionSyncStatus(LedgerState(signedIn = true), transactions, back)
-        },
+        splitsContent = { _, _, _, _, _ -> Text("Splits test route") },
     )
 }
