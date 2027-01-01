@@ -82,8 +82,8 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h2 id="recent">Recent transactions</h2>
     <div class="flex flex-wrap items-center gap-2">
-      <a hlmButton data-variant="outline" [routerLink]="store.demo ? '/transactions' : '/transactions/review'"
-        [queryParams]="store.demo ? {status: 'Pending'} : null"><app-finance-icon name="review" /> {{ pending() }} pending</a>
+      <a hlmButton data-variant="outline" routerLink="/transactions"
+        [queryParams]="{status: 'needs_review'}"><app-finance-icon name="review" /> {{ pending() }} needs review</a>
       <a hlmButton routerLink="/transactions">All transactions</a>
     </div>
   </div>

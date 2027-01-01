@@ -7,27 +7,43 @@ import { HlmTableImports } from '../../shared/helm-table';
 import { HlmBadge } from '../../shared/helm-badge';
 import { HlmDropdownMenuImports } from '../../shared/helm-dropdown-menu';
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom, forkJoin, map } from 'rxjs';
-import { Draft, FinanceApi, LedgerRow, Page, RealAccount } from '../../core/api/finance-api';
+import { Draft, FinanceApi, LedgerRow, Page, RealAccount, ReviewCandidate } from '../../core/api/finance-api';
 import { requestState } from '../../core/api/request-state';
 import { RequestStatus } from '../../shared/request-status';
 import { Category, Direction } from '../../models/finance';
 import { formatIstDate, formatIstIsoDate, istToday } from '../../models/date';
 import { inr, paise, today } from '../../models/money';
 import { FinanceStore } from '../../state/finance-store';
+import { GmailDemo } from '../../mocks/gmail-demo';
 import { openDetails } from '../../shared/details';
 import { entities, openEditor, options } from '../../shared/editor';
 import { StateMessage } from '../../shared/state-message';
+import {
+  ReviewContext,
+  canFindMatch,
+  isAdjustment,
+  openMatchDialog,
+  openRejectDialog,
+  openReviewEditor,
+  reviewBadge,
+} from './review-actions';
 
-/** Searchable transaction ledger with mock manual entry and import review. */
+/** Searchable transaction ledger with integrated Needs review exception queue. */
 @Component({
   imports: [FaIconComponent, HlmButton, HlmInput, HlmSelect, HlmTableImports, HlmBadge,
-    HlmDropdownMenuImports, StateMessage, RequestStatus, RouterLink],
+    HlmDropdownMenuImports, StateMessage, RequestStatus],
   styleUrls: ['../../shared/helm-ledger.css', './transactions.css'], templateUrl: './transactions.html',
+  host: { '(window:focus)': 'refreshOnFocus()' },
 })
 export class Transactions {
   readonly store = inject(FinanceStore);
+  private readonly api = inject(FinanceApi);
+  private readonly router = inject(Router);
+  private readonly dialog = inject(BrnDialogService);
+  private readonly sandbox = inject(GmailDemo);
+  private readonly route = inject(ActivatedRoute);
   readonly inr = inr;
   protected readonly searchIcon = faMagnifyingGlass;
   protected readonly moreIcon = faEllipsis;
@@ -36,40 +52,52 @@ export class Transactions {
     ? ['Income', 'Expense'] : ['Income', 'Expense', 'Transfer'])];
   readonly sourceOptions = [{ value: '', label: 'All sources' }, ...options(['Manual', 'SMS', 'Gmail'])];
   readonly statusOptions = this.store.demo
-    ? [{ value: '', label: 'All statuses' }, ...options(['Posted', 'Pending'])]
-    : [{ value: '', label: 'Posted' }, { value: 'All history', label: 'Include voided' }];
+    ? [{ value: '', label: 'All statuses' }, { value: 'Posted', label: 'Confirmed' }, { value: 'needs_review', label: 'Needs review' }]
+    : [{ value: '', label: 'Confirmed' }, { value: 'needs_review', label: 'Needs review' }, { value: 'All history', label: 'Include voided' }];
   readonly direction = signal('');
   readonly source = signal('');
-  readonly status = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('status') === 'Pending' ? 'Pending' : '');
+  readonly status = signal(this.initialStatus());
+  readonly needsReview = computed(() => this.status() === 'needs_review');
   readonly filtersActive = computed(() => !!(this.query() || this.direction() || this.source() || this.status()));
-  private readonly api = inject(FinanceApi);
   readonly page = signal(1);
   readonly request = requestState<Page<LedgerRow>>();
-  readonly ledgerLoading = computed(() => this.request.loading() ||
-    (!this.store.demo && !this.request.value() && !this.request.error()));
-  readonly choices = requestState<{ accounts: RealAccount[]; categories: Category[] }>();
-  readonly rows = computed<LedgerRow[]>(() => !this.store.demo ? this.request.value()?.items ?? [] : this.store.transactions().filter(row =>
-    (!this.direction() || row.direction === this.direction()) &&
-    (!this.source() || row.source === this.source()) &&
-    (!this.status() || row.status === this.status()) &&
-    [row.name, this.accountName(row.accountId), this.categoryName(row.categoryId)].some(
-      value => value.toLowerCase().includes(this.query().trim().toLowerCase())),
-  ));
-  private readonly dialog = inject(BrnDialogService);
+  readonly pendingRequest = requestState<Page<ReviewCandidate>>();
+  readonly choices = requestState<ReviewContext>();
+  readonly context = computed<ReviewContext | null>(() => this.store.demo
+    ? { accounts: [this.sandbox.account], categories: this.sandbox.categories } : this.choices.value());
+  readonly activeLoading = computed(() => this.needsReview()
+    ? (!this.store.demo && (this.pendingRequest.loading() || (!this.pendingRequest.value() && !this.pendingRequest.error())))
+    : (this.request.loading() || (!this.store.demo && !this.request.value() && !this.request.error())));
+  readonly activeError = computed(() => this.needsReview() ? this.pendingRequest.error() : this.request.error());
+  readonly pendingRows = computed<ReviewCandidate[]>(() => {
+    const items = this.store.demo ? this.sandbox.pending() : this.pendingRequest.value()?.items ?? [];
+    return this.filterLocal(items);
+  });
+  readonly rows = computed<LedgerRow[]>(() => {
+    if (this.needsReview()) return this.pendingRows();
+    if (!this.store.demo) return this.request.value()?.items ?? [];
+    return this.filterLocal(this.store.transactions().filter(row => !this.status() || row.status === this.status()));
+  });
+  readonly activePage = computed(() => this.needsReview() ? this.pendingRequest.value() : this.request.value());
 
   constructor() {
+    this.route.queryParamMap.subscribe(params => {
+      const param = params.get('status');
+      if (param === 'needs_review' || param === 'Pending') this.filter('status', 'needs_review');
+    });
     if (this.store.demo) return;
-    if (this.status() === 'Pending') {
-      void inject(Router).navigateByUrl('/transactions/review', { replaceUrl: true });
-      return;
-    }
     this.loadChoices();
     effect(onCleanup => {
       const page = this.page();
       const q = this.query().trim();
       const type = this.direction().toUpperCase();
       const source = this.source().toUpperCase();
-      const include_voided = this.status() === 'All history';
+      const status = this.status();
+      if (status === 'needs_review') {
+        this.pendingRequest.load(this.api.pending(page), true);
+        return;
+      }
+      const include_voided = status === 'All history';
       const timer = setTimeout(() => this.request.load(this.api.transactions({
         page, include_voided, ...(q ? { q } : {}), ...(type ? { type } : {}), ...(source ? { source } : {}),
       }), true), 200);
@@ -77,9 +105,20 @@ export class Transactions {
     });
   }
 
-  /** Refresh account and category choices for editing. */
+  /** Refresh Needs review if another client resolved items while this tab was inactive. */
+  refreshOnFocus(): void {
+    if (!this.store.demo && this.needsReview() && !this.pendingRequest.loading()) this.pendingRequest.retry();
+  }
+
+  /** Refresh account and category choices for editing and review confirmation. */
   loadChoices(): void {
     this.choices.load(forkJoin({ accounts: this.api.accounts(), categories: this.api.categories() }));
+  }
+
+  /** Retry whichever list is currently active. */
+  retryActive(): void {
+    if (this.needsReview()) this.pendingRequest.retry();
+    else this.request.retry();
   }
 
   /** Reset the page on a filter change. */
@@ -97,9 +136,41 @@ export class Transactions {
     this.page.set(1);
   }
 
+  /** Whether a row is an imported adjustment that cannot use the standard payment editor. */
+  isAdjustmentRow(row: LedgerRow): boolean {
+    return this.isCandidate(row) && isAdjustment(row);
+  }
+
+  /** Whether a row supports finding cross-source or recurring matches. */
+  canMatchRow(row: LedgerRow): boolean {
+    return this.isCandidate(row) && canFindMatch(row, this.store.demo);
+  }
+
+  /** Optional warning badge label explaining why an item requires review. */
+  badgeFor(row: LedgerRow): string | null {
+    if (!this.isCandidate(row)) return null;
+    const allPending = this.store.demo ? this.sandbox.pending() : this.pendingRequest.value()?.items ?? [];
+    const posted = this.store.demo ? this.sandbox.posted() : [];
+    return reviewBadge(row, this.store.demo, allPending, posted);
+  }
+
+  /** Confirm a candidate inline directly from the Needs review filter. */
+  confirmCandidate(row: LedgerRow): void {
+    const context = this.context();
+    if (!this.isCandidate(row) || !context || isAdjustment(row)) return;
+    void openReviewEditor({
+      dialog: this.dialog, api: this.api, router: this.router, sandbox: this.sandbox,
+      demo: this.store.demo, context, row, confirm: true, refresh: () => this.refreshReview(),
+    });
+  }
+
   /** Let the dropdown restore trigger focus before opening a row dialog. */
-  rowAction(row: LedgerRow, action: 'details' | 'review' | 'edit' | 'void'): void {
+  rowAction(row: LedgerRow, action: 'details' | 'review' | 'edit' | 'match' | 'shared' | 'reject' | 'void'): void {
     queueMicrotask(() => {
+      if (this.isCandidate(row)) {
+        this.candidateAction(row, action);
+        return;
+      }
       switch (action) {
         case 'details': this.details(row); break;
         case 'review': this.edit(row, true); break;
@@ -109,11 +180,24 @@ export class Transactions {
     });
   }
 
-  /** Resolve the account's current display name. */
-  accountName(id: string): string { return (this.choices.value()?.accounts ?? this.store.data().accounts).find(row => row.id === id)?.name ?? '—'; }
+  /** Resolve an account's display name by ID without needing a row wrapper. */
+  accountLabel(id: string): string {
+    const accounts = this.choices.value()?.accounts ?? (this.store.demo ? [this.sandbox.account, ...this.store.data().accounts] : []);
+    return accounts.find(item => item.id === id)?.name ?? '—';
+  }
+
+  /** Resolve the account's current display name or extracted suffix hint. */
+  accountName(row: LedgerRow): string {
+    const found = this.accountLabel(row.accountId);
+    if (found !== '—') return found;
+    if (this.isCandidate(row)) return row.reference ? 'Unassigned · ' + row.reference : 'Not assigned';
+    return '—';
+  }
 
   /** Resolve the category's current display name. */
-  categoryName(id: string): string { return this.store.demo ? this.store.data().categories.find(row => row.id === id)?.name ?? 'Uncategorized' : id || 'Uncategorized'; }
+  categoryName(id: string): string {
+    return this.store.demo ? this.store.data().categories.find(row => row.id === id)?.name ?? 'Uncategorized' : id || 'Uncategorized';
+  }
 
   /** Format a transaction date or timestamp in IST without a timezone suffix. */
   formatDate(value: string): string {
@@ -127,15 +211,15 @@ export class Transactions {
       return;
     }
     openDetails(this.dialog, { title: row.name, fields: [
-      { label: 'Date', value: row.date }, { label: 'Account', value: this.accountName(row.accountId) },
+      { label: 'Date', value: row.date || 'Date unknown' }, { label: 'Account', value: this.accountName(row) },
       { label: 'Category', value: this.categoryName(row.categoryId) }, { label: 'Type', value: row.direction },
       { label: 'Gross amount', value: inr(row.amount, row.currency) },
       ...(this.store.demo ? [{ label: 'Personal amount', value: inr(this.store.personalAmount(row)) }] : []),
-      { label: 'Source', value: row.source }, { label: 'Status', value: row.status },
+      { label: 'Source', value: row.sources?.join(', ') || row.source }, { label: 'Status', value: row.status },
     ] }, '460');
   }
 
-  /** Open manual creation, edit, or explicit import review. */
+  /** Open manual creation, edit, or explicit demo import review. */
   edit(row?: LedgerRow, review = false): void {
     if (!this.store.demo) { this.editLive(row, row?.direction === 'Transfer'); return; }
     const split = row ? this.store.splitFor(row.id) : undefined;
@@ -183,10 +267,50 @@ export class Transactions {
     });
   }
 
+  private initialStatus(): string {
+    const param = this.route.snapshot.queryParamMap.get('status');
+    return param === 'needs_review' || param === 'Pending' ? 'needs_review' : '';
+  }
+
+  private isCandidate(row: LedgerRow): row is ReviewCandidate {
+    return this.needsReview() && 'observedAmount' in row;
+  }
+
+  private filterLocal<T extends LedgerRow>(items: T[]): T[] {
+    const q = this.query().trim().toLowerCase();
+    return items.filter(row =>
+      (!this.direction() || row.direction === this.direction()) &&
+      (!this.source() || row.source === this.source() || (row.sources?.includes(this.source() as never) ?? false)) &&
+      (!q || [row.name, this.accountName(row), this.categoryName(row.categoryId)].some(
+        value => value.toLowerCase().includes(q))),
+    );
+  }
+
+  private candidateAction(row: ReviewCandidate, action: string): void {
+    const context = this.context();
+    const deps = {
+      dialog: this.dialog, api: this.api, router: this.router, sandbox: this.sandbox,
+      demo: this.store.demo, row, refresh: () => this.refreshReview(),
+    };
+    switch (action) {
+      case 'details': this.details(row); break;
+      case 'review': if (context) void openReviewEditor({ ...deps, context, confirm: true }); break;
+      case 'edit': if (context) void openReviewEditor({ ...deps, context }); break;
+      case 'shared': if (context) void openReviewEditor({ ...deps, context, confirm: true, split: true }); break;
+      case 'match': if (context) void openMatchDialog({ ...deps, context }); break;
+      case 'reject': openRejectDialog(deps); break;
+    }
+  }
+
+  private refreshReview(): void {
+    this.pendingRequest.retry();
+    if (!this.store.demo) this.request.retry();
+  }
+
   private liveDetails(row: LedgerRow) {
     return [
-      { label: 'Date', value: formatIstIsoDate(row.occurredAt ?? row.date) }, { label: 'Account', value: this.accountName(row.accountId) },
-      ...(row.draft?.to_account_id ? [{ label: 'Destination', value: this.accountName(row.draft.to_account_id) }] : []),
+      { label: 'Date', value: formatIstIsoDate(row.occurredAt ?? row.date) }, { label: 'Account', value: this.accountName(row) },
+      ...(row.draft?.to_account_id ? [{ label: 'Destination', value: this.accountName({ ...row, accountId: row.draft.to_account_id }) }] : []),
       { label: 'Amount', value: inr(row.amount, row.currency) }, { label: 'Type', value: row.direction },
       { label: 'Category', value: this.categoryName(row.categoryId) },
       { label: 'Sources', value: row.sources?.join(', ') || row.source }, { label: 'Status', value: row.status },
@@ -197,16 +321,15 @@ export class Transactions {
   private editLive(row: LedgerRow | undefined, transfer: boolean): void {
     const context = this.choices.value();
     if (!context) return;
-    const review = row?.status === 'Pending';
     const key = crypto.randomUUID();
-    const accounts = context.accounts.filter(account => !account.archived && (!review || account.currency === row.currency));
+    const accounts = context.accounts.filter(account => !account.archived);
     const categories = context.categories.map(category => ({ value: category.id, label: category.name + ' · ' + category.direction }));
     const assigned = context.categories.find(category => category.name === row?.categoryId && category.direction === row.direction);
     const legacy = !!row?.categoryId && !assigned;
     if (legacy) categories.unshift({ value: 'historical', label: row.categoryId + ' · Historical' });
     openEditor(this.dialog, {
-      title: review ? 'Review and post transaction' : row ? 'Edit transaction' : transfer ? 'Transfer funds' : 'Add transaction',
-      action: review ? 'Post transaction' : transfer && !row ? 'Transfer funds' : undefined,
+      title: row ? 'Edit transaction' : transfer ? 'Transfer funds' : 'Add transaction',
+      action: transfer && !row ? 'Transfer funds' : undefined,
       fields: [
         { key: 'name', label: 'Description', value: row?.draft?.description ?? row?.name, optional: true },
         { key: 'date', label: 'Date', type: 'date', value: row?.occurredAt ? formatIstIsoDate(row.occurredAt) : row?.date ?? istToday() },
@@ -220,8 +343,7 @@ export class Transactions {
       ],
       save: async values => {
         const draft = this.buildDraft(values, accounts, context.categories, row, transfer);
-        if (review) await firstValueFrom(this.api.confirm(row.id, row.version!, draft));
-        else if (row) await firstValueFrom(this.api.edit(row.id, row.version!, draft));
+        if (row) await firstValueFrom(this.api.edit(row.id, row.version!, draft));
         else await firstValueFrom(this.api.post(draft, key));
         this.request.retry();
       },

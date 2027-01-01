@@ -62,7 +62,8 @@ export class ConnectedAccounts {
     running: 'In progress', retry_wait: 'Waiting to retry', reauthorization_required: 'Reconnect required',
     completed: 'Complete', completed_with_errors: 'Complete with skipped failures', failed: 'Failed',
   };
-  readonly reviewRoute = this.demo ? '/transactions/review/demo' : '/transactions/review';
+  readonly reviewRoute = '/transactions';
+  readonly reviewQueryParams = { status: 'needs_review' };
 
   constructor() {
     const callback = inject(GMAIL_RETURN)();

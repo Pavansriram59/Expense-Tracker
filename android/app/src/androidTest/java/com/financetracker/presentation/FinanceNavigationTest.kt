@@ -28,7 +28,7 @@ class FinanceNavigationTest {
     val compose = createComposeRule()
 
     @Test
-    fun visitsEveryTabAndReturnsFromPendingTransactions() {
+    fun visitsEveryTabAndReturnsFromNeedsReview() {
         compose.setContent { FinanceTheme(darkTheme = false) { TestNavigation() } }
 
         compose.onNodeWithText("Total balance").assertIsDisplayed()
@@ -37,7 +37,7 @@ class FinanceNavigationTest {
         compose.onNodeWithContentDescription("Open profile and settings").assertIsDisplayed()
         compose.onNodeWithContentDescription("Search imported transactions and SMS").assertIsDisplayed()
         selectTab("Transactions", "No transactions yet")
-        click("Pending Transactions")
+        click("Needs review")
         compose.onNodeWithText("Nothing to review").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("No transactions yet").assertIsDisplayed()
@@ -47,7 +47,7 @@ class FinanceNavigationTest {
         selectTab("Dashboard", "Total balance")
         compose.onNodeWithContentDescription("Open profile and settings").performClick()
         compose.onNodeWithText("Gmail connection").assertIsDisplayed()
-        compose.onNodeWithText("Pending transactions").assertIsDisplayed()
+        compose.onNodeWithText("Needs review").assertIsDisplayed()
         compose.onNodeWithText("Synchronization status").assertDoesNotExist()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Total balance").assertIsDisplayed()
@@ -67,7 +67,7 @@ class FinanceNavigationTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Optional email import").assertIsDisplayed()
         compose.onNodeWithText("All changes synced on this device").assertIsDisplayed()
-        click("Pending transactions")
+        click("Needs review")
         compose.onNodeWithText("Nothing to review").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Optional email import").assertIsDisplayed()
@@ -110,11 +110,11 @@ private fun TestNavigation() {
     FinanceNavigation(
         ledgerContent = { pending, onPending, _, onBack, _ ->
             if (pending) {
-                PlaceholderScreen(R.string.pending_transactions, R.string.pending_empty, R.string.pending_description,
+                PlaceholderScreen(R.string.transactions, R.string.pending_empty, R.string.pending_description,
                     onBack = onBack)
             } else {
                 PlaceholderScreen(R.string.transactions, R.string.transactions_empty, R.string.transactions_description,
-                    action = R.string.pending_transactions, onAction = onPending, onBack = onBack)
+                    action = R.string.needs_review_action, onAction = onPending, onBack = onBack)
             }
         },
         accountsContent = { _ -> Text("Accounts test route") },

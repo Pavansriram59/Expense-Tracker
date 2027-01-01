@@ -5,6 +5,27 @@
 
 ---
 
+## 2027-01-01 — Automatic Import Deduplication, Auto-Posting & Unified Needs Review Filter
+
+**Scope:** docs, backend, web, android
+
+- **Policy & contract:** Updated `AGENTS.md` §10 and `docs/API_CONTRACT.md` (§10–§11) to reflect automatic linking of `HIGH_CONFIDENCE` cross-source duplicates as provenance, automatic posting of complete/unambiguous/high-confidence independent imported payments (`AUTO_POST_MIN_CONFIDENCE`, default `0.80`), and unified **Needs review** filtering inside **Transactions** on both Web and Android.
+- **Backend (`config.py`, `reconciliation.py`, tests):**
+  - Added `AUTO_POST_MIN_CONFIDENCE: float = 0.80` setting in `backend/app/core/config.py`.
+  - Extended `stage_observation()` in `backend/app/modules/transactions/reconciliation.py` with `_resolve_auto_post_account()` and `_maybe_auto_post()` so independent imported `payment` observations with known direction, positive amount, timestamp, confidence ≥ threshold, unambiguous active owned account matching suffix + currency, and no ambiguous recurring match auto-post as `CONFIRMED` (`reconciliation: {"method": "AUTOMATIC", "reasons": ["AUTO_POSTED"]}`). High-confidence cross-source duplicates auto-link as `DUPLICATE` provenance (no second transaction created). Potential duplicates, refunds/reversals, low-confidence parses, archived/unmapped/ambiguous accounts, and missing fields remain `PENDING`.
+  - Added TDD tests in `backend/tests/test_auto_post.py` covering auto-post + idempotency, Gmail ↔ auto-posted SMS linking, potential duplicate retention, incomplete/adjustment/unmapped/archived/low-confidence retention, and ambiguous account suffixes. Updated `test_equal_amounts_and_adjustments_remain_independent` in `backend/tests/test_unified_reconciliation.py` for the new auto-post contract.
+- **Web (Angular):**
+  - Deleted `web/src/app/features/review/pending-review.{ts,html,css}` and redirected `transactions/review` and `transactions/review/demo` in `app.routes.ts` to `/transactions?status=needs_review`.
+  - Removed the `Pending review` link from `core/shell.ts` and updated links in `dashboard.html`, `connected-accounts.ts`, and `connected-accounts.html` to target `/transactions?status=needs_review`.
+  - Added `web/src/app/features/transactions/review-actions.ts` and integrated the **Needs review** status filter, warning badges, and inline actions (`Confirm`, `Edit`, `Find match`, `Confirm shared expense`, `Reject`) into `transactions.{ts,html,css}` for both live API and synthetic demo modes.
+- **Android (Kotlin / Compose):**
+  - Removed `PendingTransactions` from `Destinations.kt` and `composable<PendingTransactions>` from `FinanceNavigation.kt`; converted `Transactions` to `data class Transactions(val needsReviewOnly: Boolean = false)` so all pending entry points navigate straight to **Transactions** with the **Needs review** filter active.
+  - Added inline `Confirmed` / `Needs review` `FilterChip` controls inside `LedgerScreen.kt`, removed the `Pending Transactions` overflow menu action, reused `PendingReviewContent` inline for `Needs review`, updated strings in `strings.xml`, and updated `FinanceNavigationTest.kt`.
+- **Verification:**
+  - Backend: `pytest backend/tests -q` (`272 passed, 31 skipped in 43.23s`); `ruff check` on changed files (`All checks passed!`).
+  - Web: `npm --prefix web run build` (`0` errors); `typecheck` and `lint` (`0` errors).
+  - Android: `.\gradlew.bat testDebugUnitTest --no-daemon --offline` (`BUILD SUCCESSFUL in 1m 35s`). Android instrumentation tests (`FinanceNavigationTest`, `PaymentReviewTest`) were updated in source; execution requires an emulator/device (not verified).
+
 ## 2027-01-01 — Accounts Click Bug Fix, Option A Account Sheets & Deck Header Action
 
 **Scope:** android

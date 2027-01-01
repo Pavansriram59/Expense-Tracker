@@ -13,6 +13,7 @@
     <string name="gmail_connection">Gmail connection</string>
     <string name="synchronization">Synchronization status</string>
     <string name="pending_transactions">Pending Transactions</string>
+    <string name="needs_review_action">Needs review</string>
     <string name="balance">Total balance</string>
     <string name="balance_unavailable">—</string>
     <string name="balance_description">Balances will appear when accounts are available.</string>
@@ -120,7 +121,7 @@
     <string name="search_local_sms_submitted">SMS · Submitted</string>
     <string name="search_local_sms_staged">SMS · On device</string>
     <string name="search_local_sms_title">SMS alert</string>
-    <string name="search_open_pending">Open Pending Transactions</string>
+    <string name="search_open_pending">Open Needs review</string>
     <string name="reporting_month">Reporting month</string>
     <string name="cash_flow_title">Cash flow</string>
     <string name="income_label">Income</string>
@@ -264,8 +265,8 @@
     <string name="settings_manage_profile_hint">Manage profile &amp; accounts</string>
     <string name="settings_sign_in_hint">Sign in or register</string>
     <string name="settings_gmail_subtitle">Optional email import</string>
-    <string name="settings_pending_title">Pending transactions</string>
-    <string name="settings_pending_subtitle">Review imported entries</string>
+    <string name="settings_pending_title">Needs review</string>
+    <string name="settings_pending_subtitle">Ambiguous or incomplete imports</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="settings_signed_in_title">Signed in to TrueSpend</string>
     <string name="settings_restoring_title">Restoring session…</string>

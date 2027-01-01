@@ -56,7 +56,7 @@ private data class Tab(val route: Any, @StringRes val label: Int, val icon: Imag
 
 private val Tabs = listOf(
     Tab(Dashboard, R.string.dashboard, DashboardGridIcon),
-    Tab(Transactions, R.string.transactions, TransactionsReceiptIcon),
+    Tab(Transactions(), R.string.transactions, TransactionsReceiptIcon),
     Tab(SplitExpenses(), R.string.splits_tab, SplitBranchIcon),
     Tab(Budgets, R.string.budgets, BudgetsPieIcon),
 )
@@ -114,7 +114,7 @@ internal fun FinanceNavigation(
     val destination = entry?.destination
     var transactionsFromDashboard by rememberSaveable { mutableStateOf(false) }
     val selectTab: (Any) -> Unit = { route ->
-        if (route == Transactions || route == Dashboard) {
+        if (route is Transactions || route == Dashboard) {
             transactionsFromDashboard = false
         }
         nav.navigate(route) {
@@ -132,14 +132,17 @@ internal fun FinanceNavigation(
     val onAccounts: () -> Unit = { nav.navigate(Accounts) { launchSingleTop = true } }
     val onTransactionsFromDashboard: () -> Unit = {
         transactionsFromDashboard = true
-        nav.navigate(Transactions) {
+        nav.navigate(Transactions()) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
     }
     val onSplits: () -> Unit = { selectTab(SplitExpenses()) }
-    val onPending: () -> Unit = { nav.navigate(PendingTransactions) { launchSingleTop = true } }
+    val onPending: () -> Unit = {
+        transactionsFromDashboard = false
+        nav.navigate(Transactions(needsReviewOnly = true)) { launchSingleTop = true }
+    }
     val onProfile: () -> Unit = { nav.navigate(Profile) { launchSingleTop = true } }
     val onSearch: () -> Unit = { nav.navigate(ImportSearch) { launchSingleTop = true } }
     val onSplit: (String) -> Unit = { nav.navigate(SplitExpenses(it)) }
@@ -191,7 +194,7 @@ internal fun FinanceNavigation(
                 manualTransactionContent(onAccounts, back)
             }
             composable<ImportSearch> {
-                searchContent(onAccounts, onPending, { selectTab(Transactions) }, onPending, back)
+                searchContent(onAccounts, onPending, { selectTab(Transactions()) }, onPending, back)
             }
             composable<SplitExpenses> {
                 val txId = it.toRoute<SplitExpenses>().transactionId
@@ -218,13 +221,18 @@ internal fun FinanceNavigation(
                 }
             }
             composable<Transactions> {
-                val txBack: (() -> Unit)? = if (transactionsFromDashboard) {
-                    {
-                        transactionsFromDashboard = false
-                        selectTab(Dashboard)
+                val route = it.toRoute<Transactions>()
+                val txBack: (() -> Unit)? = when {
+                    route.needsReviewOnly -> back
+                    transactionsFromDashboard -> {
+                        {
+                            transactionsFromDashboard = false
+                            selectTab(Dashboard)
+                        }
                     }
-                } else null
-                ledgerContent(false, onPending, onAccounts, txBack, onSplit)
+                    else -> null
+                }
+                ledgerContent(route.needsReviewOnly, onPending, onAccounts, txBack, onSplit)
             }
             composable<Accounts> { accountsContent(back) }
             composable<Budgets> {
@@ -244,14 +252,13 @@ internal fun FinanceNavigation(
                         onAccounts,
                         { nav.navigate(GmailConnection) { launchSingleTop = true } },
                         onPending,
-                        { selectTab(Transactions) },
+                        { selectTab(Transactions()) },
                     )
                 }
             }
             composable<GmailConnection> {
                 gmailContent(onAccounts, back)
             }
-            composable<PendingTransactions> { ledgerContent(true, onPending, onAccounts, back, onSplit) }
         }
     }
 }

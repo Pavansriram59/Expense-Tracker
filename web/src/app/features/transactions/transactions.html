@@ -1,7 +1,6 @@
 <div class="page-head">
   <h1>Transactions</h1>
   <div class="flex flex-wrap gap-2">
-    <a hlmButton [routerLink]="store.demo ? '/transactions/review/demo' : '/transactions/review'">Review imports</a>
     @if (!store.demo) {
       <button type="button" hlmButton data-variant="outline" (click)="transfer()" [disabled]="!choices.value()?.accounts?.length">Transfer funds</button>
     }
@@ -28,14 +27,15 @@
       <button hlmButton type="button" (click)="clearFilters(); search.focus()">Clear filters</button>
     }
   </div>
-  @if (ledgerLoading() || request.error()) {
+  @if (activeLoading() || activeError()) {
     <div class="ledger-state">
-      <app-request-status [loading]="ledgerLoading()" [error]="request.error()" (retry)="request.retry()" />
+      <app-request-status [loading]="activeLoading()" [error]="activeError()" (retry)="retryActive()" />
     </div>
   }
   @if (rows().length) {
     <div hlmTableContainer class="queue-scroll" tabindex="0" role="region" aria-label="Scrollable transaction table">
-      <table hlmTable role="table" aria-label="Transactions" [attr.aria-busy]="request.loading()">
+      <table hlmTable role="table" [attr.aria-label]="needsReview() ? 'Transactions needing review' : 'Transactions'"
+        [attr.aria-busy]="activeLoading()">
         <thead hlmTHead role="rowgroup">
           <tr hlmTr role="row">
             <th hlmTh scope="col" role="columnheader" class="description">Description</th>
@@ -49,19 +49,24 @@
         </thead>
         <tbody hlmTBody role="rowgroup">
           @for (row of rows(); track row.id) {
+            @let warning = badgeFor(row);
+            @let adjustment = isAdjustmentRow(row);
             <tr hlmTr role="row">
               <td hlmTd role="cell" class="description">
                 <strong>{{ row.name }}</strong>
                 @if (row.direction !== 'Transfer') { <small>{{ categoryName(row.categoryId) }}</small> }
+                @if (warning) {
+                  <div class="review-warning"><span hlmBadge variant="warning">{{ warning }}</span></div>
+                }
               </td>
               <td hlmTd role="cell" class="date">
                 @if (row.occurredAt || row.date) {
                   <time [attr.datetime]="row.occurredAt ?? row.date">{{ formatDate(row.occurredAt ?? row.date) }}</time>
-                } @else { Date unknown }
+                } @else { <span class="missing-detail">Date unknown</span> }
               </td>
-              <td hlmTd role="cell" class="account">
-                {{ accountName(row.accountId) }}
-                @if (row.draft?.to_account_id; as destination) { → {{ accountName(destination) }} }
+              <td hlmTd role="cell" class="account" [class.missing-detail]="needsReview() && !row.accountId">
+                {{ accountName(row) }}
+                @if (row.draft?.to_account_id; as destination) { → {{ accountLabel(destination) }} }
               </td>
               <td hlmTd role="cell" class="source">
                 <div class="badges">
@@ -71,23 +76,43 @@
                 </div>
               </td>
               <td hlmTd role="cell" class="status">
-                <span hlmBadge [variant]="row.status === 'Pending' ? 'warning' : 'secondary'">{{ row.status }}</span>
+                <span hlmBadge [variant]="row.status === 'Pending' ? 'warning' : 'secondary'">
+                  {{ row.status === 'Pending' ? 'Needs review' : row.status }}
+                </span>
               </td>
               <td hlmTd role="cell" class="amount" [class.income]="row.direction === 'Income'">
                 {{ row.direction === 'Transfer' ? '' : row.direction === 'Income' ? '+' : '−' }}{{ inr(row.amount, row.currency) }}
                 <small class="amount-type">{{ row.direction }}</small>
               </td>
               <td hlmTd role="cell" class="actions">
-                <button type="button" hlmButton data-variant="icon" class="row-menu-trigger" [hlmDropdownMenuTrigger]="menu"
-                  [attr.aria-label]="'Actions for ' + row.name">
-                  <fa-icon [icon]="moreIcon" aria-hidden="true" />
-                </button>
+                <div class="action-group">
+                  @if (needsReview() && !adjustment) {
+                    <button type="button" hlmButton data-variant="primary" class="confirm-button"
+                      (click)="confirmCandidate(row)" [disabled]="!context()"
+                      [attr.aria-label]="'Confirm ' + row.name">Confirm</button>
+                  }
+                  <button type="button" hlmButton data-variant="icon" class="row-menu-trigger" [hlmDropdownMenuTrigger]="menu"
+                    [attr.aria-label]="'Actions for ' + row.name">
+                    <fa-icon [icon]="moreIcon" aria-hidden="true" />
+                  </button>
+                </div>
                 <ng-template #menu>
                   <hlm-dropdown-menu [attr.aria-label]="'Actions for ' + row.name">
                     <button type="button" hlmDropdownMenuItem (triggered)="rowAction(row, 'details')">Details</button>
-                    @if (row.status === 'Pending') {
-                      <button type="button" hlmDropdownMenuItem [disabled]="!store.demo && !choices.value()"
-                        (triggered)="rowAction(row, 'review')">Review</button>
+                    @if (needsReview()) {
+                      @if (!adjustment) {
+                        <button type="button" hlmDropdownMenuItem [disabled]="!context()"
+                          (triggered)="rowAction(row, 'edit')">Edit</button>
+                        @if (canMatchRow(row)) {
+                          <button type="button" hlmDropdownMenuItem (triggered)="rowAction(row, 'match')">Find match</button>
+                        }
+                        @if (row.direction === 'Expense') {
+                          <button type="button" hlmDropdownMenuItem [disabled]="!context()"
+                            (triggered)="rowAction(row, 'shared')">Confirm shared expense</button>
+                        }
+                      }
+                      <button type="button" hlmDropdownMenuItem class="destructive-item"
+                        (triggered)="rowAction(row, 'reject')">Reject</button>
                     } @else if (row.status === 'Posted') {
                       <button type="button" hlmDropdownMenuItem [disabled]="!store.demo && !choices.value()"
                         (triggered)="rowAction(row, 'edit')">Edit</button>
@@ -103,10 +128,13 @@
         </tbody>
       </table>
     </div>
-  } @else if (!request.loading() && !request.error() && (store.demo || request.value())) {
+  } @else if (!activeLoading() && !activeError() && (store.demo || activePage())) {
     <div class="ledger-state">
-      <app-state-message [title]="filtersActive() ? 'No matching transactions' : 'No transactions yet'"
-        [message]="filtersActive() ? 'Try a different search or clear the filters.' : 'Add a transaction or review your imports.'" />
+      <app-state-message
+        [title]="needsReview() ? 'Nothing needs review' : filtersActive() ? 'No matching transactions' : 'No transactions yet'"
+        [message]="needsReview()
+          ? 'Clean, unique imports post automatically. Ambiguous matches, refunds, and incomplete alerts appear here.'
+          : filtersActive() ? 'Try a different search or clear the filters.' : 'Add a transaction or connect Gmail to import payments.'" />
     </div>
   }
   @if (!store.demo) {
@@ -114,9 +142,9 @@
       <span role="status">Page {{ page() }}</span>
       <div class="flex gap-1">
         <button hlmButton type="button"
-          [disabled]="page() === 1 || request.loading() || (request.value() !== null && request.value()?.page !== page())"
+          [disabled]="page() === 1 || activeLoading() || (activePage() !== null && activePage()?.page !== page())"
           (click)="page.set(page() - 1)">Previous</button>
-        <button hlmButton type="button" [disabled]="!request.value()?.has_more || request.value()?.page !== page() || request.loading()"
+        <button hlmButton type="button" [disabled]="!activePage()?.has_more || activePage()?.page !== page() || activeLoading()"
           (click)="page.set(page() + 1)">Next</button>
       </div>
     </nav>

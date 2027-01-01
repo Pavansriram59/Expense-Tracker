@@ -144,7 +144,7 @@ Every change that affects behavior must update at least one of:
 
 - Use the shared normalization, review, and reconciliation rules for manual, Android SMS, and email sources. Keep raw SMS on-device and subject SMS access to Android and Google Play policies. Bank alert amount thresholds are business context only.
 - Treat Gmail as a separate, optional authorization grant. Use supported Google OAuth flows, minimum required scopes, and server-side provider token handling. Never collect Google passwords or scrape mailboxes. Exclude real mailbox content from logs and test fixtures. Keep provider tokens out of all clients.
-- Keep one canonical ledger. Preserve original payments, review imported expenses before posting, and track split receivables separately. Store candidate provenance and resolve ambiguous matches explicitly.
+- Keep one canonical ledger. Preserve original payments, auto-link high-confidence cross-source duplicates as provenance, and auto-post only complete, unambiguous, high-confidence imported payments matching a single active owned account with matching currency. Keep potential duplicates, refunds/reversals, low-confidence parses, and incomplete or unmapped observations as `PENDING_REVIEW` inside the **Needs review** filter. Track split receivables separately, store candidate provenance, and resolve ambiguous matches explicitly.
 - Use synthetic fixtures and mock provider responses for development and demonstrations until applicable verification, assessment, and release gates are cleared. Record plans and verified evidence using the existing competition workflow. Start development only on explicit request.
 
 ---

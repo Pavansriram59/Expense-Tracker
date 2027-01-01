@@ -11,16 +11,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.exceptions import ConflictException
 from app.modules.accounts.models import Account
+from app.modules.finance_periods import IST
 from app.modules.ingestion.contracts import (
     NormalizedTransaction, ObservationFacts, SourceMetadata, normalize,
 )
 from app.modules.ingestion.repository import CandidateRepository, PendingCandidate
 from app.modules.ingestion.service import StructuredAdapter
+from app.modules.recurring import matching as recurring
 from app.modules.transactions.models import Transaction
 from app.modules.transactions.queries import SOURCE_LABELS, owned_candidate, owned_transaction
 from app.modules.transactions.reconciliation_rules import IMPORT_SOURCES, Match, classify
 from app.modules.transactions.schemas import CandidateMatch, Draft
-from app.modules.transactions.service import append_revision
+from app.modules.transactions.service import append_revision, new_transaction
 
 
 @dataclass
@@ -48,7 +50,7 @@ async def stage_observation(
     payload: tuple[ObservationFacts, Decimal], metadata: SourceMetadata,
     repository: CandidateRepository | None = None,
 ) -> PendingCandidate:
-    """Stage and reconcile a newly inserted observation; exact deliveries are read-only replays."""
+    """Stage, deduplicate, and auto-post safe observations; exact deliveries are read-only replays."""
     store = repository or CandidateRepository(db)
     row, inserted = await store.stage_with_outcome(owner, metadata, normalize(adapter, payload))
     if inserted and row.source in IMPORT_SOURCES:
@@ -56,7 +58,67 @@ async def stage_observation(
         if len(matches) == 1 and matches[0].match.level == "HIGH_CONFIDENCE":
             choice = matches[0]
             await link(db, row, choice.primary, choice.posting, "AUTOMATIC", choice.match.reasons)
+        elif not matches:
+            await _maybe_auto_post(db, row)
     return row
+
+
+async def _resolve_auto_post_account(
+    db: AsyncSession, owner: UUID, facts: NormalizedTransaction,
+) -> Account | None:
+    """Match an observation suffix to exactly one active owned account in the same currency."""
+    if not facts.account_reference:
+        return None
+    matches = list(await db.scalars(select(Account).where(
+        Account.user_id == owner,
+        Account.currency == facts.currency,
+        Account.archived_at.is_(None),
+        Account.account_number_suffix == facts.account_reference,
+    ).limit(2)))
+    return matches[0] if len(matches) == 1 else None
+
+
+async def _maybe_auto_post(db: AsyncSession, row: PendingCandidate) -> None:
+    """Auto-post only complete, unambiguous, high-confidence independent payments."""
+    facts = NormalizedTransaction.model_validate(row.facts)
+    threshold = Decimal(str(get_settings().AUTO_POST_MIN_CONFIDENCE))
+    if (
+        row.status != "PENDING"
+        or facts.kind != "payment"
+        or facts.direction not in {"debit", "credit"}
+        or facts.amount <= 0
+        or facts.timestamp is None
+        or facts.parse_confidence < threshold
+    ):
+        return
+    account = await _resolve_auto_post_account(db, row.owner_id, facts)
+    if account is None:
+        return
+    draft = Draft(
+        transaction_type="EXPENSE" if facts.direction == "debit" else "INCOME",
+        account_id=account.id,
+        amount=f"{facts.amount:.2f}",
+        currency=facts.currency,
+        transaction_date=facts.timestamp,
+        description=facts.merchant,
+    )
+    recurring_options = await recurring.import_matches(db, row.owner_id, facts)
+    strong = [
+        item for item in recurring_options
+        if item.strong and recurring.same_payment(item.occurrence, draft)
+        and item.occurrence.due_date == draft.transaction_date.astimezone(IST).date()
+    ]
+    if recurring_options and (len(strong) != 1 or any(item.posting for item in recurring_options)):
+        return
+    posting = await new_transaction(db, row.owner_id, draft, facts.amount)
+    if strong:
+        recurring.link(strong[0].occurrence, posting)
+    row.reviewed_draft = draft.model_dump(mode="json")
+    row.transaction_id = posting.id
+    row.status = "CONFIRMED"
+    row.reconciliation = {"method": "AUTOMATIC", "reasons": ["AUTO_POSTED"]}
+    row.version += 1
+    await append_revision(db, posting, "CREATE", row.id)
 
 
 async def aliases(db: AsyncSession, row: PendingCandidate) -> list[PendingCandidate]:

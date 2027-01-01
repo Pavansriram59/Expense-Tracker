@@ -48,7 +48,7 @@
       </p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <a hlmButton [routerLink]="reviewRoute">Review pending transactions</a>
+      <a hlmButton [routerLink]="reviewRoute" [queryParams]="reviewQueryParams">Review needs review items</a>
       <button hlmButton data-variant="primary" (click)="sync()" [disabled]="busy() || request.loading() || (demo ? !sandbox.connected() : connection()?.status !== 'connected')">
         {{ activeImport() && !busy() ? 'Retry import' : 'Import now' }}
       </button>

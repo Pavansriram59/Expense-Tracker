@@ -134,9 +134,7 @@ async def test_recurring_reconciles_late_import_without_a_second_expense(
             await sms(client, auth, "pair")
         else:
             await run_import(client, auth, str(uuid4()))
-        row = (await pending(client, auth))[0]
-        confirmed = await decide(client, auth, row, action="CONFIRM", draft=details)
-        assert confirmed.status_code == 200, confirmed.text
+        assert not await pending(client, auth)
         if initial == "SMS":
             await run_import(client, auth, str(uuid4()))
         else:

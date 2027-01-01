@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -166,7 +167,7 @@ internal fun LedgerRoute(
     model: LedgerViewModel, pending: Boolean, onPending: () -> Unit, onAccounts: () -> Unit, onBack: (() -> Unit)?,
     onSplit: (String) -> Unit,
 ) {
-    LaunchedEffect(pending) { model.showQueue(pending) }
+    LaunchedEffect(pending) { if (pending) model.showQueue(true) }
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.splitTarget, state.busy) {
         if (!state.busy) state.splitTarget?.let { id ->
@@ -174,7 +175,7 @@ internal fun LedgerRoute(
             onSplit(id)
         }
     }
-    val panel = if (state.pending == pending) state.panel else LedgerPanel.List
+    val panel = state.panel
     BackHandler(panel != LedgerPanel.List, onBack = model::closePanel)
     var adding by remember { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
@@ -191,7 +192,7 @@ internal fun LedgerRoute(
         panel != LedgerPanel.List -> model::closePanel
         else -> onBack
     }
-    val canAdd = state.signedIn && !pending && state.pending == pending && panel == LedgerPanel.List
+    val canAdd = state.signedIn && !state.pending && panel == LedgerPanel.List
     val listScroll = rememberScrollState()
     val scroll = if (panel == LedgerPanel.List) listScroll else key(panel) { rememberScrollState() }
     val hasActiveFilter = state.filter != LedgerFilter()
@@ -211,7 +212,7 @@ internal fun LedgerRoute(
                 onClick = { confirmDeletePosting = panel.posting },
             ),
         )
-        state.pending == pending && panel == LedgerPanel.List -> buildList {
+        panel == LedgerPanel.List -> buildList {
             add(
                 FinanceMenuAction(
                     label = if (state.refreshing) "Refreshing…" else "Refresh",
@@ -230,13 +231,6 @@ internal fun LedgerRoute(
             } else {
                 add(
                     FinanceMenuAction(
-                        label = "Pending Transactions",
-                        enabled = !state.busy,
-                        onClick = onPending,
-                    ),
-                )
-                add(
-                    FinanceMenuAction(
                         label = "Add income or transfer",
                         enabled = !state.busy,
                         onClick = { adding = true },
@@ -246,9 +240,9 @@ internal fun LedgerRoute(
         }
         else -> emptyList()
     }
-    val isPendingList = pending && state.pending == pending && panel == LedgerPanel.List
+    val isPendingList = state.pending && panel == LedgerPanel.List
     FinancePage(
-        title = ledgerTitle(pending, panel),
+        title = ledgerTitle(false, panel),
         onBack = back,
         backEnabled = !state.busy,
         scrollState = scroll,
@@ -270,7 +264,7 @@ internal fun LedgerRoute(
             })
             menuActions.isNotEmpty() -> ({
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!pending && panel == LedgerPanel.List) {
+                    if (!state.pending && panel == LedgerPanel.List) {
                         IconButton(onClick = { showFilters = true }, enabled = !state.busy) {
                             Box {
                                 Icon(
@@ -317,7 +311,7 @@ internal fun LedgerRoute(
                 Text("Sign in to view your financial records and resume saved changes.")
                 TextButton(onClick = onAccounts) { Text("Go to Accounts") }
             }
-            state.pending != pending || (state.refreshing && !state.loaded && panel == LedgerPanel.List) ->
+            state.refreshing && !state.loaded && panel == LedgerPanel.List ->
                 FinanceSkeleton("Loading transactions…")
             panel is LedgerPanel.Editor -> LedgerEditor(state, panel, model)
             panel is LedgerPanel.Details -> PostingDetails(
@@ -392,6 +386,20 @@ private fun LedgerList(
     model: LedgerViewModel,
     onCategoryClick: (Posting) -> Unit,
 ) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.small)) {
+        FilterChip(
+            selected = !state.pending,
+            enabled = !state.busy,
+            onClick = { model.showQueue(false) },
+            label = { Text("Confirmed") },
+        )
+        FilterChip(
+            selected = state.pending,
+            enabled = !state.busy,
+            onClick = { model.showQueue(true) },
+            label = { Text("Needs review") },
+        )
+    }
     if (!state.pending) {
         state.localChanges.forEach { LocalChangeCard(state, it, model) }
         val pendingIds = state.localChanges.mapNotNull { it.serverId }.toSet()
@@ -429,8 +437,9 @@ private fun LedgerList(
     val empty = if (state.pending) state.candidates.isEmpty() else state.postings.isEmpty() && state.localChanges.isEmpty()
     if (state.loaded && empty && !state.busy) {
         FinanceEmptyState(
-            if (state.pending) "Nothing to review" else "No transactions found",
-            if (state.pending) "No candidates in the selected review state." else "Add a transaction or change the filters.",
+            if (state.pending) "Nothing needs review" else "No transactions found",
+            if (state.pending) "Clean, unique imports post automatically. Ambiguous matches, refunds, and incomplete alerts appear here."
+            else "Add a transaction or change the filters.",
         )
     }
     if (state.page > 1 || state.hasMore) {

@@ -138,15 +138,32 @@ async def test_report_filters_deduplicated_confirmed_payments(gmail: tuple[Async
     await sms(client, auth, "paired-sms")
     assert (await run_import(client, auth, str(uuid4())))["duplicates"] == 2
     await sms(client, auth, "paired-sms")
-    rows = await pending(client, auth)
-    assert len(rows) == 2
-    for row in rows:
-        amount = row["facts"]["amount"]
-        response = await decide(client, auth, row, action="CONFIRM",
-                                draft=draft(bank, "EXPENSE", amount, category="Food", transaction_date=TIME))
+    assert not await pending(client, auth)
+    posted = (await client.get(TX, headers=auth)).json()["items"]
+    assert len(posted) == 2
+    for item in posted:
+        response = await client.patch(f"{TX}/{item['id']}", headers=auth, json={
+            "version": item["version"],
+            "draft": {
+                "account_id": item["account_id"],
+                "transaction_type": item["transaction_type"],
+                "amount": item["amount"],
+                "currency": item["currency"],
+                "transaction_date": item["transaction_date"],
+                "description": item["description"],
+                "category": "Food",
+            },
+        })
         assert response.status_code == 200, response.text
-    await sms(client, auth, "unconfirmed", reference="385602409999")
-    await sms(client, auth, "rejected", reference="385602407777")
+    for message_id, reference in (("unconfirmed", "385602409999"), ("rejected", "385602407777")):
+        queued = await client.post(CANDIDATES, headers=auth, json={
+            "source": "SMS", "namespace": "synthetic-device", "message_id": message_id,
+            "confidence": "0.55", "facts": {
+                "amount": "1200.00", "currency": "INR", "direction": "debit", "timestamp": TIME,
+                "merchant": "SYNTHETIC STORE", "account_reference": "4321", "external_reference": reference,
+            },
+        })
+        assert queued.status_code == 201, queued.text
     row = next(row for row in await pending(client, auth) if row["message_id"] == "rejected")
     assert (await decide(client, auth, row, action="REJECT")).status_code == 200
     await post(client, auth, draft(bank, "INCOME", "300", transaction_date="2026-01-31T19:30:00-05:00"), "income")

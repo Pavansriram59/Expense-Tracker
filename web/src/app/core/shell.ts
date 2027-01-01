@@ -20,7 +20,6 @@ const navigation = [
     { path: 'dashboard', name: 'Overview', icon: icons.dashboard },
     { path: 'accounts', name: 'Accounts', icon: icons.accounts },
     { path: 'transactions', name: 'Transactions', icon: icons.transactions },
-    { path: 'transactions/review', name: 'Pending review', icon: icons.review },
     { path: 'categories', name: 'Categories', icon: icons.categories },
   ] },
   { name: 'Planning', links: [

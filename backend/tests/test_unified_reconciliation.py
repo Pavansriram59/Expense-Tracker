@@ -237,7 +237,10 @@ async def test_equal_amounts_and_adjustments_remain_independent(
     progress = await run_import(client, headers, str(uuid4()))
     assert progress["staged"] == 3
     rows = await pending(client, headers)
-    assert sorted(row["facts"]["kind"] for row in rows) == ["payment", "payment", "refund", "reversal"]
+    assert sorted(row["facts"]["kind"] for row in rows) == ["payment", "refund", "reversal"]
     assert all(len(row["sources"]) == 1 for row in rows)
     assert not (await client.get(f"{CANDIDATES}/{original['id']}/matches", headers=headers)).json()
-    assert not (await client.get(TX, headers=headers)).json()["items"]
+    posted = (await client.get(TX, headers=headers)).json()["items"]
+    assert len(posted) == 1
+    assert posted[0]["amount"] == "200.00"
+    assert {source["source"] for source in posted[0]["sources"]} == {"GMAIL"}
