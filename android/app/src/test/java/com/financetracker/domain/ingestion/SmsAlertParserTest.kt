@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SmsAlertParserTest {
@@ -34,5 +35,15 @@ class SmsAlertParserTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun masksFullAccountAndCardNumbersToLastFourDigits() {
+        val parsed = SmsAlertParser().parse(
+            "INR 1,250.00 debited from account 4532123456789012 at SAMPLE STORE. Ref TXN998877.",
+        ) as SmsParseResult.Parsed
+        assertEquals("9012", parsed.facts.accountReference)
+        assertTrue((parsed.facts.accountReference?.length ?: 0) <= 4)
+        assertEquals("TXN998877", parsed.facts.externalReference)
     }
 }

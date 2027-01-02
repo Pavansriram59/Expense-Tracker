@@ -13,7 +13,11 @@ from .contracts import ObservationFacts
 MAX_ALERT = 12_000
 _LIMIT = re.compile(r"\b(?:avl\.?|available|remaining|closing|current)\s+(?:bal(?:ance)?|limit)\b", re.I)
 _SKIP = re.compile(
-    r"\b(?:OTP|one.time (?:password|code)|verification code|amount due|statement ready"
+    r"\b(?:OTP|one.time (?:password|code)|verification code"
+    r"|passcode|login code|security code|auth(?:entication|orization) code|secret code"
+    r"|2FA|two.factor|MPIN|TPIN|UPI PIN|ATM PIN|card PIN|CVV|CVC"
+    r"|do not share (?:this|your) (?:otp|code|pin|password)"
+    r"|amount due|statement ready"
     r"|declined|unsuccessful|failed|not (?:debited|credited)|pending"
     r"|(?:refund|reversal) (?:requested|initiated|scheduled)|will be (?:debited|credited|refunded)"
     r"|forwarded message|original message)\b", re.I

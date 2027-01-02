@@ -65,6 +65,7 @@ import com.financetracker.presentation.components.FinanceCard
 import com.financetracker.presentation.components.FinanceEmptyState
 import com.financetracker.presentation.components.FinanceLoadingState
 import com.financetracker.presentation.components.FinanceMenuAction
+import com.financetracker.presentation.ingestion.rememberSmsPermissionRequester
 import com.financetracker.presentation.components.FinanceMessage
 import com.financetracker.presentation.components.FinanceOverflowMenu
 import com.financetracker.presentation.components.FinancePage
@@ -186,6 +187,10 @@ internal fun LedgerRoute(
 ) {
     LaunchedEffect(pending) { if (pending) model.showQueue(true) }
     val state by model.state.collectAsStateWithLifecycle()
+    val smsPermissions = rememberSmsPermissionRequester(
+        onPermissionGranted = model::importSms,
+        onDenied = model::showSmsNotice,
+    )
     LaunchedEffect(state.splitTarget, state.busy) {
         if (!state.busy) state.splitTarget?.let { id ->
             model.consumeSplitTarget()
@@ -242,8 +247,8 @@ internal fun LedgerRoute(
                 add(
                     FinanceMenuAction(
                         label = "Import SMS",
-                        enabled = !state.busy,
-                        onClick = model::importSms,
+                        enabled = !state.busy && !state.smsScanning,
+                        onClick = smsPermissions::request,
                     ),
                 )
             } else {
@@ -281,7 +286,7 @@ internal fun LedgerRoute(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    ImportSmsHeaderPill(enabled = !state.busy, onClick = model::importSms)
+                    ImportSmsHeaderPill(enabled = !state.busy && !state.smsScanning, onClick = smsPermissions::request)
                     IconButton(onClick = model::reload, enabled = !state.busy && !state.refreshing) {
                         Icon(
                             imageVector = Icons.Default.Refresh,

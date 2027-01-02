@@ -138,7 +138,11 @@ internal class SmsAlertParser @Inject constructor() {
         val Whitespace = Regex("""[\s\p{Z}]+""")
         val Limit = pattern("""\b(?:avl\.?|available|remaining|closing|current)\s+(?:bal(?:ance)?|limit)\b""")
         val Skip = pattern(
-            """\b(?:OTP|one.time (?:password|code)|verification code|amount due|statement ready""" +
+            """\b(?:OTP|one.time (?:password|code)|verification code""" +
+                """|passcode|login code|security code|auth(?:entication|orization) code|secret code""" +
+                """|2FA|two.factor|MPIN|TPIN|UPI PIN|ATM PIN|card PIN|CVV|CVC""" +
+                """|do not share (?:this|your) (?:otp|code|pin|password)""" +
+                """|amount due|statement ready""" +
                 """|declined|unsuccessful|failed|not (?:debited|credited)|pending""" +
                 """|(?:refund|reversal) (?:requested|initiated|scheduled)|will be (?:debited|credited|refunded)""" +
                 """|forwarded message|original message)\b""",

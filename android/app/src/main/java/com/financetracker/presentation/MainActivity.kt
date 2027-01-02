@@ -18,6 +18,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
 import com.financetracker.BuildConfig
+import com.financetracker.data.ingestion.SmsIngestionPreferences
 import com.financetracker.data.planning.BillNotifications
 import com.financetracker.presentation.accounts.AccountsRoute
 import com.financetracker.presentation.accounts.AccountsViewModel
@@ -25,6 +26,7 @@ import com.financetracker.presentation.accounts.AuthScreen
 import com.financetracker.presentation.accounts.RestoringSessionScreen
 import com.financetracker.presentation.ingestion.GmailSyncRoute
 import com.financetracker.presentation.ingestion.GmailSyncViewModel
+import com.financetracker.presentation.ingestion.rememberSmsPermissionRequester
 import com.financetracker.presentation.navigation.FinanceNavigation
 import com.financetracker.presentation.planning.BudgetsRoute
 import com.financetracker.presentation.planning.CategoryTransactionsRoute
@@ -63,6 +65,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject internal lateinit var billNotifications: BillNotifications
+    @Inject internal lateinit var smsPreferences: SmsIngestionPreferences
     private val viewModel: MainViewModel by viewModels()
     private val accountsViewModel: AccountsViewModel by viewModels()
     private val ledgerViewModel: LedgerViewModel by viewModels()
@@ -243,6 +246,14 @@ class MainActivity : ComponentActivity() {
                             },
                             recurringContent = { accounts, back -> RecurringRoute(planningViewModel, accounts, back) },
                             profileContent = { onAccounts, onGmail, onOpenTransactions ->
+                                val smsAutoScanEnabled by smsPreferences.autoScanEnabled.collectAsStateWithLifecycle()
+                                val smsPermissions = rememberSmsPermissionRequester(
+                                    onPermissionGranted = {
+                                        smsPreferences.setAutoScanEnabled(true)
+                                        ledgerViewModel.importSms()
+                                    },
+                                    onDenied = ledgerViewModel::showSmsNotice,
+                                )
                                 LaunchedEffect(session) {
                                     if (session != null && gmailState.status == null && !gmailState.busy) {
                                         gmailViewModel.refresh()
@@ -257,9 +268,26 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onAccounts = onAccounts,
                                     onGmail = onGmail,
+                                    onRescanSms = smsPermissions::request,
+                                    onToggleAutoScanSms = { enabled ->
+                                        if (enabled) {
+                                            if (smsPermissions.status.readSmsGranted) {
+                                                smsPreferences.setAutoScanEnabled(true)
+                                            } else {
+                                                smsPermissions.request()
+                                            }
+                                        } else {
+                                            smsPreferences.setAutoScanEnabled(false)
+                                        }
+                                    },
                                     onOpenTransactions = onOpenTransactions,
                                     gmailStatus = gmailState.status?.status,
                                     pendingSyncCount = ledgerState.localChanges.size,
+                                    smsScanning = ledgerState.smsScanning,
+                                    smsReadPermitted = smsPermissions.status.readSmsGranted,
+                                    smsReceivePermitted = smsPermissions.status.receiveSmsGranted,
+                                    smsAutoScanEnabled = smsAutoScanEnabled,
+                                    smsLastSummary = ledgerState.smsLastSummary,
                                 )
                             },
                             gmailContent = { accounts, back ->

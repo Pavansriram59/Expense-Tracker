@@ -2,8 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!--
+        Google Play policy notice: READ_SMS and RECEIVE_SMS are restricted permissions.
+        Scanning is strictly opt-in behind an in-app disclosure, runs entirely on-device,
+        and leaves manual entry and Gmail import fully functional when denied or revoked.
+        For Google Play Store distribution without SMS policy approval, strip these
+        permissions and the SmsAlertReceiver via a dedicated flavor/manifest overlay.
+    -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
 
     <application
         android:name=".FinanceTrackerApplication"
@@ -14,6 +24,14 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.FinanceTracker">
+        <receiver
+            android:name=".data.ingestion.SmsAlertReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".presentation.MainActivity"
             android:launchMode="singleTop"

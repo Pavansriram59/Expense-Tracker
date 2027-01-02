@@ -156,6 +156,7 @@ internal class DailyIngestionSyncRunner @Inject constructor(
     private val sessions: AccountSessions,
     private val gmail: GmailSyncRepository,
     private val sms: SmsCandidateSync,
+    private val smsPreferences: SmsIngestionPreferences,
     private val accounts: AccountRepository,
     private val ledger: LedgerRepository,
 ) {
@@ -176,7 +177,15 @@ internal class DailyIngestionSyncRunner @Inject constructor(
                     status to advanceIncrementalGmail(session)
                 }
             },
-            syncSms = { session -> sms.synchronize(session) },
+            syncSms = { session ->
+                if (smsPreferences.isAutoScanEnabled()) {
+                    sms.synchronize(session).also { result ->
+                        if (result.inboxAvailable) smsPreferences.recordScanResult(result.submitted)
+                    }
+                } else {
+                    SmsSyncResult(inboxAvailable = false, submitted = 0)
+                }
+            },
             refreshCaches = { session ->
                 accounts.refresh(session)
                 ledger.refreshCandidates(session, "PENDING", 1)

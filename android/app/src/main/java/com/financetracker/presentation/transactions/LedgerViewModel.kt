@@ -65,6 +65,8 @@ internal data class LedgerState(
     val notice: String? = null,
     val candidateMatches: List<CandidateMatch>? = null,
     val splitTarget: String? = null,
+    val smsScanning: Boolean = false,
+    val smsLastSummary: String? = null,
 )
 
 @HiltViewModel
@@ -285,14 +287,24 @@ internal class LedgerViewModel @Inject constructor(
 
     /** Submit only normalized SMS observations, retaining unacknowledged ones for retry. */
     fun importSms() {
+        mutable.update { it.copy(smsScanning = true) }
         runOperation("SMS import could not finish. Retry to send any remaining observations.") { active ->
-            val result = sms.synchronize(active)
-            val submitted = "Submitted " + result.submitted + " SMS observations for review."
-            val notice = if (result.inboxAvailable) submitted else
-                "Device SMS access is unavailable. Manual entry remains available. " + submitted
-            mutable.update { it.copy(notice = notice) }
-            refreshPage(active, state.value)
+            try {
+                val result = sms.synchronize(active)
+                val submitted = "Submitted " + result.submitted + " SMS observations for review."
+                val notice = if (result.inboxAvailable) submitted else
+                    "Device SMS access is unavailable. Manual entry remains available. " + submitted
+                mutable.update { it.copy(notice = notice, smsLastSummary = notice) }
+                refreshPage(active, state.value)
+            } finally {
+                mutable.update { it.copy(smsScanning = false) }
+            }
         }
+    }
+
+    /** Surface an inline notice (e.g., permission denied) without starting a network call. */
+    fun showSmsNotice(message: String) {
+        mutable.update { it.copy(notice = message, smsLastSummary = message) }
     }
 
     /** Open the current server suggestions without creating or merging a transaction. */

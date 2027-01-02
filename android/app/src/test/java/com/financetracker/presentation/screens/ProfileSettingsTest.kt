@@ -39,4 +39,53 @@ class ProfileSettingsTest {
         assertEquals("1 change waiting to sync · Open" to true, syncStatusSummary(1))
         assertEquals("3 changes waiting to sync · Open" to true, syncStatusSummary(3))
     }
+
+    @Test
+    fun mapsSmsRescanRowStateForSettings() {
+        assertEquals(
+            SmsRescanRowState(
+                subtitle = "Sign in to scan bank SMS alerts",
+                badge = null,
+                enabled = false,
+            ),
+            smsRescanRowState(signedIn = false, scanning = false, hasReadSms = true, lastSummary = null),
+        )
+        assertEquals(
+            SmsRescanRowState(
+                subtitle = "Scanning SMS inbox…",
+                badge = GmailSettingsBadge("Scanning", GmailBadgeTone.Neutral),
+                enabled = false,
+            ),
+            smsRescanRowState(signedIn = true, scanning = true, hasReadSms = true, lastSummary = null),
+        )
+        assertEquals(
+            SmsRescanRowState(
+                subtitle = "Allow SMS access to scan bank alerts",
+                badge = GmailSettingsBadge("Permission off", GmailBadgeTone.Warning),
+                enabled = true,
+            ),
+            smsRescanRowState(signedIn = true, scanning = false, hasReadSms = false, lastSummary = "Submitted 2"),
+        )
+        assertEquals(
+            SmsRescanRowState(
+                subtitle = "Submitted 2 SMS observations for review.",
+                badge = null,
+                enabled = true,
+            ),
+            smsRescanRowState(
+                signedIn = true,
+                scanning = false,
+                hasReadSms = true,
+                lastSummary = "Submitted 2 SMS observations for review.",
+            ),
+        )
+        assertEquals(
+            SmsRescanRowState(
+                subtitle = "Scan last 7 days on this device",
+                badge = null,
+                enabled = true,
+            ),
+            smsRescanRowState(signedIn = true, scanning = false, hasReadSms = true, lastSummary = null),
+        )
+    }
 }

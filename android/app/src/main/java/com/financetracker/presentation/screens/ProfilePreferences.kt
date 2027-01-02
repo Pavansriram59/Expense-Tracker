@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -80,9 +81,51 @@ internal fun syncStatusSummary(pendingCount: Int): Pair<String, Boolean> = when 
     else -> "$pendingCount changes waiting to sync · Open" to true
 }
 
+/** Display metadata for the Settings "Rescan SMS inbox" row. */
+internal data class SmsRescanRowState(
+    val subtitle: String,
+    val badge: GmailSettingsBadge?,
+    val enabled: Boolean,
+)
+
+/** Maps auth, scan activity, OS permission, and last result into concise SMS rescan row copy. */
+internal fun smsRescanRowState(
+    signedIn: Boolean,
+    scanning: Boolean,
+    hasReadSms: Boolean,
+    lastSummary: String?,
+): SmsRescanRowState = when {
+    !signedIn -> SmsRescanRowState(
+        subtitle = "Sign in to scan bank SMS alerts",
+        badge = null,
+        enabled = false,
+    )
+    scanning -> SmsRescanRowState(
+        subtitle = "Scanning SMS inbox…",
+        badge = GmailSettingsBadge("Scanning", GmailBadgeTone.Neutral),
+        enabled = false,
+    )
+    !hasReadSms -> SmsRescanRowState(
+        subtitle = "Allow SMS access to scan bank alerts",
+        badge = GmailSettingsBadge("Permission off", GmailBadgeTone.Warning),
+        enabled = true,
+    )
+    !lastSummary.isNullOrBlank() -> SmsRescanRowState(
+        subtitle = lastSummary,
+        badge = null,
+        enabled = true,
+    )
+    else -> SmsRescanRowState(
+        subtitle = "Scan last 7 days on this device",
+        badge = null,
+        enabled = true,
+    )
+}
+
 /**
  * Renders the Soft Grouped List Settings content with 1-tap access to Accounts,
- * Gmail connection, Pending transactions, Sign out, and an inline device sync status footer.
+ * Gmail connection, Rescan SMS inbox, Auto-scan incoming SMS, Sign out, and an inline
+ * device sync status footer.
  */
 @Composable
 internal fun ProfilePreferences(
@@ -91,9 +134,16 @@ internal fun ProfilePreferences(
     onAppearance: (Appearance) -> Unit,
     onAccounts: () -> Unit,
     onGmail: () -> Unit = {},
+    onRescanSms: () -> Unit = {},
+    onToggleAutoScanSms: (Boolean) -> Unit = {},
     onOpenTransactions: () -> Unit = {},
     gmailStatus: String? = null,
     pendingSyncCount: Int = 0,
+    smsScanning: Boolean = false,
+    smsReadPermitted: Boolean = false,
+    smsReceivePermitted: Boolean = false,
+    smsAutoScanEnabled: Boolean = false,
+    smsLastSummary: String? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     SettingsContent(
@@ -104,9 +154,16 @@ internal fun ProfilePreferences(
         appearance = appearance,
         gmailStatus = gmailStatus,
         pendingSyncCount = pendingSyncCount,
+        smsScanning = smsScanning,
+        smsReadPermitted = smsReadPermitted,
+        smsReceivePermitted = smsReceivePermitted,
+        smsAutoScanEnabled = smsAutoScanEnabled,
+        smsLastSummary = smsLastSummary,
         onAppearance = onAppearance,
         onAccounts = onAccounts,
         onGmail = onGmail,
+        onRescanSms = onRescanSms,
+        onToggleAutoScanSms = onToggleAutoScanSms,
         onOpenTransactions = onOpenTransactions,
         onSignOut = model::signOut,
     )
@@ -127,6 +184,13 @@ internal fun SettingsContent(
     onGmail: () -> Unit,
     onOpenTransactions: () -> Unit,
     onSignOut: () -> Unit,
+    smsScanning: Boolean = false,
+    smsReadPermitted: Boolean = false,
+    smsReceivePermitted: Boolean = false,
+    smsAutoScanEnabled: Boolean = false,
+    smsLastSummary: String? = null,
+    onRescanSms: () -> Unit = {},
+    onToggleAutoScanSms: (Boolean) -> Unit = {},
 ) {
     val accountTitle = when {
         restoring -> stringResource(R.string.settings_restoring_title)
@@ -192,6 +256,17 @@ internal fun SettingsContent(
     Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.small)) {
         SettingsSectionHeader(stringResource(R.string.settings_section_connections_sync))
         val gmailBadge = gmailSettingsBadge(gmailStatus)
+        val smsRow = smsRescanRowState(
+            signedIn = signedIn,
+            scanning = smsScanning,
+            hasReadSms = smsReadPermitted,
+            lastSummary = smsLastSummary,
+        )
+        val autoScanSubtitle = if (smsReadPermitted && !smsReceivePermitted && smsAutoScanEnabled) {
+            stringResource(R.string.settings_sms_auto_scan_subtitle_daily)
+        } else {
+            stringResource(R.string.settings_sms_auto_scan_subtitle)
+        }
         SettingsGroupCard {
             SettingsGroupRow(
                 title = stringResource(R.string.gmail_connection),
@@ -208,6 +283,38 @@ internal fun SettingsContent(
                     }
                 },
                 onClick = onGmail,
+            )
+            SettingsGroupDivider()
+            SettingsGroupRow(
+                title = stringResource(R.string.settings_sms_rescan_title),
+                subtitle = smsRow.subtitle,
+                leadingIcon = InboxTrayIcon,
+                trailingBadge = smsRow.badge?.let { badge ->
+                    {
+                        val (bg, fg) = when (badge.tone) {
+                            GmailBadgeTone.Warning -> financeColors.warning.copy(alpha = 0.14f) to financeColors.warning
+                            GmailBadgeTone.Positive -> financeColors.income.copy(alpha = 0.14f) to financeColors.income
+                            GmailBadgeTone.Neutral -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        SettingsStatusPill(label = badge.label, containerColor = bg, contentColor = fg)
+                    }
+                },
+                enabled = smsRow.enabled && !busy,
+                onClick = onRescanSms,
+            )
+            SettingsGroupDivider()
+            SettingsGroupRow(
+                title = stringResource(R.string.settings_sms_auto_scan_title),
+                subtitle = autoScanSubtitle,
+                trailingBadge = {
+                    Switch(
+                        checked = smsAutoScanEnabled && smsReadPermitted,
+                        enabled = signedIn && !busy,
+                        onCheckedChange = onToggleAutoScanSms,
+                    )
+                },
+                showChevron = false,
+                enabled = signedIn && !busy,
             )
         }
     }

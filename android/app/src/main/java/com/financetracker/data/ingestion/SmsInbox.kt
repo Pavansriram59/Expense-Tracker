@@ -13,7 +13,29 @@ import javax.inject.Inject
 internal data class InboxPosition(val receivedMillis: Long, val rowId: Long)
 
 /** Ephemeral provider input, deliberately not a serializable value or a data class. */
-internal class InboxMessage(val position: InboxPosition, val body: String?)
+internal class InboxMessage(
+    val position: InboxPosition,
+    val body: String?,
+    val address: String? = null,
+)
+
+private val PersonalPhoneNumber = Regex("""^\+?[\d\s().-]{10,}$""")
+private val PhoneFormatting = Regex("""[\s().-]""")
+
+/**
+ * Conservatively filters out obvious personal phone numbers while preserving alphanumeric
+ * bank/UPI headers (e.g., `AD-HDFCBK`, `VM-SBIINB`, `AMZNIN`) and short numeric service codes.
+ * Sender addresses stay strictly in memory and are never stored, transmitted, or logged.
+ */
+internal fun isLikelyTransactionalSender(address: String?): Boolean {
+    val trimmed = address?.trim().orEmpty()
+    if (trimmed.isEmpty()) return false
+    if (PersonalPhoneNumber.matches(trimmed)) {
+        val digitCount = PhoneFormatting.replace(trimmed, "").count(Char::isDigit)
+        if (digitCount >= 10) return false
+    }
+    return true
+}
 
 internal sealed interface InboxScan {
     data object Unavailable : InboxScan
@@ -35,7 +57,7 @@ internal class PermissionAwareSmsInbox(
     }
 }
 
-/** Android inbox integration for policy-eligible distributions with granted READ_SMS. */
+/** Android inbox integration for opt-in distributions with granted READ_SMS. */
 internal class DeviceSmsInbox @Inject constructor(@ApplicationContext private val context: Context) {
     private val inbox = PermissionAwareSmsInbox(
         permitted = {
@@ -51,11 +73,12 @@ internal class DeviceSmsInbox @Inject constructor(@ApplicationContext private va
     private fun queryPage(start: Instant, end: Instant, after: InboxPosition?): InboxScan {
         val date = Telephony.TextBasedSmsColumns.DATE
         val id = BaseColumns._ID
+        val address = Telephony.TextBasedSmsColumns.ADDRESS
         val selection = "$date >= ? AND $date < ?"
         val window = arrayOf(start.toEpochMilli().toString(), end.toEpochMilli().toString())
         val cursor = context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
-            arrayOf(id, date, Telephony.TextBasedSmsColumns.BODY),
+            arrayOf(id, date, Telephony.TextBasedSmsColumns.BODY, address),
             if (after == null) selection else "$selection AND ($date > ? OR ($date = ? AND $id > ?))",
             if (after == null) window else window + arrayOf(
                 after.receivedMillis.toString(), after.receivedMillis.toString(), after.rowId.toString(),
@@ -65,7 +88,13 @@ internal class DeviceSmsInbox @Inject constructor(@ApplicationContext private va
         return cursor.use {
             val messages = buildList {
                 while (size < PageLimit && it.moveToNext()) {
-                    add(InboxMessage(InboxPosition(it.getLong(1), it.getLong(0)), it.getString(2)))
+                    add(
+                        InboxMessage(
+                            position = InboxPosition(it.getLong(1), it.getLong(0)),
+                            body = it.getString(2),
+                            address = it.getString(3),
+                        ),
+                    )
                 }
             }
             InboxScan.Page(messages, if (it.moveToNext()) messages.last().position else null)

@@ -5,6 +5,23 @@
 
 ---
 
+## 2027-01-02 — Opt-in SMS Auto-Scan, Hardened OTP/Sensitive Filtering & Settings Rescan Row
+
+**Scope:** docs, android, backend
+
+- **Play-policy & manifest (`AndroidManifest.xml`):** Declared `<uses-feature android:name="android.hardware.telephony" android:required="false" />`, `READ_SMS`, `RECEIVE_SMS`, and exported `SmsAlertReceiver` protected by `android.permission.BROADCAST_SMS` for `android.provider.Telephony.SMS_RECEIVED`, with an inline Google Play restricted-permission policy note recommending a flavor/manifest overlay for Play Store builds without SMS policy approval.
+- **Opt-in preferences & permission UX (`SmsIngestionPreferences.kt`, `SmsPermissionFlow.kt`, `strings.xml`, `LedgerScreen.kt`, `MainActivity.kt`):** Added private `SharedPreferences("sms_ingestion")` tracking `auto_scan_enabled` (default `false`), `disclosure_accepted`, and `last_scan_submitted` with a `StateFlow` change listener so `LedgerScreen` and `ProfilePreferences` stay in sync. Added `rememberSmsPermissionRequester` with an explicit privacy disclosure dialog, `RequestMultiplePermissions` (`READ_SMS` + `RECEIVE_SMS`), permanent-denial **Open Settings** redirect dialog, and `Lifecycle.Event.ON_RESUME` permission refresh.
+- **Profile Settings (`ProfilePreferences.kt`, `ProfileSettingsTest.kt`, `LedgerViewModel.kt`):** Added `SettingsGroupDivider` + **Rescan SMS inbox** row (`InboxTrayIcon`, status pill for `Scanning` / `Permission off`, subtitle for signed-out / scanning / permission off / last scan summary) directly under **Gmail connection**, plus an **Auto-scan incoming SMS** `Switch` row below it. Tracked `smsScanning` and `smsLastSummary` on `LedgerState` without changing `LedgerViewModel`'s constructor.
+- **Real-time receiver, sender pre-filter & unified dedupe (`SmsAlertReceiver.kt`, `SmsInbox.kt`, `SmsCandidateIngestion.kt`, `DailyIngestionSyncWorker.kt`):**
+  - Added pure `isLikelyTransactionalSender(address)` filtering out obvious 10+ digit/E.164 personal phone numbers while preserving alphanumeric bank/UPI headers and short numeric codes (including emulator shortcodes). Queried `ADDRESS` ephemerally in memory only.
+  - Added pure `assembleMultipartMessages(parts)` (per-sender PDU concatenation), `processIncomingSmsParts(...)` (guarded on opt-in, permission, and active session), and `@AndroidEntryPoint SmsAlertReceiver` using `goAsync()` on `Dispatchers.IO` with zero raw SMS or sender logging.
+  - Added `canonicalSmsFingerprint(...)` so real-time `SMS_RECEIVED`, daily 7-day backfill, and manual **Import SMS** / **Rescan SMS inbox** deduplicate to the same `cached_sms_candidates` row.
+  - Gated `DailyIngestionSyncRunner`'s SMS sync on `smsPreferences.isAutoScanEnabled()`.
+- **Hardened sensitive-info filtering (`SmsAlertParser.kt`, `gmail_parser.py`, `ingestion_cases.json`):** Expanded `Skip`/`_SKIP` regex in lockstep across Android and backend to reject `passcode`, `login code`, `security code`, `auth(entication|orization) code`, `secret code`, `2FA`, `two-factor`, `MPIN`, `TPIN`, `UPI PIN`, `ATM PIN`, `card PIN`, `CVV`, `CVC`, and `do not share (this|your) (otp|code|pin|password)`. Added 17 synthetic skip fixtures (verified failing before the regex change, then passing) plus full account/card masking assertion in `SmsAlertParserTest.kt`.
+- **Verification:**
+  - Backend: `backend\.venv\Scripts\pytest.exe backend/tests/test_gmail_parsing.py -q` (`56 passed in 0.15s`); `ruff check` (`All checks passed!`).
+  - Android: `.\gradlew.bat :app:testDebugUnitTest --offline --no-daemon "-Pkotlin.incremental=false"` (`BUILD SUCCESSFUL in 1m 37s`). Physical-device / emulator live SMS broadcast & Play Store policy approval are not verified in this environment.
+
 ## 2027-01-02 — Tighter Merchant Extraction & Delete-All Transactions Testing Reset
 
 **Scope:** docs, backend, web, android

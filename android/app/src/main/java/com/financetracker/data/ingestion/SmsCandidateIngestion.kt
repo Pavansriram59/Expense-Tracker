@@ -58,6 +58,10 @@ internal suspend fun stageSmsPage(
     var skipped = 0
     var malformed = 0
     for (message in scan.messages) {
+        if (!isLikelyTransactionalSender(message.address)) {
+            skipped++
+            continue
+        }
         when (val parsed = message.body?.let(parser::parse) ?: SmsParseResult.Malformed) {
             is SmsParseResult.Parsed ->
                 if (insertIfAbsent(message.position, parsed.facts)) staged++ else duplicates++
@@ -66,6 +70,33 @@ internal suspend fun stageSmsPage(
         }
     }
     return SmsImportResult.Page(staged, duplicates, skipped, malformed, scan.next)
+}
+
+/**
+ * Computes a stable, content-free SHA-256 deduplication key from normalized facts so
+ * real-time `SMS_RECEIVED` capture and 7-day inbox backfill map to the same candidate row.
+ */
+internal fun canonicalSmsFingerprint(
+    installSeed: String,
+    owner: String,
+    facts: SmsFacts,
+    receivedMillis: Long,
+): String {
+    val base = buildString {
+        append(installSeed).append('|')
+        append(owner).append('|')
+        append(facts.amount).append('|')
+        append(facts.currency).append('|')
+        append(facts.direction.orEmpty()).append('|')
+        append(facts.kind).append('|')
+        append(facts.accountReference.orEmpty())
+    }
+    val discriminator = facts.externalReference?.takeIf { it.isNotBlank() }?.uppercase()
+        ?: run {
+            val minuteBucket = (facts.timestamp?.toEpochMilli() ?: receivedMillis) / 60_000L
+            "${facts.merchant.orEmpty().trim().lowercase()}|$minuteBucket"
+        }
+    return digest("$base|$discriminator")
 }
 
 @Serializable
@@ -162,7 +193,7 @@ internal class SmsCandidateIngestion @Inject constructor(
     }
 
     private suspend fun insert(owner: String, position: InboxPosition, facts: SmsFacts): Boolean {
-        val id = digest(installSeed + ":" + position.receivedMillis + ":" + position.rowId)
+        val id = canonicalSmsFingerprint(installSeed, owner, facts, position.receivedMillis)
         val delivery = SmsCandidateDelivery(
             source = "SMS",
             namespace = "android-sms:" + digest(installSeed + ":" + owner),
@@ -176,6 +207,22 @@ internal class SmsCandidateIngestion @Inject constructor(
         )
         val ciphertext = cipher.encrypt(owner, id, json.encodeToString(delivery).encodeToByteArray())
         return dao.insertIfAbsent(CachedSmsCandidate(owner, id, ciphertext)) != -1L
+    }
+
+    /**
+     * Parses a single incoming SMS strictly on-device, discards OTP/non-financial content,
+     * and stages encrypted normalized facts only. Raw SMS text and sender never persist.
+     */
+    suspend fun ingestIncoming(
+        session: AccountSession,
+        sender: String?,
+        body: String,
+        receivedMillis: Long,
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!isLikelyTransactionalSender(sender)) return@withContext false
+        val parsed = parser.parse(body)
+        if (parsed !is SmsParseResult.Parsed) return@withContext false
+        insert(session.owner, InboxPosition(receivedMillis, rowId = -1L), parsed.facts)
     }
 }
 
