@@ -182,6 +182,14 @@ internal fun ImportSmsHeaderPill(enabled: Boolean, onClick: () -> Unit) {
 }
 
 /** Full-width pill segmented control for Pending, Approved (CONFIRMED), and Rejected review states. */
+internal val PendingReviewStatusTabs: List<String> = listOf("PENDING", "REJECTED")
+
+/** Normalizes any legacy candidate tab status (e.g. `CONFIRMED`) to the two supported review tabs. */
+internal fun normalizePendingReviewStatus(status: String): String = when (status) {
+    "REJECTED", "DUPLICATE" -> "REJECTED"
+    else -> "PENDING"
+}
+
 @Composable
 internal fun PendingStatusSegmentedControl(
     selectedStatus: String,
@@ -191,11 +199,12 @@ internal fun PendingStatusSegmentedControl(
     onSelect: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val tabs = listOf(
-        "PENDING" to stringResource(R.string.pending_tab_pending),
-        "CONFIRMED" to stringResource(R.string.pending_tab_approved),
-        "REJECTED" to stringResource(R.string.pending_tab_rejected),
-    )
+    val normalized = normalizePendingReviewStatus(selectedStatus)
+    val tabs = PendingReviewStatusTabs.map { key ->
+        key to stringResource(
+            if (key == "PENDING") R.string.pending_tab_pending else R.string.pending_tab_rejected,
+        )
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(50),
@@ -210,7 +219,7 @@ internal fun PendingStatusSegmentedControl(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEach { (key, label) ->
-                val isSelected = selectedStatus == key || (key == "REJECTED" && selectedStatus == "DUPLICATE")
+                val isSelected = normalized == key
                 Surface(
                     modifier = Modifier
                         .weight(1f)
@@ -280,9 +289,10 @@ internal fun PendingReviewContent(
     onApprove: (Candidate) -> Unit,
     onReject: (Candidate) -> Unit,
 ) {
-    val isPendingTab = selectedStatus == "PENDING"
+    val normalizedStatus = normalizePendingReviewStatus(selectedStatus)
+    val isPendingTab = normalizedStatus == "PENDING"
     PendingStatusSegmentedControl(
-        selectedStatus = selectedStatus,
+        selectedStatus = normalizedStatus,
         pendingCount = if (isPendingTab) candidates.size else null,
         hasMorePending = hasMore,
         enabled = !busy,

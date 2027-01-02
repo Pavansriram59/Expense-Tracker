@@ -91,7 +91,6 @@ internal fun ProfilePreferences(
     onAppearance: (Appearance) -> Unit,
     onAccounts: () -> Unit,
     onGmail: () -> Unit = {},
-    onPending: () -> Unit = {},
     onOpenTransactions: () -> Unit = {},
     gmailStatus: String? = null,
     pendingSyncCount: Int = 0,
@@ -108,7 +107,6 @@ internal fun ProfilePreferences(
         onAppearance = onAppearance,
         onAccounts = onAccounts,
         onGmail = onGmail,
-        onPending = onPending,
         onOpenTransactions = onOpenTransactions,
         onSignOut = model::signOut,
     )
@@ -127,7 +125,6 @@ internal fun SettingsContent(
     onAppearance: (Appearance) -> Unit,
     onAccounts: () -> Unit,
     onGmail: () -> Unit,
-    onPending: () -> Unit,
     onOpenTransactions: () -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -211,13 +208,6 @@ internal fun SettingsContent(
                     }
                 },
                 onClick = onGmail,
-            )
-            SettingsGroupDivider(startIndent = 52.dp)
-            SettingsGroupRow(
-                title = stringResource(R.string.settings_pending_title),
-                subtitle = stringResource(R.string.settings_pending_subtitle),
-                leadingIcon = InboxTrayIcon,
-                onClick = onPending,
             )
         }
     }
@@ -333,7 +323,6 @@ private fun SettingsContentPreview() {
                 onAppearance = {},
                 onAccounts = {},
                 onGmail = {},
-                onPending = {},
                 onOpenTransactions = {},
                 onSignOut = {},
             )

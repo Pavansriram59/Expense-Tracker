@@ -63,9 +63,9 @@ private val Tabs = listOf(
 
 @Composable
 internal fun FinanceNavigation(
-    ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, (() -> Unit)?, (String) -> Unit) -> Unit,
+    ledgerContent: @Composable (Boolean, () -> Unit, () -> Unit, (() -> Unit)?, (String) -> Unit, () -> Unit) -> Unit,
     accountsContent: @Composable (() -> Unit) -> Unit,
-    splitsContent: @Composable (String?, () -> Unit, (() -> Unit)?, (String) -> Unit, (String) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    splitsContent: @Composable (String?, () -> Unit, (() -> Unit)?, (String) -> Unit, (String) -> Unit, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
     friendDetailContent: @Composable (String, () -> Unit) -> Unit = { _, _ -> },
     groupChatContent: @Composable (String, () -> Unit, () -> Unit) -> Unit = { _, _, _ -> },
     groupDetailsContent: @Composable (String, () -> Unit, () -> Unit) -> Unit = { _, _, _ -> },
@@ -77,13 +77,13 @@ internal fun FinanceNavigation(
     categoryTransactionsContent: @Composable (String, String, String, () -> Unit, () -> Unit, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
     manualTransactionContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
     searchContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit = { _, _, _, _, _ -> },
-    budgetsContent: @Composable (() -> Unit, () -> Unit) -> Unit =
-        { _, _ -> PlaceholderScreen(R.string.budgets, R.string.budgets_empty, R.string.budgets_description) },
+    budgetsContent: @Composable (() -> Unit, () -> Unit, () -> Unit) -> Unit =
+        { _, _, _ -> PlaceholderScreen(R.string.budgets, R.string.budgets_empty, R.string.budgets_description) },
     goalsContent: @Composable (() -> Unit, () -> Unit, (String, String) -> Unit) -> Unit = { _, _, _ -> },
     historyContent: @Composable (String, String, () -> Unit, () -> Unit) -> Unit = { _, _, _, _ -> },
     recurringContent: @Composable (() -> Unit, () -> Unit) -> Unit = { _, _ -> },
-    profileContent: @Composable (() -> Unit, () -> Unit, () -> Unit, () -> Unit) -> Unit =
-        { onAccounts, onGmail, onPending, onOpenTransactions ->
+    profileContent: @Composable (() -> Unit, () -> Unit, () -> Unit) -> Unit =
+        { onAccounts, onGmail, onOpenTransactions ->
             SettingsContent(
                 signedIn = true,
                 restoring = false,
@@ -95,7 +95,6 @@ internal fun FinanceNavigation(
                 onAppearance = {},
                 onAccounts = onAccounts,
                 onGmail = onGmail,
-                onPending = onPending,
                 onOpenTransactions = onOpenTransactions,
                 onSignOut = {},
             )
@@ -204,6 +203,7 @@ internal fun FinanceNavigation(
                     back.takeIf { txId != null },
                     { friendId -> nav.navigate(FriendDetail(friendId)) { launchSingleTop = true } },
                     { groupId -> nav.navigate(GroupChat(groupId)) { launchSingleTop = true } },
+                    onProfile,
                 )
             }
             composable<FriendDetail> {
@@ -232,11 +232,11 @@ internal fun FinanceNavigation(
                     }
                     else -> null
                 }
-                ledgerContent(route.needsReviewOnly, onPending, onAccounts, txBack, onSplit)
+                ledgerContent(route.needsReviewOnly, onPending, onAccounts, txBack, onSplit, onProfile)
             }
             composable<Accounts> { accountsContent(back) }
             composable<Budgets> {
-                budgetsContent(onAccounts) { nav.navigate(SavingsGoals) }
+                budgetsContent(onAccounts, { nav.navigate(SavingsGoals) }, onProfile)
             }
             composable<SavingsGoals> {
                 goalsContent(onAccounts, back) { id, currency -> nav.navigate(ContributionHistory(id, currency)) }
@@ -251,7 +251,6 @@ internal fun FinanceNavigation(
                     profileContent(
                         onAccounts,
                         { nav.navigate(GmailConnection) { launchSingleTop = true } },
-                        onPending,
                         { selectTab(Transactions()) },
                     )
                 }

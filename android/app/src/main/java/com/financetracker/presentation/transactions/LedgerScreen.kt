@@ -1,8 +1,10 @@
 package com.financetracker.presentation.transactions
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.Icons
@@ -23,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,7 +39,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +71,8 @@ import com.financetracker.presentation.components.FinancePage
 import com.financetracker.presentation.components.FinanceSheet
 import com.financetracker.presentation.components.FinanceSkeleton
 import com.financetracker.presentation.components.IncomeArrowIcon
+import com.financetracker.presentation.screens.ProfileHeaderButton
+import com.financetracker.presentation.screens.shouldShowTopBarProfile
 import com.financetracker.presentation.components.SplitBranchIcon
 import com.financetracker.presentation.components.TransferArrowIcon
 import com.financetracker.presentation.components.formatCurrencyAmount
@@ -165,8 +176,13 @@ internal fun ManualTransactionRoute(
 
 @Composable
 internal fun LedgerRoute(
-    model: LedgerViewModel, pending: Boolean, onPending: () -> Unit, onAccounts: () -> Unit, onBack: (() -> Unit)?,
+    model: LedgerViewModel,
+    pending: Boolean,
+    onPending: () -> Unit,
+    onAccounts: () -> Unit,
+    onBack: (() -> Unit)?,
     onSplit: (String) -> Unit,
+    onProfile: (() -> Unit)? = null,
 ) {
     LaunchedEffect(pending) { if (pending) model.showQueue(true) }
     val state by model.state.collectAsStateWithLifecycle()
@@ -250,6 +266,10 @@ internal fun LedgerRoute(
         else -> emptyList()
     }
     val isPendingList = state.pending && panel == LedgerPanel.List
+    val showProfile = onProfile != null && shouldShowTopBarProfile(
+        hasBack = back != null,
+        inDetailOrEditor = panel != LedgerPanel.List,
+    )
     FinancePage(
         title = ledgerTitle(false, panel),
         onBack = back,
@@ -269,31 +289,35 @@ internal fun LedgerRoute(
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
+                    if (showProfile && onProfile != null) ProfileHeaderButton(onClick = onProfile)
                 }
             })
-            menuActions.isNotEmpty() -> ({
+            menuActions.isNotEmpty() || showProfile -> ({
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!state.pending && panel == LedgerPanel.List) {
-                        IconButton(onClick = { showFilters = true }, enabled = !state.busy) {
-                            Box {
-                                Icon(
-                                    imageVector = FilterFunnelIcon,
-                                    contentDescription = stringResource(R.string.filter_transactions),
-                                    tint = if (hasActiveFilter) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                )
-                                if (hasActiveFilter) {
-                                    Box(
-                                        Modifier
-                                            .size(8.dp)
-                                            .align(Alignment.TopEnd)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
+                    if (menuActions.isNotEmpty()) {
+                        if (!state.pending && panel == LedgerPanel.List) {
+                            IconButton(onClick = { showFilters = true }, enabled = !state.busy) {
+                                Box {
+                                    Icon(
+                                        imageVector = FilterFunnelIcon,
+                                        contentDescription = stringResource(R.string.filter_transactions),
+                                        tint = if (hasActiveFilter) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     )
+                                    if (hasActiveFilter) {
+                                        Box(
+                                            Modifier
+                                                .size(8.dp)
+                                                .align(Alignment.TopEnd)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary),
+                                        )
+                                    }
                                 }
                             }
                         }
+                        FinanceOverflowMenu(menuActions)
                     }
-                    FinanceOverflowMenu(menuActions)
+                    if (showProfile && onProfile != null) ProfileHeaderButton(onClick = onProfile)
                 }
             })
             else -> null
@@ -398,6 +422,104 @@ internal fun ledgerTitle(pending: Boolean, panel: LedgerPanel): String = when (p
     }
 }
 
+@Composable
+private fun LedgerSegmentedFilter(
+    pendingSelected: Boolean,
+    enabled: Boolean,
+    pendingBadge: String?,
+    onSelectConfirmed: () -> Unit,
+    onSelectNeedsReview: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            SegmentedFilterTab(
+                label = "Confirmed",
+                badge = null,
+                selected = !pendingSelected,
+                enabled = enabled,
+                isWarningBadge = false,
+                modifier = Modifier.weight(1f),
+                onClick = onSelectConfirmed,
+            )
+            SegmentedFilterTab(
+                label = "Needs review",
+                badge = pendingBadge,
+                selected = pendingSelected,
+                enabled = enabled,
+                isWarningBadge = true,
+                modifier = Modifier.weight(1f),
+                onClick = onSelectNeedsReview,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SegmentedFilterTab(
+    label: String,
+    badge: String?,
+    selected: Boolean,
+    enabled: Boolean,
+    isWarningBadge: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    val bg = if (selected) colors.primary.copy(alpha = 0.14f) else Color.Transparent
+    val fg = if (selected) colors.primary else colors.onSurfaceVariant
+
+    Row(
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(bg)
+            .clickable(enabled = enabled, role = Role.Tab, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = fg.copy(alpha = if (enabled) 1f else 0.5f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (badge != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (isWarningBadge) financeColors.warning.copy(alpha = 0.18f)
+                        else colors.primary.copy(alpha = 0.15f),
+                    )
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isWarningBadge) financeColors.warning else colors.primary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 private const val NoticeAutoDismissMs = 3500L
 
 @Composable
@@ -406,20 +528,22 @@ private fun LedgerList(
     model: LedgerViewModel,
     onCategoryClick: (Posting) -> Unit,
 ) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(FinanceSpacing.small)) {
-        FilterChip(
-            selected = !state.pending,
-            enabled = !state.busy,
-            onClick = { model.showQueue(false) },
-            label = { Text("Confirmed") },
-        )
-        FilterChip(
-            selected = state.pending,
-            enabled = !state.busy,
-            onClick = { model.showQueue(true) },
-            label = { Text("Needs review") },
-        )
+    val owner = state.owner
+    val pendingPreview = if (owner != null) {
+        val feed = remember(owner) { model.observePendingPreview(owner) }
+        val snapshot by feed.collectAsStateWithLifecycle(initialValue = null)
+        snapshot
+    } else null
+    val pendingBadge = pendingPreview?.takeIf { it.items.isNotEmpty() }?.let {
+        "${it.items.size}${if (it.hasMore) "+" else ""}"
     }
+    LedgerSegmentedFilter(
+        pendingSelected = state.pending,
+        enabled = !state.busy,
+        pendingBadge = pendingBadge,
+        onSelectConfirmed = { model.showQueue(false) },
+        onSelectNeedsReview = { model.showQueue(true) },
+    )
     if (!state.pending) {
         state.localChanges.forEach { LocalChangeCard(state, it, model) }
         val pendingIds = state.localChanges.mapNotNull { it.serverId }.toSet()

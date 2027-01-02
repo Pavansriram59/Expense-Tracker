@@ -63,6 +63,8 @@ import com.financetracker.presentation.components.FinanceProgress
 import com.financetracker.presentation.components.FinanceTextField
 import com.financetracker.presentation.components.formatCurrencyAmount
 import com.financetracker.presentation.screens.FinanceScreen
+import com.financetracker.presentation.screens.ProfileHeaderButton
+import com.financetracker.presentation.screens.shouldShowTopBarProfile
 import com.financetracker.presentation.theme.financeColors
 import com.financetracker.presentation.transactions.CategoryGlyphBadge
 import com.financetracker.presentation.transactions.CategoryPickerSheet
@@ -109,7 +111,12 @@ internal fun computeBudgetAllocation(
  * with a 2-tab segmented control and removes the manual Month input box.
  */
 @Composable
-internal fun BudgetsRoute(viewModel: PlanningViewModel, onAccounts: () -> Unit, onGoals: () -> Unit) {
+internal fun BudgetsRoute(
+    viewModel: PlanningViewModel,
+    onAccounts: () -> Unit,
+    onGoals: () -> Unit,
+    onProfile: (() -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activeMonth = rememberSaveable { currentMonth() }
     var activeTab by rememberSaveable { mutableStateOf(BudgetsTab.TOTAL) }
@@ -128,7 +135,12 @@ internal fun BudgetsRoute(viewModel: PlanningViewModel, onAccounts: () -> Unit, 
     val categoryBudgets = allBudgets.filterNot { it.isTotal }
     val allocation = computeBudgetAllocation(totalBudget, categoryBudgets)
 
-    FinanceScreen(title = R.string.budgets) {
+    FinanceScreen(
+        title = R.string.budgets,
+        trailingAction = onProfile?.takeIf { shouldShowTopBarProfile(hasBack = false) }?.let { openProfile ->
+            { ProfileHeaderButton(onClick = openProfile) }
+        },
+    ) {
         PlanningStatus(state, { viewModel.load(query) }, onAccounts)
         if (state.signedIn) {
             BudgetsTabBar(

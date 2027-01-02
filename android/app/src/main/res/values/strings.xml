@@ -275,9 +275,15 @@
     <string name="gmail_title_short">Gmail</string>
     <string name="gmail_refresh_status">Refresh status</string>
     <string name="gmail_section_import">Import transactions</string>
+    <string name="gmail_pull_to_refresh_hint">Pull to refresh status</string>
     <string name="gmail_section_recent">Recent imports</string>
     <string name="gmail_review_pending">Review pending transactions</string>
     <string name="gmail_sync_new">Sync new messages</string>
+    <string name="gmail_sync_new_hint">Fetches emails arrived since your last sync</string>
+    <string name="gmail_import_date_range">Import by date range</string>
+    <string name="gmail_pick_date_range">Pick start and end dates</string>
+    <string name="gmail_date_from_label">From (inclusive)</string>
+    <string name="gmail_date_to_label">To (inclusive)</string>
     <string name="gmail_import_last_7_days">Import last 7 days</string>
     <string name="gmail_reconnect_to_sync">Reconnect Gmail to enable quick sync</string>
     <string name="gmail_connect_to_sync">Connect Gmail to enable quick sync</string>
@@ -285,7 +291,7 @@
     <string name="gmail_badge_connected">Connected</string>
     <string name="gmail_badge_pending">Pending</string>
     <string name="gmail_badge_errors">Errors</string>
-    <string name="gmail_last_sync">Last successful sync · %1$s</string>
+    <string name="gmail_last_sync">Last sync · %1$s</string>
     <string name="pending_title_short">Pending</string>
     <string name="pending_import_sms">Import SMS</string>
     <string name="pending_refresh">Refresh</string>

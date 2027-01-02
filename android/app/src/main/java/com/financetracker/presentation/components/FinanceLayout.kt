@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.financetracker.presentation.theme.FinanceSpacing
 import com.financetracker.R
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FinancePage(
     title: String,
@@ -61,6 +63,8 @@ internal fun FinancePage(
     leadingAction: (@Composable () -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
     centerTitle: Boolean = onBack == null && leadingAction != null,
+    refreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val hasLeftAction = onBack != null || leadingAction != null
@@ -99,14 +103,29 @@ internal fun FinancePage(
                             centeredTitle -> Spacer(Modifier.size(48.dp))
                         }
                     }
-                    Column(
-                        Modifier.fillMaxWidth().weight(1f).verticalScroll(scrollState).padding(
-                            start = FinanceSpacing.medium, end = FinanceSpacing.medium,
-                            top = FinanceSpacing.small, bottom = if (floatingAction == null) 24.dp else 88.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(FinanceSpacing.medium),
-                        content = content,
-                    )
+                    val scrollColumn: @Composable () -> Unit = {
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(scrollState).padding(
+                                start = FinanceSpacing.medium, end = FinanceSpacing.medium,
+                                top = FinanceSpacing.small, bottom = if (floatingAction == null) 24.dp else 88.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(FinanceSpacing.medium),
+                            content = content,
+                        )
+                    }
+                    if (onRefresh != null) {
+                        PullToRefreshBox(
+                            isRefreshing = refreshing,
+                            onRefresh = onRefresh,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        ) {
+                            scrollColumn()
+                        }
+                    } else {
+                        Box(Modifier.fillMaxWidth().weight(1f)) {
+                            scrollColumn()
+                        }
+                    }
                 }
                 if (floatingAction != null) {
                     Box(Modifier.align(Alignment.BottomEnd).padding(FinanceSpacing.medium)) { floatingAction() }

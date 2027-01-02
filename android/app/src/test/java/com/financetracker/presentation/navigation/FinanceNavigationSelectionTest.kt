@@ -1,5 +1,6 @@
 package com.financetracker.presentation.navigation
 
+import com.financetracker.presentation.screens.shouldShowTopBarProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,5 +30,13 @@ class FinanceNavigationSelectionTest {
         assertFalse(shouldShowNavigation(hideNavigationBar = false, matchedIndex = -1, hasDestination = true))
         assertFalse(shouldShowNavigation(hideNavigationBar = true, matchedIndex = 1, hasDestination = true))
         assertFalse(shouldShowNavigation(hideNavigationBar = true, matchedIndex = -1, hasDestination = false))
+    }
+
+    @Test
+    fun showsProfileButtonOnlyOnRootMainTabs() {
+        assertTrue(shouldShowTopBarProfile(hasBack = false, inDetailOrEditor = false))
+        assertFalse(shouldShowTopBarProfile(hasBack = true, inDetailOrEditor = false))
+        assertFalse(shouldShowTopBarProfile(hasBack = false, inDetailOrEditor = true))
+        assertFalse(shouldShowTopBarProfile(hasBack = true, inDetailOrEditor = true))
     }
 }

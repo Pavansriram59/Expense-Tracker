@@ -139,22 +139,7 @@ internal fun DashboardScreen(
                         }
                     }
                 }
-                IconButton(onClick = onProfile) {
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = stringResource(R.string.open_profile),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
+                ProfileHeaderButton(onClick = onProfile)
             }
         },
     ) {
@@ -530,6 +515,31 @@ internal fun SettingsScreen(
     }
 }
 
+/** Returns true when a top-level tab should display the sticky top-right profile button. */
+internal fun shouldShowTopBarProfile(hasBack: Boolean, inDetailOrEditor: Boolean = false): Boolean =
+    !hasBack && !inDetailOrEditor
+
+/** Shared sticky top-right profile avatar button displayed across all primary bottom-nav tabs. */
+@Composable
+internal fun ProfileHeaderButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Person,
+                contentDescription = stringResource(R.string.open_profile),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
 @Composable
 internal fun FinanceScreen(
     @StringRes title: Int,
@@ -538,6 +548,8 @@ internal fun FinanceScreen(
     trailingAction: (@Composable () -> Unit)? = null,
     floatingAction: (@Composable () -> Unit)? = null,
     centerTitle: Boolean = onBack == null && leadingAction != null,
+    refreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     FinancePage(
@@ -547,6 +559,8 @@ internal fun FinanceScreen(
         trailingAction = trailingAction,
         floatingAction = floatingAction,
         centerTitle = centerTitle,
+        refreshing = refreshing,
+        onRefresh = onRefresh,
     ) { content() }
 }
 

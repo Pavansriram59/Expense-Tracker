@@ -16,6 +16,7 @@ import com.financetracker.domain.accounts.SessionExpired
 import com.financetracker.domain.transactions.LedgerFilter
 import com.financetracker.domain.transactions.LedgerRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -91,6 +92,10 @@ internal class GmailSyncViewModel @Inject constructor(
     }
 
     fun start(mode: String) = sync(GmailSyncRequest(UUID.randomUUID().toString(), mode))
+
+    /** Starts a bounded historical import; [toInclusive] is converted to exclusive `date_to`. */
+    fun startHistoricalRange(from: LocalDate, toInclusive: LocalDate) =
+        sync(buildHistoricalSyncRequest(UUID.randomUUID().toString(), from, toInclusive))
 
     fun resume(batch: GmailBatch) = sync(
         if (batch.status == "failed") {

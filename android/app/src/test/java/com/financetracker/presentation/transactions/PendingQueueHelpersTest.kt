@@ -39,6 +39,15 @@ class PendingQueueHelpersTest {
         assertEquals("Gmail, SMS", formatCandidateSources(listOf("GMAIL", "SMS", "GMAIL")))
     }
 
+    @Test
+    fun exposesOnlyPendingAndRejectedReviewTabsAndNormalizesConfirmed() {
+        assertEquals(listOf("PENDING", "REJECTED"), PendingReviewStatusTabs)
+        assertEquals("PENDING", normalizePendingReviewStatus("PENDING"))
+        assertEquals("PENDING", normalizePendingReviewStatus("CONFIRMED"))
+        assertEquals("REJECTED", normalizePendingReviewStatus("REJECTED"))
+        assertEquals("REJECTED", normalizePendingReviewStatus("DUPLICATE"))
+    }
+
     private fun candidate(id: String, date: String) = Candidate(
         id = id,
         version = 1,

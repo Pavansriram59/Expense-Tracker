@@ -51,6 +51,8 @@ import com.financetracker.presentation.components.FinanceTextField
 import com.financetracker.presentation.components.currencySymbol
 import com.financetracker.presentation.components.formatCurrencyAmount
 import com.financetracker.presentation.screens.FinanceScreen
+import com.financetracker.presentation.screens.ProfileHeaderButton
+import com.financetracker.presentation.screens.shouldShowTopBarProfile
 import com.financetracker.presentation.theme.financeColors
 import com.financetracker.R
 
@@ -74,6 +76,7 @@ internal fun SplitsRoute(
     onBack: (() -> Unit)?,
     onOpenFriend: (String) -> Unit = {},
     onOpenGroup: (String) -> Unit = {},
+    onProfile: (() -> Unit)? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     var editor by remember(state.signedIn) { mutableStateOf<Editor?>(null) }
@@ -96,13 +99,19 @@ internal fun SplitsRoute(
         editor = if (saved.refreshFailed) null else (editor as? Editor.Contact)?.returnTo
     }
 
+    val showProfile = onProfile != null && shouldShowTopBarProfile(hasBack = onBack != null)
     FinanceScreen(
         title = R.string.split_expenses,
         onBack = onBack,
-        trailingAction = if (state.signedIn) ({
-            FinanceOverflowMenu(
-                listOf(FinanceMenuAction("Refresh", enabled = !busy, onClick = { model.refresh() })),
-            )
+        trailingAction = if (state.signedIn || showProfile) ({
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state.signedIn) {
+                    FinanceOverflowMenu(
+                        listOf(FinanceMenuAction("Refresh", enabled = !busy, onClick = { model.refresh() })),
+                    )
+                }
+                if (showProfile && onProfile != null) ProfileHeaderButton(onClick = onProfile)
+            }
         }) else null,
     ) {
         if (!state.signedIn) {

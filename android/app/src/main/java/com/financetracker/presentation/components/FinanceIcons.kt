@@ -908,6 +908,28 @@ internal val CancelCircleOutlineIcon: ImageVector by lazy {
     }
 }
 
+/** Calendar outline icon for custom date-range imports. */
+internal val CalendarOutlineIcon: ImageVector by lazy {
+    buildLineIcon("CalendarOutlineIcon") {
+        roundedBox(3.5f, 5f, 20.5f, 20f, 2f)
+        moveTo(3.5f, 10f)
+        lineTo(20.5f, 10f)
+        moveTo(8f, 3f)
+        lineTo(8f, 7f)
+        moveTo(16f, 3f)
+        lineTo(16f, 7f)
+    }
+}
+
+/** Downward chevron outline icon for expandable rows. */
+internal val ChevronDownIcon: ImageVector by lazy {
+    buildLineIcon("ChevronDownIcon") {
+        moveTo(6f, 9.5f)
+        lineTo(12f, 15.5f)
+        lineTo(18f, 9.5f)
+    }
+}
+
 private fun PathBuilder.roundedBox(left: Float, top: Float, right: Float, bottom: Float, r: Float) {
     moveTo(left + r, top)
     lineTo(right - r, top)

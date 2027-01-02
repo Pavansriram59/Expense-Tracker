@@ -10,13 +10,18 @@ import com.financetracker.domain.accounts.AccountSessions
 import com.financetracker.domain.accounts.AccountType
 import com.financetracker.domain.accounts.SessionExpired
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.inject.Inject
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 
 internal sealed interface AccountEditor {
     data class Create(val initialType: AccountType = AccountType.BANK) : AccountEditor
@@ -189,11 +194,26 @@ internal class AccountsViewModel @Inject constructor(
                 mutableState.update { it.copy(error = "Your session ended. Sign in again.") }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                mutableState.update { it.copy(error = error) }
+            } catch (failure: Exception) {
+                mutableState.update { it.copy(error = describeError(failure, error)) }
             } finally {
                 mutableState.update { it.copy(busy = false) }
             }
         }
+    }
+
+    private fun describeError(failure: Exception, fallback: String): String = when (failure) {
+        is HttpException -> when (failure.code()) {
+            401 -> "Invalid email or password."
+            422 -> "Enter a valid email and password."
+            429 -> "Too many attempts. Please wait and try again."
+            in 500..599 -> "Server error (${failure.code()}). Please try again shortly."
+            else -> "$fallback (HTTP ${failure.code()})"
+        }
+        is SocketTimeoutException -> "Server took too long to respond. Try again."
+        is UnknownHostException -> "Cannot reach server. Check your internet connection."
+        is SSLException -> "Secure connection failed. Check your device date and time."
+        is IOException -> "Network error. Check your connection and try again."
+        else -> "$fallback (${failure::class.simpleName ?: "Unknown error"})"
     }
 }

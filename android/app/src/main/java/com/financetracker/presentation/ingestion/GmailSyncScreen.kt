@@ -2,10 +2,17 @@ package com.financetracker.presentation.ingestion
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,10 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,7 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.financetracker.R
 import com.financetracker.data.ingestion.GmailBatch
 import com.financetracker.data.ingestion.GmailStatus
-import com.financetracker.data.ingestion.GmailSyncRequest
+import com.financetracker.domain.transactions.IstZone
+import com.financetracker.presentation.components.CalendarOutlineIcon
+import com.financetracker.presentation.components.ChevronDownIcon
 import com.financetracker.presentation.components.FinanceLoadingState
 import com.financetracker.presentation.components.FinanceMessage
 import com.financetracker.presentation.components.MailOutlineIcon
@@ -93,7 +103,7 @@ internal fun formatBatchStats(batch: GmailBatch): String = buildList {
     }
 }.joinToString(" · ")
 
-/** Renders the redesigned Soft Grouped List Gmail connection destination with all backend states. */
+/** Renders the streamlined Soft Grouped List Gmail connection destination with pull-to-refresh. */
 @Composable
 internal fun GmailSyncRoute(
     model: GmailSyncViewModel,
@@ -116,7 +126,8 @@ internal fun GmailSyncRoute(
         onRefresh = model::refresh,
         onConnect = model::openConsent,
         onDisconnect = model::disconnect,
-        onStart = model::start,
+        onSyncNew = { model.start("incremental") },
+        onImportRange = model::startHistoricalRange,
         onRetry = model::retry,
         onResume = model::resume,
         onAccounts = onAccounts,
@@ -132,7 +143,8 @@ internal fun GmailSyncContent(
     onRefresh: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
-    onStart: (String) -> Unit,
+    onSyncNew: () -> Unit,
+    onImportRange: (LocalDate, LocalDate) -> Unit,
     onRetry: () -> Unit,
     onResume: (GmailBatch) -> Unit,
     onAccounts: () -> Unit,
@@ -146,21 +158,12 @@ internal fun GmailSyncContent(
     FinanceScreen(
         title = R.string.gmail_connection,
         onBack = onBack,
-        trailingAction = {
-            if (state.signedIn) {
-                IconButton(onClick = onRefresh, enabled = !state.busy) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = stringResource(R.string.gmail_refresh_status),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-        },
+        refreshing = state.busy && state.progress == null,
+        onRefresh = if (state.signedIn) onRefresh else null,
     ) {
         if (browserUnavailable) FinanceMessage("No browser could open Google authorization.", error = true)
         state.message?.let { FinanceMessage(it) }
-        if (state.busy) FinanceLoadingState("Working…")
+        if (state.busy && state.progress != null) FinanceLoadingState("Working…")
 
         if (state.signedIn) {
             GmailStatusCard(
@@ -174,8 +177,8 @@ internal fun GmailSyncContent(
                 status = status,
                 canSync = canSync,
                 hasRetry = state.retry != null,
-                onSyncNew = { onStart("incremental") },
-                onImportRecent = { onStart("historical") },
+                onSyncNew = onSyncNew,
+                onImportRange = onImportRange,
                 onRetry = onRetry,
             )
 
@@ -243,6 +246,8 @@ private fun GmailStatusCard(
         "revocation_pending" -> Triple("Revocation pending", colors.surfaceContainerHigh, colors.onSurfaceVariant)
         else -> Triple("Unavailable", colors.surfaceContainerHigh, colors.onSurfaceVariant)
     }
+    val formattedLastSync = remember(lastSuccess) { formatLastSync(lastSuccess) }
+
     SettingsGroupCard {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -274,7 +279,7 @@ private fun GmailStatusCard(
                         color = colors.onSurface,
                     )
                     Text(
-                        text = stringResource(R.string.gmail_last_sync, lastSuccess ?: "Never"),
+                        text = stringResource(R.string.gmail_last_sync, formattedLastSync),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         maxLines = 2,
@@ -300,82 +305,289 @@ private fun GmailStatusCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ImportTransactionsCard(
     status: String?,
     canSync: Boolean,
     hasRetry: Boolean,
     onSyncNew: () -> Unit,
-    onImportRecent: () -> Unit,
+    onImportRange: (LocalDate, LocalDate) -> Unit,
     onRetry: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val today = remember { LocalDate.now(IstZone) }
+    var expanded by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var dateFrom by remember { mutableStateOf<LocalDate?>(today.minusDays(6)) }
+    var dateTo by remember { mutableStateOf<LocalDate?>(today) }
+
+    val validation = remember(dateFrom, dateTo, today) { validateImportRange(dateFrom, dateTo, today) }
+    val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "range-chevron")
+    val rangeSubtitle = when (validation) {
+        is ImportRangeValidation.Valid -> {
+            val label = formatImportRange(validation.from.toString(), validation.toInclusive.toString())
+            val unit = if (validation.days == 1L) "day" else "days"
+            "$label · ${validation.days} $unit"
+        }
+        is ImportRangeValidation.Invalid -> "Invalid range"
+        ImportRangeValidation.Incomplete -> stringResource(R.string.gmail_pick_date_range)
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(FinanceSpacing.small)) {
-        SettingsSectionHeader(stringResource(R.string.gmail_section_import))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            SettingsSectionHeader(stringResource(R.string.gmail_section_import))
+            Text(
+                text = stringResource(R.string.gmail_pull_to_refresh_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
         SettingsGroupCard {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val helperText = when {
-                    !canSync && status == "reauthorization_required" -> stringResource(R.string.gmail_reconnect_to_sync)
-                    !canSync && status == "disconnected" -> stringResource(R.string.gmail_connect_to_sync)
-                    else -> null
-                }
-                helperText?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val pillColors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colors.surfaceContainer,
-                        contentColor = colors.onSurface,
-                        disabledContainerColor = colors.surfaceContainer,
-                        disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
-                    )
+                    val helperText = when {
+                        !canSync && status == "reauthorization_required" -> stringResource(R.string.gmail_reconnect_to_sync)
+                        !canSync && status == "disconnected" -> stringResource(R.string.gmail_connect_to_sync)
+                        else -> null
+                    }
+                    helperText?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
                     Button(
                         onClick = onSyncNew,
                         enabled = canSync && !hasRetry,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = pillColors,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Box(Modifier.size(8.dp))
                         Text(
                             text = stringResource(R.string.gmail_sync_new),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                     }
-                    Button(
-                        onClick = onImportRecent,
-                        enabled = canSync && !hasRetry,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = pillColors,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.gmail_import_last_7_days),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    Text(
+                        text = stringResource(R.string.gmail_sync_new_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                    if (hasRetry) {
+                        TextButton(
+                            onClick = onRetry,
+                            enabled = canSync,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) {
+                            Text("Retry import")
+                        }
                     }
                 }
-                if (hasRetry) {
-                    TextButton(onClick = onRetry, enabled = canSync) {
-                        Text("Retry import")
+
+                SettingsGroupDivider()
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { expanded = !expanded }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = CalendarOutlineIcon,
+                            contentDescription = null,
+                            tint = colors.onSurface,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.gmail_import_date_range),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            color = colors.onSurface,
+                        )
+                        Text(
+                            text = rangeSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = ChevronDownIcon,
+                        contentDescription = if (expanded) "Collapse date range" else "Expand date range",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp).rotate(chevronRotation),
+                    )
+                }
+
+                AnimatedVisibility(visible = expanded) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            ImportRangePreset.entries.forEach { preset ->
+                                val (presetFrom, presetTo) = preset.resolve(today)
+                                val selected = dateFrom == presetFrom && dateTo == presetTo
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        dateFrom = presetFrom
+                                        dateTo = presetTo
+                                    },
+                                    label = { Text(preset.label, style = MaterialTheme.typography.labelMedium) },
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            DateFieldBox(
+                                label = stringResource(R.string.gmail_date_from_label),
+                                date = dateFrom,
+                                modifier = Modifier.weight(1f),
+                                onClick = { showDatePicker = true },
+                            )
+                            DateFieldBox(
+                                label = stringResource(R.string.gmail_date_to_label),
+                                date = dateTo,
+                                modifier = Modifier.weight(1f),
+                                onClick = { showDatePicker = true },
+                            )
+                        }
+
+                        val isError = validation is ImportRangeValidation.Invalid
+                        val helperBannerText = when (validation) {
+                            is ImportRangeValidation.Valid -> {
+                                val unit = if (validation.days == 1L) "day" else "days"
+                                "${validation.days} $unit selected (max $MaxHistoricalImportDays days per import)."
+                            }
+                            is ImportRangeValidation.Invalid -> validation.message
+                            ImportRangeValidation.Incomplete -> "Select both a start date and an end date."
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isError) colors.errorContainer.copy(alpha = 0.65f) else colors.surfaceContainer,
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = helperBannerText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isError) colors.onErrorContainer else colors.onSurfaceVariant,
+                            )
+                        }
+
+                        val validRange = validation as? ImportRangeValidation.Valid
+                        val ctaLabel = when {
+                            validRange != null ->
+                                "Import ${formatImportRange(validRange.from.toString(), validRange.toInclusive.toString())}"
+                            isError -> "Choose a valid date range"
+                            else -> "Select a date range"
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (validRange != null) onImportRange(validRange.from, validRange.toInclusive)
+                            },
+                            enabled = canSync && !hasRetry && validRange != null,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (canSync && !hasRetry && validRange != null) colors.primary else colors.outlineVariant,
+                            ),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                text = ctaLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+
+    if (showDatePicker) {
+        GmailDateRangeSheet(
+            initialFrom = dateFrom,
+            initialTo = dateTo,
+            today = today,
+            onDismiss = { showDatePicker = false },
+            onApply = { from, to ->
+                dateFrom = from
+                dateTo = to
+                showDatePicker = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun DateFieldBox(
+    label: String,
+    date: LocalDate?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .border(1.dp, colors.outlineVariant, RoundedCornerShape(10.dp))
+                .background(colors.surfaceContainer)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = date?.format(MonthDayYearFormatter) ?: "Select",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = if (date != null) colors.onSurface else colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -449,7 +661,7 @@ private fun GmailBatchRow(batch: GmailBatch, canSync: Boolean, onResume: () -> U
         }
         batch.retryAt?.let {
             Text(
-                text = "Retry after $it",
+                text = "Retry after ${formatLastSync(it)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
@@ -468,7 +680,7 @@ private fun GmailBatchRow(batch: GmailBatch, canSync: Boolean, onResume: () -> U
 
 private val PreviewGmailState = GmailSyncState(
     signedIn = true,
-    status = GmailStatus("reauthorization_required", lastSuccess = null),
+    status = GmailStatus("connected", lastSuccess = "2027-01-02T05:31:07.677690Z"),
     recent = listOf(
         GmailBatch(
             id = "b1",
@@ -510,7 +722,8 @@ private fun GmailSyncPreview() {
             onRefresh = {},
             onConnect = {},
             onDisconnect = {},
-            onStart = {},
+            onSyncNew = {},
+            onImportRange = { _, _ -> },
             onRetry = {},
             onResume = {},
             onAccounts = {},

@@ -47,6 +47,7 @@ internal sealed interface LedgerPanel {
 
 internal data class LedgerState(
     val signedIn: Boolean = false,
+    val owner: String? = null,
     val pending: Boolean = false,
     val status: String = "PENDING",
     val page: Int = 1,
@@ -92,7 +93,7 @@ internal class LedgerViewModel @Inject constructor(
         operation?.cancel()
         refresh?.cancel()
         session = active
-        mutable.value = LedgerState(signedIn = active != null, pending = state.value.pending)
+        mutable.value = LedgerState(signedIn = active != null, owner = active?.owner, pending = state.value.pending)
         if (active != null) {
             accountObserver = viewModelScope.launch {
                 accounts.accounts(active.owner)

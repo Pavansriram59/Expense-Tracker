@@ -115,8 +115,8 @@ class MainActivity : ComponentActivity() {
                     else -> key(session?.owner) {
                         val ledgerState by ledgerViewModel.state.collectAsStateWithLifecycle()
                         FinanceNavigation(
-                            ledgerContent = { pending, onPending, onAccounts, onBack, onSplit ->
-                                LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit)
+                            ledgerContent = { pending, onPending, onAccounts, onBack, onSplit, onProfile ->
+                                LedgerRoute(ledgerViewModel, pending, onPending, onAccounts, onBack, onSplit, onProfile)
                             },
                             accountsContent = { back -> AccountsRoute(accountsViewModel, onBack = back) },
                             dashboardContent = { pending, splits, accounts, transactions, onInsights, recurring, profile, search, onAdd ->
@@ -232,7 +232,9 @@ class MainActivity : ComponentActivity() {
                                     onBack = back,
                                 )
                             },
-                            budgetsContent = { accounts, goals -> BudgetsRoute(planningViewModel, accounts, goals) },
+                            budgetsContent = { accounts, goals, onProfile ->
+                                BudgetsRoute(planningViewModel, accounts, goals, onProfile)
+                            },
                             goalsContent = { accounts, back, history ->
                                 GoalsRoute(planningViewModel, accounts, back) { history(it.id, it.currency) }
                             },
@@ -240,7 +242,7 @@ class MainActivity : ComponentActivity() {
                                 HistoryRoute(planningViewModel, id, currency, accounts, back)
                             },
                             recurringContent = { accounts, back -> RecurringRoute(planningViewModel, accounts, back) },
-                            profileContent = { onAccounts, onGmail, onPending, onOpenTransactions ->
+                            profileContent = { onAccounts, onGmail, onOpenTransactions ->
                                 LaunchedEffect(session) {
                                     if (session != null && gmailState.status == null && !gmailState.busy) {
                                         gmailViewModel.refresh()
@@ -255,7 +257,6 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onAccounts = onAccounts,
                                     onGmail = onGmail,
-                                    onPending = onPending,
                                     onOpenTransactions = onOpenTransactions,
                                     gmailStatus = gmailState.status?.status,
                                     pendingSyncCount = ledgerState.localChanges.size,
@@ -267,7 +268,7 @@ class MainActivity : ComponentActivity() {
                             returnToDashboard = gmailState.navigateToDashboard,
                             onReturnedToDashboard = gmailViewModel::consumedDashboardNavigation,
                             hideNavigationBar = ledgerState.panel is LedgerPanel.Editor,
-                            splitsContent = { transactionId, onAccounts, onBack, onOpenFriend, onOpenGroup ->
+                            splitsContent = { transactionId, onAccounts, onBack, onOpenFriend, onOpenGroup, onProfile ->
                                 SplitsRoute(
                                     splitsViewModel,
                                     onAccounts,
@@ -280,6 +281,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenFriend = onOpenFriend,
                                     onOpenGroup = onOpenGroup,
+                                    onProfile = onProfile,
                                 )
                             },
                             friendDetailContent = { friendId, onBack ->
