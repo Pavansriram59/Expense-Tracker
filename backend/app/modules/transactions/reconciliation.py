@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.exceptions import ConflictException
 from app.modules.accounts.models import Account
+from app.modules.accounts.service import ensure_suffix_account
 from app.modules.finance_periods import IST
 from app.modules.ingestion.contracts import (
     NormalizedTransaction, ObservationFacts, SourceMetadata, normalize,
@@ -18,6 +19,7 @@ from app.modules.ingestion.contracts import (
 from app.modules.ingestion.repository import CandidateRepository, PendingCandidate
 from app.modules.ingestion.service import StructuredAdapter
 from app.modules.recurring import matching as recurring
+from app.modules.transactions.categorization import resolve_category
 from app.modules.transactions.models import Transaction
 from app.modules.transactions.queries import SOURCE_LABELS, owned_candidate, owned_transaction
 from app.modules.transactions.reconciliation_rules import IMPORT_SOURCES, Match, classify
@@ -79,7 +81,7 @@ async def _resolve_auto_post_account(
 
 
 async def _maybe_auto_post(db: AsyncSession, row: PendingCandidate) -> None:
-    """Auto-post only complete, unambiguous, high-confidence independent payments."""
+    """Auto-post structurally valid independent payments; flag low-confidence rows for review."""
     facts = NormalizedTransaction.model_validate(row.facts)
     threshold = Decimal(str(get_settings().AUTO_POST_MIN_CONFIDENCE))
     if (
@@ -88,18 +90,21 @@ async def _maybe_auto_post(db: AsyncSession, row: PendingCandidate) -> None:
         or facts.direction not in {"debit", "credit"}
         or facts.amount <= 0
         or facts.timestamp is None
-        or facts.parse_confidence < threshold
     ):
         return
+    await ensure_suffix_account(db, row.owner_id, facts.currency, facts.account_reference)
     account = await _resolve_auto_post_account(db, row.owner_id, facts)
     if account is None:
         return
+    tx_type = "EXPENSE" if facts.direction == "debit" else "INCOME"
+    category, _ = await resolve_category(db, row.owner_id, tx_type, facts.merchant)
     draft = Draft(
-        transaction_type="EXPENSE" if facts.direction == "debit" else "INCOME",
+        transaction_type=tx_type,
         account_id=account.id,
         amount=f"{facts.amount:.2f}",
         currency=facts.currency,
         transaction_date=facts.timestamp,
+        category=category,
         description=facts.merchant,
     )
     recurring_options = await recurring.import_matches(db, row.owner_id, facts)
@@ -110,13 +115,16 @@ async def _maybe_auto_post(db: AsyncSession, row: PendingCandidate) -> None:
     ]
     if recurring_options and (len(strong) != 1 or any(item.posting for item in recurring_options)):
         return
+    reasons = ["AUTO_POSTED"]
+    if facts.parse_confidence < threshold:
+        reasons.append("LOW_CONFIDENCE")
     posting = await new_transaction(db, row.owner_id, draft, facts.amount)
     if strong:
         recurring.link(strong[0].occurrence, posting)
     row.reviewed_draft = draft.model_dump(mode="json")
     row.transaction_id = posting.id
     row.status = "CONFIRMED"
-    row.reconciliation = {"method": "AUTOMATIC", "reasons": ["AUTO_POSTED"]}
+    row.reconciliation = {"method": "AUTOMATIC", "reasons": reasons}
     row.version += 1
     await append_revision(db, posting, "CREATE", row.id)
 

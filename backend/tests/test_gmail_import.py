@@ -391,5 +391,11 @@ async def test_gmail_sync_creates_unique_accounts_and_uses_upi_payee_name(
     assert len((await client.get(f"{ROOT}/accounts", headers=headers)).json()) == 2
 
     candidates = (await client.get(CANDIDATES, headers=headers)).json()["items"]
-    merchants = {row["message_id"]: row["facts"]["merchant"] for row in candidates}
-    assert merchants == {"upi-1": "DEMO SHOP", "upi-2": "billing@icici", "card-1": "SAMPLE BOOKS"}
+    assert {row["message_id"]: row["facts"]["merchant"] for row in candidates} == {
+        "card-1": "SAMPLE BOOKS",
+    }
+    posted = (await client.get(f"{ROOT}/transactions", headers=headers)).json()["items"]
+    assert {row["description"]: row["transaction_date"] for row in posted} == {
+        "DEMO SHOP": "2026-12-28T18:30:00Z",
+        "billing@icici": "2026-12-28T18:30:00Z",
+    }

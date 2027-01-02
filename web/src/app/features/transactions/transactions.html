@@ -2,6 +2,7 @@
   <h1>Transactions</h1>
   <div class="flex flex-wrap gap-2">
     @if (!store.demo) {
+      <button type="button" hlmButton data-variant="outline" (click)="deleteAll()">Delete all</button>
       <button type="button" hlmButton data-variant="outline" (click)="transfer()" [disabled]="!choices.value()?.accounts?.length">Transfer funds</button>
     }
     <button type="button" hlmButton data-variant="primary" (click)="edit()"
@@ -51,10 +52,24 @@
           @for (row of rows(); track row.id) {
             @let warning = badgeFor(row);
             @let adjustment = isAdjustmentRow(row);
+            @let share = personalShare(row);
             <tr hlmTr role="row">
               <td hlmTd role="cell" class="description">
-                <strong>{{ row.name }}</strong>
-                @if (row.direction !== 'Transfer') { <small>{{ categoryName(row.categoryId) }}</small> }
+                <span class="description-title">
+                  <strong>{{ row.name }}</strong>
+                  @if (share !== null) {
+                    <span class="split-indicator" [attr.title]="'Split transaction · Your share ' + inr(share, row.currency)">
+                      <fa-icon [icon]="splitIcon" aria-hidden="true" />
+                      <span class="sr-only">Split transaction</span>
+                    </span>
+                  }
+                  @if (row.needsCheck) {
+                    <span hlmBadge variant="warning" title="Imported with low parsing confidence — tap Edit to verify">Check</span>
+                  }
+                </span>
+                @if (row.direction !== 'Transfer') {
+                  <small>{{ categoryName(row.categoryId) }}@if (share !== null) { · Your share {{ inr(share, row.currency) }}}</small>
+                }
                 @if (warning) {
                   <div class="review-warning"><span hlmBadge variant="warning">{{ warning }}</span></div>
                 }

@@ -26,6 +26,8 @@ export interface Draft {
 }
 export interface WireTransaction extends Draft {
   id: string; version: number; status: 'CONFIRMED' | 'VOIDED'; original_amount: string;
+  personal_amount?: string | null;
+  needs_check?: boolean;
   sources: { source: WireSource }[];
 }
 interface WireCandidate {
@@ -49,6 +51,8 @@ export interface DashboardResponse extends Month {
 }
 export interface LedgerRow extends Transaction {
   version?: number; currency?: string; draft?: Draft; sources?: Source[]; occurredAt?: string;
+  personalAmount?: number | null;
+  needsCheck?: boolean;
 }
 export interface ReviewCandidate extends LedgerRow {
   version: number; currency: string; confidence: number; reference: string | null;
@@ -66,7 +70,9 @@ export function ledgerRow(row: WireTransaction): LedgerRow {
     amount: paise(row.amount), accountId: row.account_id, categoryId: row.category ?? '',
     direction: row.transaction_type === 'TRANSFER' ? 'Transfer' : row.transaction_type === 'INCOME' ? 'Income' : 'Expense',
     date: formatIstIsoDate(row.transaction_date), source: sources[0] ?? 'Manual', sources,
-    occurredAt: row.transaction_date, status: row.status === 'VOIDED' ? 'Voided' : 'Posted', version: row.version, currency: row.currency, draft: row,
+    occurredAt: row.transaction_date, status: row.status === 'VOIDED' ? 'Voided' : 'Posted', version: row.version, currency: row.currency,
+    personalAmount: row.personal_amount != null ? paise(row.personal_amount) : null,
+    needsCheck: row.needs_check === true, draft: row,
   };
 }
 
@@ -178,6 +184,10 @@ export class FinanceApi {
   }
   /** Void a posted entry using the backend reversal rules. */
   void(id: string) { return this.http.delete<WireTransaction>(apiRoot + '/transactions/' + id); }
+  /** Delete all owner transactions, candidates, and splits for testing reset. */
+  deleteAll() {
+    return this.http.delete<{ deleted_transactions: number; deleted_candidates: number }>(apiRoot + '/transactions');
+  }
   /** Explicitly confirm a reviewed candidate. */
   confirm(id: string, version: number, draft: Draft, separate = false, occurrence?: string) {
     return this.decide(id, { version, action: 'CONFIRM', draft, ...(separate ? { allow_separate: true } : {}),

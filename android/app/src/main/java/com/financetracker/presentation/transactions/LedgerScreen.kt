@@ -62,6 +62,7 @@ import com.financetracker.presentation.components.FinancePage
 import com.financetracker.presentation.components.FinanceSheet
 import com.financetracker.presentation.components.FinanceSkeleton
 import com.financetracker.presentation.components.IncomeArrowIcon
+import com.financetracker.presentation.components.SplitBranchIcon
 import com.financetracker.presentation.components.TransferArrowIcon
 import com.financetracker.presentation.components.formatCurrencyAmount
 import com.financetracker.presentation.screens.FinanceScreen
@@ -180,6 +181,7 @@ internal fun LedgerRoute(
     var adding by remember { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
     var confirmDeletePosting by remember { mutableStateOf<Posting?>(null) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
     var categoryTarget by remember { mutableStateOf<Posting?>(null) }
     val notice = state.notice
     LaunchedEffect(notice) {
@@ -237,6 +239,13 @@ internal fun LedgerRoute(
                     ),
                 )
             }
+            add(
+                FinanceMenuAction(
+                    label = "Delete all transactions",
+                    enabled = !state.busy,
+                    onClick = { confirmDeleteAll = true },
+                ),
+            )
         }
         else -> emptyList()
     }
@@ -348,6 +357,17 @@ internal fun LedgerRoute(
             onConfirm = {
                 confirmDeletePosting = null
                 model.void(target)
+            },
+        )
+    }
+    if (confirmDeleteAll) {
+        LedgerConfirmation(
+            title = "Delete all transactions?",
+            message = "This permanently deletes all transactions, pending review items, and split allocations, and resets account balances to their opening balances.",
+            onDismiss = { confirmDeleteAll = false },
+            onConfirm = {
+                confirmDeleteAll = false
+                model.deleteAll()
             },
         )
     }
@@ -563,14 +583,43 @@ internal fun CompactTransactionRow(
             onClick = onCategoryClick,
             enabled = enabled,
         )
-        Text(
-            text = payee,
+        Column(
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = payee,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (posting.personalAmountMinor != null) {
+                    Icon(
+                        imageVector = SplitBranchIcon,
+                        contentDescription = "Split transaction",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                if (posting.needsCheck) {
+                    FinanceBadge("Check", financeColors.warning)
+                }
+            }
+            posting.personalAmountMinor?.let { share ->
+                Text(
+                    text = "Your share: ${formatCurrencyAmount(posting.currency, formatMinorUnits(share))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
         Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -672,6 +721,13 @@ private fun PostingDetails(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        posting.personalAmountMinor?.let { share ->
+            Text(
+                text = "Your share: ${formatCurrencyAmount(posting.currency, formatMinorUnits(share))}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         if (posting.kind != LedgerKind.TRANSFER) {
             val visual = categoryVisual(posting.kind, posting.category)
             val displayCategory = when {

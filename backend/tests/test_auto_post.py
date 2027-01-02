@@ -159,12 +159,10 @@ async def test_incomplete_low_confidence_adjustments_and_unmapped_stay_pending(
     cases = [
         ("missing-direction", {"direction": None}),
         ("missing-timestamp", {"timestamp": None}),
-        ("low-confidence", {"confidence": "0.55"}),
-        ("unmapped-account", {"account_reference": "9999"}),
+        ("missing-account", {"account_reference": None}),
         ("archived-account", {"account_reference": "8888"}),
         ("refund-item", {"kind": "refund", "direction": "credit"}),
         ("reversal-item", {"kind": "reversal", "direction": "credit"}),
-        ("wrong-currency", {"currency": "USD"}),
     ]
     for identifier, kwargs in cases:
         row = await post_sms(client, headers, identifier, **kwargs)

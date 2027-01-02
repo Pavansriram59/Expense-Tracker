@@ -22,6 +22,8 @@ internal data class Posting(
     val version: Int,
     val voided: Boolean,
     val sources: List<String>,
+    val personalAmountMinor: Long? = null,
+    val needsCheck: Boolean = false,
 )
 
 /** The visible disposition of a local transaction; only synchronized rows are canonical. */
@@ -152,6 +154,8 @@ internal interface LedgerRepository {
     /** Explicitly discard a rejected chain only; an in-flight write cannot be discarded. */
     suspend fun discard(session: AccountSession, change: LocalTransactionChange)
     suspend fun void(session: AccountSession, id: String)
+    /** Permanently delete all owner transactions, candidates, and linked splits for testing. */
+    suspend fun deleteAll(session: AccountSession)
     suspend fun review(session: AccountSession, id: String, version: Int, draft: PostingDraft)
     suspend fun matches(session: AccountSession, id: String): List<CandidateMatch>
     suspend fun decide(session: AccountSession, id: String, decision: CandidateDecision): String?

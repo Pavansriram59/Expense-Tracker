@@ -98,6 +98,22 @@ Each login creates a session serialized by its PostgreSQL row lock during refres
 | Column | Type | Constraints | Description |
 |---|---|---|---|
 | `id` | `UUID` | `PRIMARY KEY` | Session identifier included in new JWTs |
+
+#### `merchant_category_rules` (migration `0019_merchant_category_rules`)
+
+Owner-scoped learned rules mapping a normalized payee/VPA and direction (`EXPENSE` / `INCOME`) to a user-confirmed category label. Updated automatically whenever a user edits a non-transfer transaction's category.
+
+| Column | Type | Constraints | Description |
+|---|---|---|---|
+| `id` | `UUID` | `PRIMARY KEY` | Rule UUID |
+| `user_id` | `UUID` | `NOT NULL REFERENCES users(id) ON DELETE CASCADE` | Owner user |
+| `direction` | `VARCHAR(8)` | `NOT NULL` | `INCOME` or `EXPENSE` |
+| `normalized_payee` | `VARCHAR(200)` | `NOT NULL` | Normalized merchant name or UPI VPA (preserves `@handle`) |
+| `category` | `VARCHAR(80)` | `NOT NULL` | User-chosen category label |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | First learned timestamp |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | Last updated timestamp |
+
+Unique constraint: `uq_merchant_category_rule` on `(user_id, direction, normalized_payee)`.
 | `user_id` | `UUID` | `NOT NULL REFERENCES users(id) ON DELETE CASCADE` | Session owner |
 | `expires_at` | `TIMESTAMPTZ` | `NOT NULL` | Fixed session deadline |
 | `revocation_reason` | `VARCHAR(16)` | Nullable | Logout, reuse, inactive account, or an ambiguous legacy family |

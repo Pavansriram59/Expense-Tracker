@@ -19,6 +19,7 @@ import { FinanceStore } from '../../state/finance-store';
 import { GmailDemo } from '../../mocks/gmail-demo';
 import { openDetails } from '../../shared/details';
 import { entities, openEditor, options } from '../../shared/editor';
+import { icons } from '../../shared/icons';
 import { StateMessage } from '../../shared/state-message';
 import {
   ReviewContext,
@@ -47,6 +48,7 @@ export class Transactions {
   readonly inr = inr;
   protected readonly searchIcon = faMagnifyingGlass;
   protected readonly moreIcon = faEllipsis;
+  protected readonly splitIcon = icons.splits;
   readonly query = signal('');
   readonly directionOptions = [{ value: '', label: 'All types' }, ...options(this.store.demo
     ? ['Income', 'Expense'] : ['Income', 'Expense', 'Transfer'])];
@@ -199,6 +201,12 @@ export class Transactions {
     return this.store.demo ? this.store.data().categories.find(row => row.id === id)?.name ?? 'Uncategorized' : id || 'Uncategorized';
   }
 
+  /** Return the owner's personal share in paise only when the transaction is linked to a split bill. */
+  personalShare(row: LedgerRow): number | null {
+    if (this.store.demo) return this.store.splitFor(row.id) ? this.store.personalAmount(row) : null;
+    return row.personalAmount ?? null;
+  }
+
   /** Format a transaction date or timestamp in IST without a timezone suffix. */
   formatDate(value: string): string {
     return formatIstDate(value);
@@ -258,6 +266,19 @@ export class Transactions {
   /** Open a two-account transfer editor. */
   transfer(): void { this.editLive(undefined, true); }
 
+  /** Confirm deleting all transactions, candidates, and linked splits for testing. */
+  deleteAll(): void {
+    openEditor(this.dialog, {
+      title: 'Delete all transactions?', action: 'Delete all', fields: [], destructive: true,
+      message: 'This permanently deletes all transactions, pending review items, and split allocations, and resets account balances to their opening balances.',
+      save: async () => {
+        await firstValueFrom(this.api.deleteAll());
+        this.page.set(1);
+        this.refreshReview();
+      },
+    });
+  }
+
   /** Confirm voiding; the server reverses the account effects. */
   voidRow(row: LedgerRow): void {
     openEditor(this.dialog, {
@@ -311,7 +332,9 @@ export class Transactions {
     return [
       { label: 'Date', value: formatIstIsoDate(row.occurredAt ?? row.date) }, { label: 'Account', value: this.accountName(row) },
       ...(row.draft?.to_account_id ? [{ label: 'Destination', value: this.accountName({ ...row, accountId: row.draft.to_account_id }) }] : []),
-      { label: 'Amount', value: inr(row.amount, row.currency) }, { label: 'Type', value: row.direction },
+      { label: 'Amount', value: inr(row.amount, row.currency) },
+      ...(row.personalAmount != null ? [{ label: 'Your share', value: inr(row.personalAmount, row.currency) }] : []),
+      { label: 'Type', value: row.direction },
       { label: 'Category', value: this.categoryName(row.categoryId) },
       { label: 'Sources', value: row.sources?.join(', ') || row.source }, { label: 'Status', value: row.status },
       { label: 'Revision', value: String(row.version ?? 1) },

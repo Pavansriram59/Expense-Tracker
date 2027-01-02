@@ -93,6 +93,12 @@ async def edit(
     return await service.update(db, owner.id, transaction_id, payload, key=key)
 
 
+@router.delete("")
+async def delete_all(owner: Owner, db: Database) -> dict[str, int]:
+    """Delete all transactions, candidates, and linked splits for the caller (testing reset)."""
+    return await service.delete_all(db, owner.id)
+
+
 @router.delete("/{transaction_id}")
 async def void(transaction_id: UUID, owner: Owner, db: Database) -> TransactionView:
     """Void a posting without erasing it."""

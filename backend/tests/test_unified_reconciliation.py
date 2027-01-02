@@ -9,7 +9,7 @@ from httpx import AsyncClient, Request, Response
 
 from tests.test_email_connections import BASE, GoogleMock, gmail as gmail_fixture, identity, link  # noqa: F401
 from tests.test_gmail_import import RANGE, message
-from tests.test_transactions import CANDIDATES, TX, account, balance, draft
+from tests.test_transactions import CANDIDATES, TX, balance, draft
 
 TIME = "2026-02-01T13:45:00Z"
 REFERENCE = "385602401234"
@@ -88,12 +88,17 @@ async def client_sessions(client: AsyncClient) -> tuple[dict[str, str], dict[str
 async def test_concurrent_ingestion_and_confirmation_feed_existing_split(
     gmail: tuple[AsyncClient, GoogleMock],
 ) -> None:
-    """Concurrent source arrivals and confirmations produce one gross expense and one split."""
+    """Concurrent source arrivals auto-post once, auto-link provenance, and feed the split."""
     client, google = gmail
     headers, second_client = await client_sessions(client)
     other = await identity(client)
     assert (await link(client, google, headers)).status_code == 200
-    bank = await account(client, headers, "Synthetic bank", "4000")
+    bank_res = await client.post("/api/v1/accounts", headers=headers, json={
+        "name": "Synthetic bank", "account_type": "BANK", "opening_balance": "4000",
+        "account_number_suffix": "4321",
+    })
+    assert bank_res.status_code == 201, bank_res.text
+    bank = bank_res.json()["id"]
     mock_mail(google, {"paired": alert("1200")})
     batch_id = str(uuid4())
     email_import, text = await asyncio.gather(
@@ -102,27 +107,18 @@ async def test_concurrent_ingestion_and_confirmation_feed_existing_split(
     assert email_import["staged"] == 1
     assert (await sms(client, headers, "paired-sms"))["id"] == text["id"]
     assert (await run_import(client, headers, str(uuid4())))["duplicates"] == 1
-    rows = await pending(client, second_client)
-    assert len(rows) == 1
-    row = rows[0]
-    assert {source["source"] for source in row["sources"]} == {"SMS", "GMAIL"}
-    assert any((source["reconciliation"] or {}).get("method") == "AUTOMATIC" for source in row["sources"])
-    assert (await client.get(f"{CANDIDATES}/{row['id']}/matches", headers=other)).status_code == 404
+    assert not await pending(client, second_client)
+    assert (await client.get(f"{CANDIDATES}/{text['id']}/matches", headers=other)).status_code == 404
     assert (await client.get(f"{BASE}/sync/{batch_id}", headers=other)).status_code == 404
     assert not (await client.get(f"{BASE}/sync", headers=other)).json()
     assert len((await client.get(f"{BASE}/sync", headers=headers)).json()) == 2
-    assert not (await client.get(TX, headers=headers)).json()["items"]
 
-    decision = {"action": "CONFIRM", "draft": draft(bank, "EXPENSE", "1200", transaction_date=TIME)}
-    first, replay = await asyncio.gather(
-        decide(client, headers, row, **decision), decide(client, second_client, row, **decision),
-    )
-    assert first.status_code == replay.status_code == 200, (first.text, replay.text)
-    assert first.json() == replay.json()
-    transaction_id = first.json()["transaction_id"]
-    assert not await pending(client, second_client)
+    items = (await client.get(TX, headers=second_client)).json()["items"]
+    assert len(items) == 1
+    transaction_id = items[0]["id"]
     posting = (await client.get(f"{TX}/{transaction_id}", headers=second_client)).json()
     assert {source["source"] for source in posting["sources"]} == {"SMS", "GMAIL"}
+    assert any((source["reconciliation"] or {}).get("method") == "AUTOMATIC" for source in posting["sources"])
     friend = await client.post("/api/v1/friends", headers=headers, json={"name": "Synthetic friend"})
     split = await client.post("/api/v1/splits", headers=headers, json={
         "transaction_id": transaction_id, "version": posting["version"],
@@ -140,18 +136,19 @@ async def test_late_gmail_observation_attaches_to_confirmed_sms(
     client, google = gmail
     headers = await identity(client)
     assert (await link(client, google, headers)).status_code == 200
-    bank = await account(client, headers, "Synthetic bank", "2000")
     original = await sms(client, headers, "previous-sms")
-    posted = await decide(client, headers, original, action="CONFIRM", draft=draft(bank, "EXPENSE", "1200"))
-    assert posted.status_code == 200, posted.text
+    assert original["status"] == "CONFIRMED"
+    tx_id = original["transaction_id"]
+    posting = (await client.get(f"{TX}/{tx_id}", headers=headers)).json()
+    bank = posting["account_id"]
     mock_mail(google, {"late-email": alert("1200")})
     await run_import(client, headers, str(uuid4()))
     assert not await pending(client, headers)
     transactions = (await client.get(TX, headers=headers)).json()["items"]
     assert len(transactions) == 1
-    assert transactions[0]["id"] == posted.json()["transaction_id"]
+    assert transactions[0]["id"] == tx_id
     assert {source["source"] for source in transactions[0]["sources"]} == {"SMS", "GMAIL"}
-    assert await balance(client, headers, bank) == "800.00"
+    assert await balance(client, headers, bank) == "-1200.00"
 
 
 async def test_late_gmail_after_amount_correction_requires_duplicate_review(
@@ -161,12 +158,16 @@ async def test_late_gmail_after_amount_correction_requires_duplicate_review(
     client, google = gmail
     headers = await identity(client)
     assert (await link(client, google, headers)).status_code == 200
-    bank = await account(client, headers, "Synthetic bank", "2000")
     original = await sms(client, headers, "corrected-sms")
+    assert original["status"] == "CONFIRMED"
+    payment_id = original["transaction_id"]
+    posting = (await client.get(f"{TX}/{payment_id}", headers=headers)).json()
+    bank = posting["account_id"]
     corrected = draft(bank, "EXPENSE", "1150", transaction_date=TIME)
-    posted = await decide(client, headers, original, action="CONFIRM", draft=corrected)
-    assert posted.status_code == 200, posted.text
-    payment_id = posted.json()["transaction_id"]
+    edited = await client.patch(f"{TX}/{payment_id}", headers=headers, json={
+        "version": posting["version"], "draft": corrected,
+    })
+    assert edited.status_code == 200, edited.text
 
     mock_mail(google, {"late-email": alert("1200")})
     await run_import(client, headers, str(uuid4()))
@@ -182,43 +183,47 @@ async def test_late_gmail_after_amount_correction_requires_duplicate_review(
     [payment] = (await client.get(TX, headers=headers)).json()["items"]
     assert payment["amount"] == "1150.00"
     assert {item["source"] for item in payment["sources"]} == {"SMS", "GMAIL"}
-    assert await balance(client, headers, bank) == "850.00"
+    assert await balance(client, headers, bank) == "-1150.00"
 
 
 @pytest.mark.parametrize("resolve", ["link", "separate"])
 async def test_uncertain_match_requires_explicit_review(
     gmail: tuple[AsyncClient, GoogleMock], resolve: str,
 ) -> None:
-    """Keep both rows until an explicit decision and preserve a different equal payment."""
+    """Keep uncertain matches in Needs review and preserve a different equal payment."""
     client, google = gmail
     headers = await identity(client)
     assert (await link(client, google, headers)).status_code == 200
-    bank = await account(client, headers, "Synthetic bank", "2000")
     sms_row = await sms(client, headers, "partial-ref", "200", None)
     unrelated = await sms(client, headers, "unrelated", "200", "SAMPLE200999")
+    assert sms_row["status"] == "CONFIRMED" and unrelated["status"] == "CONFIRMED"
+    bank = (await client.get(f"{TX}/{sms_row['transaction_id']}", headers=headers)).json()["account_id"]
     mock_mail(google, {"uncertain": alert("200")})
     await run_import(client, headers, str(uuid4()))
     rows = await pending(client, headers)
-    assert len(rows) == 3
-    email_row = next(row for row in rows if row["source"] == "GMAIL")
+    assert len(rows) == 1
+    email_row = rows[0]
+    assert email_row["source"] == "GMAIL"
     hints = (await client.get(f"{CANDIDATES}/{email_row['id']}/matches", headers=headers)).json()
-    assert [item["candidate_id"] for item in hints] == [sms_row["id"]]
+    assert [item["transaction_id"] for item in hints] == [sms_row["transaction_id"]]
     assert "REFERENCE_MISSING" in hints[0]["reasons"]
     request = {"action": "CONFIRM", "draft": draft(bank, "EXPENSE", "200")}
     blocked = await decide(client, headers, email_row, **request)
     assert blocked.status_code == 409 and blocked.json()["code"] == "POTENTIAL_DUPLICATE"
     if resolve == "link":
-        linked = await decide(client, headers, email_row, action="LINK_CANDIDATE", other_candidate_id=sms_row["id"])
+        linked = await decide(
+            client, headers, email_row, action="DUPLICATE", transaction_id=sms_row["transaction_id"],
+        )
         assert linked.status_code == 200, linked.text
-        updated = {row["id"]: row for row in await pending(client, headers)}
-        assert set(updated) == {sms_row["id"], unrelated["id"]}
-        assert len(updated[sms_row["id"]]["sources"]) == 2
-        assert await balance(client, headers, bank) == "2000.00"
+        assert not await pending(client, headers)
+        updated = (await client.get(f"{TX}/{sms_row['transaction_id']}", headers=headers)).json()
+        assert len(updated["sources"]) == 2
+        assert await balance(client, headers, bank) == "-400.00"
     else:
         approved = await decide(client, headers, email_row, **request, allow_separate=True)
         assert approved.status_code == 200, approved.text
-        assert len(await pending(client, headers)) == 2
-        assert await balance(client, headers, bank) == "1800.00"
+        assert not await pending(client, headers)
+        assert await balance(client, headers, bank) == "-600.00"
 
 
 async def test_equal_amounts_and_adjustments_remain_independent(
@@ -229,6 +234,7 @@ async def test_equal_amounts_and_adjustments_remain_independent(
     headers = await identity(client)
     assert (await link(client, google, headers)).status_code == 200
     original = await sms(client, headers, "legitimate-debit", "200")
+    assert original["status"] == "CONFIRMED"
     mock_mail(google, {
         "another-payment": alert("200", "987654321098"),
         "refund": f"Refund of INR 200 credited to A/c XX4321 on {TIME}. Ref {REFERENCE}.",
@@ -237,10 +243,10 @@ async def test_equal_amounts_and_adjustments_remain_independent(
     progress = await run_import(client, headers, str(uuid4()))
     assert progress["staged"] == 3
     rows = await pending(client, headers)
-    assert sorted(row["facts"]["kind"] for row in rows) == ["payment", "refund", "reversal"]
+    assert sorted(row["facts"]["kind"] for row in rows) == ["refund", "reversal"]
     assert all(len(row["sources"]) == 1 for row in rows)
     assert not (await client.get(f"{CANDIDATES}/{original['id']}/matches", headers=headers)).json()
     posted = (await client.get(TX, headers=headers)).json()["items"]
-    assert len(posted) == 1
-    assert posted[0]["amount"] == "200.00"
-    assert {source["source"] for source in posted[0]["sources"]} == {"GMAIL"}
+    assert len(posted) == 2
+    assert all(item["amount"] == "200.00" and len(item["sources"]) == 1 for item in posted)
+    assert {item["sources"][0]["source"] for item in posted} == {"SMS", "GMAIL"}

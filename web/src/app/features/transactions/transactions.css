@@ -24,6 +24,8 @@
 .ledger-state { padding: var(--space-xs) var(--space-md); }
 .queue-scroll { border-radius: 0 0 var(--card-radius) var(--card-radius); }
 .description, .account { overflow-wrap: anywhere; }
+.description-title { display: inline-flex; align-items: center; gap: .375rem; flex-wrap: wrap; }
+.split-indicator { display: inline-flex; align-items: center; color: var(--accent, var(--primary)); font-size: .75rem; flex-shrink: 0; }
 .description strong { font-weight: 600; }
 .description small, .amount-type { display: block; font-size: .75rem; font-weight: 400; }
 .date { width: 8rem; color: var(--muted); }

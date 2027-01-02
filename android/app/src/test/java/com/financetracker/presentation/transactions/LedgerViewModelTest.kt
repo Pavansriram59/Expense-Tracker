@@ -289,6 +289,10 @@ class LedgerViewModelTest {
             operations += "void:$id"
         }
 
+        override suspend fun deleteAll(session: AccountSession) {
+            operations += "deleteAll"
+        }
+
         override suspend fun review(session: AccountSession, id: String, version: Int, draft: PostingDraft) = Unit
 
         override suspend fun matches(session: AccountSession, id: String) =

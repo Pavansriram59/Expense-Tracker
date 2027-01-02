@@ -114,6 +114,14 @@ internal class RoomLedgerRepository @Inject constructor(
         outbox.rememberVoid(session.owner, voided)
     }
 
+    override suspend fun deleteAll(session: AccountSession) {
+        authenticated { api.deleteAll(session.bearer) }
+        refreshPostings(session, LedgerFilter(), 1)
+        refreshCandidates(session, "PENDING", 1)
+        refreshCandidates(session, "CONFIRMED", 1)
+        refreshCandidates(session, "REJECTED", 1)
+    }
+
     override suspend fun review(session: AccountSession, id: String, version: Int, draft: PostingDraft) {
         require(draft.validate() == null)
         authenticated { api.review(session.bearer, id, WireRevision(version, draft.toWire())) }

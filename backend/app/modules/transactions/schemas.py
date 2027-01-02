@@ -253,6 +253,7 @@ class TransactionView(BaseModel):
     currency: str
     amount: Decimal
     original_amount: Decimal
+    personal_amount: Decimal | None = None
     transaction_date: datetime
     category: str | None
     description: str | None
@@ -263,13 +264,14 @@ class TransactionView(BaseModel):
     created_at: datetime
     updated_at: datetime
     voided_at: datetime | None
+    needs_check: bool = False
     sources: list[SourceView] = Field(default_factory=list)
     audit: list[AuditView] = Field(default_factory=list)
 
-    @field_serializer("amount", "original_amount")
-    def wire_amount(self, amount: Decimal) -> str:
-        """Write an exact fixed-point JSON string."""
-        return f"{amount:.2f}"
+    @field_serializer("amount", "original_amount", "personal_amount")
+    def wire_amount(self, amount: Decimal | None) -> str | None:
+        """Write an exact fixed-point JSON string, preserving null personal shares."""
+        return f"{amount:.2f}" if amount is not None else None
 
     @field_validator("transaction_date", "created_at", "updated_at", "voided_at")
     @classmethod

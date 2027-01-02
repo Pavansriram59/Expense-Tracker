@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundException
 from app.modules.ingestion.repository import PendingCandidate
+from app.modules.split_expenses.models import SplitBill
 from app.modules.transactions.models import LedgerAudit, Transaction
 from app.modules.transactions.postings import lock_owner
 from app.modules.transactions.schemas import (
@@ -105,6 +106,28 @@ async def sources_for(
     return grouped
 
 
+async def personal_amounts_for(
+    db: AsyncSession, owner: UUID, ids: list[UUID],
+) -> dict[UUID, Decimal]:
+    """Fetch personal split shares for a page using one owner-scoped query."""
+    if not ids:
+        return {}
+    rows = await db.execute(
+        select(SplitBill.transaction_id, SplitBill.personal_amount).where(
+            SplitBill.user_id == owner,
+            SplitBill.transaction_id.in_(ids),
+        )
+    )
+    return {transaction_id: share for transaction_id, share in rows}
+
+
+def _needs_check(sources: list[SourceView]) -> bool:
+    return any(
+        src.reconciliation is not None and "LOW_CONFIDENCE" in src.reconciliation.reasons
+        for src in sources
+    )
+
+
 async def transaction_view(
     db: AsyncSession, row: Transaction, *, applied_version: int | None = None
 ) -> TransactionView:
@@ -118,9 +141,13 @@ async def transaction_view(
         .order_by(LedgerAudit.version)
     ))
     posting = row if applied_version is None else revisions[-1].snapshot
+    shares = await personal_amounts_for(db, row.user_id, [row.id])
+    linked_sources = (await sources_for(db, row.user_id, [row.id])).get(row.id, [])
     return TransactionView.model_validate(posting).model_copy(
         update={
-            "sources": (await sources_for(db, row.user_id, [row.id])).get(row.id, []),
+            "personal_amount": shares.get(row.id),
+            "needs_check": _needs_check(linked_sources),
+            "sources": linked_sources,
             "audit": [AuditView.model_validate(item) for item in revisions],
         }
     )
@@ -183,11 +210,15 @@ async def list_transactions(
         )
     )
     entries = rows[: filters.limit]
-    grouped = await sources_for(db, owner, [row.id for row in entries])
+    ids = [row.id for row in entries]
+    grouped = await sources_for(db, owner, ids)
+    shares = await personal_amounts_for(db, owner, ids)
     return Page(
         items=[
             TransactionView.model_validate(row).model_copy(
                 update={
+                    "personal_amount": shares.get(row.id),
+                    "needs_check": _needs_check(grouped.get(row.id, [])),
                     "sources": grouped.get(row.id, []),
                 }
             )

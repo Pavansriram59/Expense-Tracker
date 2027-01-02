@@ -159,7 +159,7 @@ async def test_report_filters_deduplicated_confirmed_payments(gmail: tuple[Async
         queued = await client.post(CANDIDATES, headers=auth, json={
             "source": "SMS", "namespace": "synthetic-device", "message_id": message_id,
             "confidence": "0.55", "facts": {
-                "amount": "1200.00", "currency": "INR", "direction": "debit", "timestamp": TIME,
+                "amount": "1200.00", "currency": "INR", "direction": None, "timestamp": TIME,
                 "merchant": "SYNTHETIC STORE", "account_reference": "4321", "external_reference": reference,
             },
         })

@@ -7,15 +7,20 @@ from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException
+from app.modules.accounts.models import Account
 from app.modules.ingestion.contracts import Facts, SourceMetadata
-from app.modules.ingestion.repository import CandidateRepository
+from app.modules.ingestion.repository import CandidateRepository, PendingCandidate
 from app.modules.ingestion.service import ingest, manual
 from app.modules.recurring import matching as recurring
+from app.modules.recurring.models import ConfirmationAttempt, Occurrence
+from app.modules.settlements.models import Settlement
+from app.modules.split_expenses.models import SplitBill, SplitMember, SplitRevision
 from app.modules.split_expenses.queries import guard_ledger_change
+from app.modules.transactions.categorization import learn_category_rule
 from app.modules.transactions.models import EditReceipt, LedgerAudit, Transaction
 from app.modules.transactions.postings import apply_effects, lock_owner
 from app.modules.transactions.queries import (
@@ -205,10 +210,13 @@ class TransactionService:
             ),
         )
         await recurring.guard_payment_edit(db, row, draft)
+        previous_category = row.category
         await apply_effects(db, owner, previous=row, replacement=draft)
         for field, value in draft_values(draft).items():
             setattr(row, field, value)
         row.version += 1
+        if draft.transaction_type != "TRANSFER" and draft.category and draft.category != previous_category:
+            await learn_category_rule(db, owner, draft.transaction_type, draft.description, draft.category)
         await append_revision(db, row, "EDIT")
 
     async def void(
@@ -224,3 +232,52 @@ class TransactionService:
             row.version += 1
             await append_revision(db, row, "VOID")
         return await transaction_view(db, row)
+
+    async def delete_all(self, db: AsyncSession, owner: UUID) -> dict[str, int]:
+        """Permanently delete all owner transactions, candidates, and linked splits for testing."""
+        await lock_owner(db, owner)
+        cand_ids = list(await db.scalars(
+            select(PendingCandidate.id).where(PendingCandidate.owner_id == owner)
+        ))
+        tx_ids = list(await db.scalars(
+            select(Transaction.id).where(Transaction.user_id == owner)
+        ))
+        bill_ids = list(await db.scalars(
+            select(SplitBill.id).where(SplitBill.user_id == owner)
+        ))
+        if cand_ids:
+            await db.execute(
+                update(PendingCandidate)
+                .where(PendingCandidate.owner_id == owner)
+                .values(primary_candidate_id=None, transaction_id=None)
+            )
+            await db.execute(delete(PendingCandidate).where(PendingCandidate.owner_id == owner))
+        if bill_ids:
+            await db.execute(
+                update(Settlement).where(Settlement.user_id == owner).values(reverses_id=None)
+            )
+            await db.execute(delete(Settlement).where(Settlement.user_id == owner))
+            await db.execute(delete(SplitMember).where(SplitMember.split_id.in_(bill_ids)))
+            await db.execute(delete(SplitRevision).where(SplitRevision.split_id.in_(bill_ids)))
+            await db.execute(delete(SplitBill).where(SplitBill.user_id == owner))
+        if tx_ids:
+            await db.execute(
+                update(Occurrence)
+                .where(Occurrence.user_id == owner, Occurrence.transaction_id.in_(tx_ids))
+                .values(transaction_id=None)
+            )
+            await db.execute(
+                update(ConfirmationAttempt)
+                .where(ConfirmationAttempt.transaction_id.in_(tx_ids))
+                .values(transaction_id=None)
+            )
+            await db.execute(delete(EditReceipt).where(EditReceipt.user_id == owner))
+            await db.execute(delete(LedgerAudit).where(LedgerAudit.transaction_id.in_(tx_ids)))
+            await db.execute(delete(Transaction).where(Transaction.user_id == owner))
+        await db.execute(
+            update(Account)
+            .where(Account.user_id == owner)
+            .values(current_balance=Account.opening_balance)
+        )
+        await db.flush()
+        return {"deleted_transactions": len(tx_ids), "deleted_candidates": len(cand_ids)}

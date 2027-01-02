@@ -100,3 +100,28 @@ class EditReceipt(Base):
     request_hash: Mapped[str] = mapped_column(String(64))
     transaction_id: Mapped[UUID] = mapped_column(GUID)
     version: Mapped[int]
+
+
+class MerchantCategoryRule(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Owner-scoped learned mapping from normalized payee/VPA to category label."""
+
+    __tablename__ = "merchant_category_rules"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "direction",
+            "normalized_payee",
+            name="uq_merchant_category_rule",
+        ),
+        CheckConstraint(
+            "direction IN ('INCOME', 'EXPENSE')",
+            name="ck_merchant_category_rule_direction",
+        ),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        GUID, ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    direction: Mapped[str] = mapped_column(String(8))
+    normalized_payee: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(80))

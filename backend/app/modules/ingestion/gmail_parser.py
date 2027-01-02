@@ -34,7 +34,7 @@ _REF = re.compile(
     r"\s*(?:no\.?|number|id)?\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{4,39})\b", re.I
 )
 _UPI_STOP = (
-    r"(?:at|to|from|on|via|using|with|if\s+(?:you|this|not)|not\s+(?:you|done|authorized)"
+    r"(?:at|to|from|on|via|under|through|using|with|if\s+(?:you|this|not)|not\s+(?:you|done|authorized)"
     r"|please\s+(?:note|contact|call|do)|your\s+(?:upi|transaction|account|a/c)"
     r"|upi\s+ref|ref(?:erence)?|rrn|utr|avl\.?|available|call|report|to\s+report)"
 )
@@ -57,10 +57,16 @@ _UPI_PARTY = re.compile(
 )
 _PARTY = re.compile(
     r"\b(?:at|to|from)\s*:?\s+([A-Z][A-Z0-9 &'+_-]{1,79}?)"
-    r"(?=\s+(?:at|to|from|on|via|using|with|upi\s+ref|ref(?:erence)?|rrn|utr)\b|[.,;!()*]|$)", re.I
+    r"(?=\s+(?:at|to|from|on|via|under|through|using|with|upi\s+ref|ref(?:erence)?|rrn|utr)\b|[.,;!()*]|$)", re.I
 )
+_TRAILING_RAIL = re.compile(r"\s+(?:under|via|through)\s+upi\b.*$", re.I)
 _NOT_PARTY = re.compile(
-    r"^(?:a/c|acct|account|card|upi|vpa|bank|your\b)|[0-9]{4}|@|\bbank(?:\s+of\s+[a-z]+)?$|\bbank\s+(?:a/c|acct|account|card)\b",
+    r"^(?:a/c|acct|account|card|upi|vpa|bank|your\b)|[0-9]{4}|@"
+    r"|\bbank(?:\s+of\s+[a-z]+)?$|\bbank\s+(?:a/c|acct|account|card)\b"
+    r"|\b(?:support\s+you|help\s+you|assist\s+you|serve\s+you|every\s+step|reach\s+out"
+    r"|thank\s+you|warm\s+regards|best\s+regards|customer\s+(?:care|service|support)"
+    r"|disclaimer|unsubscribe|privacy\s+policy|terms\s+(?:and|&)\s+conditions"
+    r"|do\s+not\s+share|not\s+authorized|please\s+note|click\s+here)\b",
     re.I,
 )
 _BANK_NAME = re.compile(
@@ -78,15 +84,19 @@ _MONTHS_RE = (
     r"|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
 )
 _ISO_IST = re.compile(
-    rf"\b(\d{{4}})-(\d{{2}})-(\d{{2}}){_SEP}(\d{{1,2}}):(\d{{2}})(?::(\d{{2}}))?{_MERIDIEM}\s+IST\b", re.I
+    rf"\b(\d{{4}})-(\d{{2}})-(\d{{2}}){_SEP}(\d{{1,2}}):(\d{{2}})(?::(\d{{2}}))?{_MERIDIEM}(?:\s+IST)?\b", re.I
 )
 _IST = re.compile(
-    rf"\b(\d{{2}})[/-](\d{{2}})[/-](\d{{4}}|\d{{2}}){_SEP}(\d{{1,2}}):(\d{{2}})(?::(\d{{2}}))?{_MERIDIEM}\s+IST\b", re.I
+    rf"\b(\d{{2}})[/-](\d{{2}})[/-](\d{{4}}|\d{{2}}){_SEP}(\d{{1,2}}):(\d{{2}})(?::(\d{{2}}))?{_MERIDIEM}(?:\s+IST)?\b", re.I
 )
 _MONTH_IST = re.compile(
-    rf"\b(\d{{1,2}})[\s-]+{_MONTHS_RE},?[\s-]+(\d{{4}}|\d{{2}}){_SEP}(\d{{1,2}}):(\d{{2}})(?::(\d{{2}}))?{_MERIDIEM}\s+IST\b",
+    rf"\b(\d{{1,2}})[\s-]+{_MONTHS_RE},?[\s-]+(\d{{4}}|\d{{2}}){_SEP}(\d{{1,2}}):(\d{{2}})(?::(\d{{2}}))?{_MERIDIEM}(?:\s+IST)?\b",
     re.I,
 )
+_DATE_PREFIX = r"\b(?:on|dated?)\s*:?\s*"
+_DATE_ISO = re.compile(rf"{_DATE_PREFIX}(\d{{4}})-(\d{{2}})-(\d{{2}})(?!\d)", re.I)
+_DATE_NUMERIC = re.compile(rf"{_DATE_PREFIX}(\d{{2}})[/-](\d{{2}})[/-](\d{{4}}|\d{{2}})(?!\d)", re.I)
+_DATE_MONTH = re.compile(rf"{_DATE_PREFIX}(\d{{1,2}})[\s-]+{_MONTHS_RE},?[\s-]+(\d{{4}}|\d{{2}})(?!\d)", re.I)
 _MONTH_INDEX = {
     "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
     "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
@@ -141,32 +151,50 @@ def _timestamp(alert: str) -> datetime | None:
             year = int(named.group(3))
             hour, minute, second = (int(v or 0) for v in named.groups()[3:6])
             return _ist_datetime(year, month, day, hour, minute, second, named.group(7))
+        date_iso = _DATE_ISO.search(alert)
+        if date_iso:
+            year, month, day = (int(v) for v in date_iso.groups())
+            return _ist_datetime(year, month, day, 0, 0, 0, None)
+        date_num = _DATE_NUMERIC.search(alert)
+        if date_num:
+            day, month, year = (int(v) for v in date_num.groups())
+            return _ist_datetime(year, month, day, 0, 0, 0, None)
+        date_mon = _DATE_MONTH.search(alert)
+        if date_mon:
+            day = int(date_mon.group(1))
+            month = _MONTH_INDEX[date_mon.group(2)[:3].lower()]
+            year = int(date_mon.group(3))
+            return _ist_datetime(year, month, day, 0, 0, 0, None)
     except ValueError:
         # Invalid or local-only times remain unknown rather than becoming message receipt times.
         return None
     return None
 
 
+def _clean_merchant(raw: str) -> str:
+    return _TRAILING_RAIL.sub("", raw).strip(" -/:*")
+
+
 def _merchant(alert: str) -> str | None:
     named_vpa = _UPI_NAMED_VPA.search(alert)
     if named_vpa:
-        value = named_vpa.group(1).strip(" -/:*")
+        value = _clean_merchant(named_vpa.group(1))
         if value and not _NOT_PARTY.search(value):
             return value
     upi = _UPI_PARTY.search(alert)
     if upi:
-        display = (upi.group(2) or upi.group(3) or "").strip(" -/:*")
+        display = _clean_merchant(upi.group(2) or upi.group(3) or "")
         if display and not _NOT_PARTY.search(display):
             return display
         return upi.group(1).strip()
     info = _UPI_INFO.search(alert)
     if info:
-        value = info.group(1).strip(" -/:*")
+        value = _clean_merchant(info.group(1))
         if value and not _NOT_PARTY.search(value):
             return value
     for match in _PARTY.finditer(alert):
-        value = match[1].strip()
-        if not _NOT_PARTY.search(value):
+        value = _clean_merchant(match[1])
+        if value and not _NOT_PARTY.search(value):
             return value
     return None
 

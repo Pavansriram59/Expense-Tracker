@@ -452,6 +452,20 @@ internal class LedgerViewModel @Inject constructor(
         }
     }
 
+    fun deleteAll() = runOperation("Could not delete all transactions.") { active ->
+        ledger.deleteAll(active)
+        mutable.update {
+            it.copy(
+                page = 1,
+                panel = LedgerPanel.List,
+                notice = "All transactions deleted.",
+                postings = emptyList(),
+                candidates = emptyList(),
+            )
+        }
+        reload()
+    }
+
     private fun cacheError() {
         mutable.update { it.copy(error = "Could not read cached records. Try refreshing.") }
     }

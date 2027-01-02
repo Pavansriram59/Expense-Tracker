@@ -27,7 +27,7 @@ class CandidatePresentationTest {
     }
 
     @Test
-    fun fallsBackToNormalizedImportTimeWhenAlertTimestampIsMissing() {
+    fun leavesDateBlankInsteadOfImportTimeWhenAlertTimestampIsMissing() {
         val candidate = WireCandidate(
             id = "gmail-no-ts", version = 1, source = "GMAIL", status = "PENDING",
             facts = WireFacts(amount = "272.00", currency = "INR", direction = "debit",
@@ -35,7 +35,7 @@ class CandidatePresentationTest {
             createdAt = "2026-12-29T15:57:00+05:30",
         ).toDomain()
 
-        assertEquals("2026-12-29T10:27:00Z", candidate.draft.date)
+        assertEquals("", candidate.draft.date)
         assertFalse(candidate.hasObservedTimestamp)
     }
 

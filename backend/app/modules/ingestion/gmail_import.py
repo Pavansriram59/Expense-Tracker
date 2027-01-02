@@ -10,9 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictException, NotFoundException, ValidationException
 from app.core.encryption.interface import EncryptionUnavailable
-from app.modules.accounts.models import Account
-from app.modules.accounts.schemas import AccountCreate, AccountType
-from app.modules.accounts.service import AccountService
+from app.modules.accounts.service import ensure_suffix_account
 from app.modules.email_connections.models import ConnectedEmailAccount
 from app.modules.email_connections.providers import ProviderReauthRequired, ProviderUnavailable
 from app.modules.email_connections.service import EmailConnections, lock_owner, now
@@ -304,22 +302,7 @@ class GmailImports:
         db: AsyncSession, owner: UUID, result: AlertResult, facts: ObservationFacts,
     ) -> None:
         """Create a unique zero-balance account once for each discovered 4-digit suffix and currency."""
-        suffix = facts.account_reference
-        if not suffix or len(suffix) != 4 or not suffix.isascii() or not suffix.isdigit():
-            return
-        existing = await db.scalar(select(Account.id).where(
-            Account.user_id == owner,
-            Account.currency == facts.currency,
-            Account.account_number_suffix == suffix,
-        ).limit(1))
-        if existing is not None:
-            return
-        name = result.account_label or (f"Credit Card ••{suffix}" if result.is_credit_card else f"Account ••{suffix}")
-        account_type = AccountType.CREDIT_CARD if result.is_credit_card else AccountType.BANK
-        await AccountService().create(
-            db, owner,
-            AccountCreate(
-                name=name, account_type=account_type, currency=facts.currency,
-                opening_balance="0.00", account_number_suffix=suffix,
-            ),
+        await ensure_suffix_account(
+            db, owner, facts.currency, facts.account_reference,
+            account_label=result.account_label, is_credit_card=result.is_credit_card,
         )

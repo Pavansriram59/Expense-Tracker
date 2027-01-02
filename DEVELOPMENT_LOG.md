@@ -5,6 +5,70 @@
 
 ---
 
+## 2027-01-02 — Tighter Merchant Extraction & Delete-All Transactions Testing Reset
+
+**Scope:** docs, backend, web, android
+
+- **Merchant extraction (`gmail_parser.py`, `SmsAlertParser.kt`, `ingestion_cases.json`):** Added `under`/`through` stop words and trailing `(?:under|via|through) upi` stripping so `"INTRCITY under UPI"` resolves to `"INTRCITY"`; expanded `_NOT_PARTY`/`NotParty` to reject email footer/support copy (`"support you in every step of the way"`, `"help you"`, `"customer care"`, `"disclaimer"`, `"unsubscribe"`, etc.). Added synthetic test cases covering both patterns.
+- **Delete-all transactions reset (`API_CONTRACT.md`, `service.py`, `router.py`, tests):** Added owner-scoped `DELETE /api/v1/transactions` clearing the caller's transactions, candidates (primary/secondary self-FK safe), linked split bills/members/revisions/settlements, clearing recurring occurrence/attempt links, deleting edit receipts/revisions, and resetting owned accounts' `current_balance` to `opening_balance`. Returns `{"deleted_transactions": int, "deleted_candidates": int}`. Preserves accounts, categories, friends, split groups, budgets, goals, learned rules, and other users' data. Added `backend/tests/test_delete_all_transactions.py`.
+- **Web (`finance-api.ts`, `transactions.ts`, `transactions.html`):** Added `Delete all` button (live mode only) with destructive confirmation dialog.
+- **Android (`Ledger.kt`, `LedgerApi.kt`, `RoomLedgerRepository.kt`, `LedgerViewModel.kt`, `LedgerScreen.kt`, `LedgerViewModelTest.kt`):** Added `Delete all transactions` in the `Transactions` overflow menu with confirmation dialog; refreshes cached ledger and candidate pages after deletion.
+- **Verification:** Backend `pytest` (`51 passed, 3 skipped in 7.93s`) & `ruff check` (`All checks passed!`); Web `typecheck`, `lint`, `build` (`0` errors); Android `testDebugUnitTest` (`BUILD SUCCESSFUL in 1m 23s`).
+
+## 2027-01-02 — Fix Gmail/SMS Transaction Date Parsing & Remove Import-Time Fallback
+
+**Scope:** backend, android
+
+- **Root cause:** (1) `WireCandidate.toDomain()` in Android `LedgerApi.kt` fell back to `createdAt` (Gmail sync time) whenever `facts.timestamp` was `null`, stamping all undated rows with the exact import timestamp (`JAN 1, 2027 · 10:59 PM`). (2) `gmail_parser.py` and `SmsAlertParser.kt` required an explicit `HH:MM IST` suffix, leaving real bank alerts like HDFC's `on 29-12-26` or `on 29-12-26 at 14:35:00` with `timestamp = null`.
+- **Backend & Android parser fix (`gmail_parser.py`, `SmsAlertParser.kt`, `ingestion_cases.json`):** Made the `IST` suffix optional on date+time patterns and added `on`/`date`-prefixed date-only parsing (midnight IST → UTC) in both parsers while keeping invalid times (e.g., `13:30 PM`) returning `null`. Added cases for `on 29-12-26 at 14:35:00` and `on 29 Dec 2026`.
+- **Android display fix (`LedgerApi.kt`, `CandidatePresentationTest.kt`):** Removed the `createdAt` fallback so candidates without an observed transaction date stay blank (`""`) and group cleanly under `UNDATED` instead of displaying the import sync timestamp.
+- **Test update (`test_gmail_import.py`):** Updated `test_gmail_sync_creates_unique_accounts_and_uses_upi_payee_name` to verify the two date-bearing UPI emails now auto-post to `/transactions` with their real `2026-12-28T18:30:00Z` date while the dateless card alert remains `PENDING`.
+- **Verification:** Backend `pytest backend/tests/test_gmail_parsing.py backend/tests/test_gmail_import.py -q` (`44 passed, 1 skipped in 4.91s`), `ruff check` (`All checks passed!`); Android ingestion/data/presentation transaction unit tests (`BUILD SUCCESSFUL in 55s`).
+
+## 2027-01-02 — Shared Suffix Account Mapping, Low-Confidence Auto-Post & 3-Tier UPI Categorization
+
+**Scope:** docs, backend, web, android
+
+- **Policy & docs:** Updated `AGENTS.md` §10, `docs/API_CONTRACT.md`, and `docs/DATABASE_SCHEMA.md` for shared SMS/Gmail suffix account auto-creation, low-confidence auto-posting with `LOW_CONFIDENCE` / `needs_check = true`, server-side 3-tier categorization, and the `merchant_category_rules` table (`0019_merchant_category_rules`).
+- **Backend:**
+  - Added `MerchantCategoryRule` in `backend/app/modules/transactions/models.py` and additive migration `backend/alembic/versions/0019_merchant_category_rules.py` (unique on `(user_id, direction, normalized_payee)`, direction check constraint).
+  - Added `backend/app/modules/transactions/categorization.py` implementing `normalize_payee()` (preserving `@handle`), keyword rules ported from Android's `TransactionCategorizer`, `resolve_category()` (learned rule → keyword rule → `None`), and `learn_category_rule()` (zero PII logged).
+  - Extracted `ensure_suffix_account()` in `backend/app/modules/accounts/service.py` and reused it from both `gmail_import.py` and `reconciliation.py` so SMS-first and Gmail-first imports produce the exact same account and canonical posting.
+  - Updated `_maybe_auto_post()` in `reconciliation.py` to auto-post structurally valid independent payments even when `parse_confidence < AUTO_POST_MIN_CONFIDENCE` (attaching `"LOW_CONFIDENCE"` to `reconciliation.reasons`) and assign categories via `resolve_category()`. Unpostable alerts (`refund`/`reversal`, missing `direction`/`timestamp`, missing/archived/ambiguous account) and `POTENTIAL` duplicates remain `PENDING`.
+  - Updated `TransactionService._apply_edit()` in `service.py` to upsert a learned rule whenever a user changes a non-transfer transaction's category to a non-empty value.
+  - Added `needs_check: bool = False` on `TransactionView` (`schemas.py`), derived from linked source `reconciliation.reasons` in `queries.py` (zero extra DB queries).
+  - Added `backend/tests/test_smart_auto_import.py` (SMS-first, Gmail-first, low-confidence `needs_check`, and 3-tier categorization/learning override); updated `test_auto_post.py`, `test_finance_planning.py`, and `test_unified_reconciliation.py` for the updated contract.
+- **Web (Angular):**
+  - Added `needs_check?: boolean` / `needsCheck?: boolean` in `finance-api.ts` and displayed a compact `Check` warning badge in `transactions.html` for low-confidence auto-posted rows.
+- **Android (Kotlin / Compose):**
+  - Added trailing optional `needsCheck: Boolean = false` on `Posting` (`Ledger.kt`) and `WirePosting` (`LedgerApi.kt`) — zero Room schema migration needed.
+  - Displayed a compact `FinanceBadge("Check", financeColors.warning)` in `CompactTransactionRow` (`LedgerScreen.kt`) for low-confidence auto-posted rows.
+- **Verification:**
+  - Backend: `pytest backend/tests -q` (`277 passed, 31 skipped in 37.82s`); `ruff check` (`All checks passed!`).
+  - Web: `npm --prefix web run typecheck`, `lint`, and `build` (`0` errors).
+  - Android: `.\gradlew.bat testDebugUnitTest --no-daemon --offline` (`BUILD SUCCESSFUL in 1m 14s`).
+
+## 2027-01-02 — Split Indicator Icon & Personal Share on Transaction Rows (Option A)
+
+**Scope:** docs, backend, web, android
+
+- **API contract:** Clarified `personal_amount` on `GET /transactions` in `docs/API_CONTRACT.md`: fixed-point decimal string from `split_bills.personal_amount` when linked to a split bill, `null` otherwise, while `amount` remains the gross payment amount.
+- **Backend (`schemas.py`, `queries.py`, tests):**
+  - Added `personal_amount: Decimal | None = None` to `TransactionView` in `backend/app/modules/transactions/schemas.py` with fixed-point serialization preserving `null`.
+  - Added batched owner-scoped `personal_amounts_for(db, owner, ids)` helper in `backend/app/modules/transactions/queries.py` (no N+1 queries) and populated `personal_amount` in both `list_transactions()` and `transaction_view()`.
+  - Added `backend/tests/test_split_personal_amount.py` verifying `null` for non-split postings, exact `personal_amount` alongside gross `amount` on list/detail endpoints, and updated share after a split refund.
+- **Web (Angular):**
+  - Added `personal_amount?: string | null` on `WireTransaction` and `personalAmount?: number | null` on `LedgerRow` in `web/src/app/core/api/finance-api.ts`.
+  - Updated `transactions.{ts,html,css}` to display `icons.splits` (`faUsers`) and `· Your share <amount>` subtly **only** when the transaction is linked to a split bill (both live and demo modes), and included `Your share` in live transaction details.
+- **Android (Kotlin / Compose):**
+  - Added trailing optional `personalAmountMinor: Long? = null` on `Posting` (`Ledger.kt`) and `@SerialName("personal_amount") val personalAmount: String? = null` at the end of `WirePosting` (`LedgerApi.kt`) — zero Room schema migration needed since cached pages are JSON-serialized and existing entries default safely to `null`.
+  - Updated `CompactTransactionRow` and `PostingDetails` in `LedgerScreen.kt` to show `SplitBranchIcon` (`14.dp`, primary tint, `"Split transaction"` content description) and `Your share: <amount>` **only** when `posting.personalAmountMinor != null`.
+  - Added `android/app/src/test/java/com/financetracker/data/transactions/PostingSplitShareTest.kt` verifying `null`, split `"500.00"`, and legacy cached JSON without `personal_amount`.
+- **Verification:**
+  - Backend: `pytest backend/tests/test_split_personal_amount.py backend/tests/test_transactions.py -q` (`5 passed, 2 skipped in 2.26s`); `ruff check` (`All checks passed!`).
+  - Web: `npm --prefix web run typecheck`, `lint`, and `build` (`0` errors).
+  - Android: `.\gradlew.bat testDebugUnitTest --no-daemon --offline` (`BUILD SUCCESSFUL in 1m 13s`).
+
 ## 2027-01-01 — Automatic Import Deduplication, Auto-Posting & Unified Needs Review Filter
 
 **Scope:** docs, backend, web, android

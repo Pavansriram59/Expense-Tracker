@@ -70,6 +70,8 @@ internal data class WirePosting(
     val version: Int,
     val status: String,
     val sources: List<WireSource> = emptyList(),
+    @SerialName("personal_amount") val personalAmount: String? = null,
+    @SerialName("needs_check") val needsCheck: Boolean = false,
 ) {
     fun forOwner(expectedOwner: String): Posting {
         require(owner == expectedOwner) { "Ledger owner mismatch." }
@@ -77,6 +79,8 @@ internal data class WirePosting(
             id, accountId, destinationId, LedgerKind.valueOf(kind), toMinorUnits(amount),
             toMinorUnits(original), currency, date, category, description, notes, method,
             version, status == "VOIDED", sources.map { it.source }.distinct(),
+            personalAmount?.let(::toMinorUnits),
+            needsCheck,
         )
     }
 }
@@ -85,6 +89,8 @@ internal fun Posting.toWire(owner: String) = WirePosting(
     id, owner, accountId, destinationId, kind.name, formatMinorUnits(amountMinor),
     formatMinorUnits(originalMinor), currency, date, category, description, notes, method,
     version, if (voided) "VOIDED" else "CONFIRMED", sources.map(::WireSource),
+    personalAmountMinor?.let(::formatMinorUnits),
+    needsCheck,
 )
 
 @Serializable
@@ -115,7 +121,6 @@ internal data class WireCandidate(
         val observedTimestamp = facts.timestamp?.let(::normalizeUtcTimestamp)
         val initialDate = draft?.date?.let { normalizeUtcTimestamp(it) ?: it }
             ?: observedTimestamp
-            ?: createdAt?.let(::normalizeUtcTimestamp)
             ?: ""
         val reviewDraft = draft?.copy(date = initialDate)?.toDomain() ?: PostingDraft(
             kind = if (facts.kind == "payment" && facts.direction == "credit") LedgerKind.INCOME else LedgerKind.EXPENSE,
@@ -179,9 +184,18 @@ internal fun LedgerFilter.toQuery(page: Int): Map<String, String> = buildMap {
     if (maximum.isNotBlank()) put("max_amount", maximum)
 }
 
+@Serializable
+internal data class WireDeleteAllResult(
+    @SerialName("deleted_transactions") val deletedTransactions: Int = 0,
+    @SerialName("deleted_candidates") val deletedCandidates: Int = 0,
+)
+
 internal interface LedgerApi {
     @GET("transactions")
     suspend fun list(@Header("Authorization") bearer: String, @QueryMap query: Map<String, String>): WirePage<WirePosting>
+
+    @DELETE("transactions")
+    suspend fun deleteAll(@Header("Authorization") bearer: String): WireDeleteAllResult
 
     @GET("transactions/{id}")
     suspend fun get(@Header("Authorization") bearer: String, @Path("id") id: String): WirePosting

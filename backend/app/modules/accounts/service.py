@@ -112,3 +112,33 @@ class AccountService:
             await db.flush()
             await db.refresh(account)
         return account
+
+
+async def ensure_suffix_account(
+    db: AsyncSession,
+    owner: UUID,
+    currency: str,
+    suffix: str | None,
+    *,
+    account_label: str | None = None,
+    is_credit_card: bool = False,
+) -> None:
+    """Create a unique zero-balance account once for a valid 4-digit suffix and currency."""
+    if not suffix or len(suffix) != 4 or not suffix.isascii() or not suffix.isdigit():
+        return
+    existing = await db.scalar(select(Account.id).where(
+        Account.user_id == owner,
+        Account.currency == currency,
+        Account.account_number_suffix == suffix,
+    ).limit(1))
+    if existing is not None:
+        return
+    name = account_label or (f"Credit Card ••{suffix}" if is_credit_card else f"Account ••{suffix}")
+    account_type = AccountType.CREDIT_CARD if is_credit_card else AccountType.BANK
+    await AccountService().create(
+        db, owner,
+        AccountCreate(
+            name=name, account_type=account_type, currency=currency,
+            opening_balance="0.00", account_number_suffix=suffix,
+        ),
+    )
